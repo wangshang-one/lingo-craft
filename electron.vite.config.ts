@@ -13,6 +13,7 @@ export default defineConfig(({ command }) => {
     main: {
       plugins: [japaneseDataPlugin(), ...(command === 'serve' ? [previewSessionPlugin()] : [])],
       build: {
+        license: { fileName: 'licenses.json' },
         rollupOptions: {
           // The database thread is a separate production entry (0075 single writer).
           input: {
@@ -44,9 +45,10 @@ export default defineConfig(({ command }) => {
         }
       }
     },
-    preload: {},
+    preload: { build: { license: { fileName: 'licenses.json' } } },
     renderer: {
       ...preview,
+      build: { ...preview.build, license: { fileName: 'licenses.json' } },
       base: './',
       plugins: [react(), tailwindcss(), pdfjsDataPlugin(), ...(preview.plugins ?? [])],
       resolve: { alias: { '@': fileURLToPath(new URL('./src/renderer/src', import.meta.url)) } }

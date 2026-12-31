@@ -1,5 +1,14 @@
 # UI Source and Icon Licenses
 
+2026-12-31, release packing (0137). The CSS build incorporates `tailwindcss@4.3.5` and `tw-animate-css@1.4.0`. Both declare MIT, and the original texts from the installed packages are in [tailwindcss.txt](tailwindcss.txt) and [tw-animate-css.txt](tw-animate-css.txt). Vite's JavaScript licence report omits these CSS inputs.
+
+The setup, `Update.exe` and the starter come from Squirrel.Windows 2.0.1 (MIT), which `electron-winstaller@5.4.4` brings as finished programs without a licence text. [squirrel-windows.txt](squirrel-windows.txt) holds the texts of Squirrel and of what its build merges into them (`src/Update/Update.csproj`, `src/Setup/unzip.cpp`, `src/StubExecutable/LICENSE.md` at the tag 2.0.1), each from the repository of its author. Look at them again when electron-winstaller changes.
+
+When an npm tarball omits its licence text, put the original upstream text for that exact version in `npm-<package>@<version>.txt` here, with `+` in place of the slash in a scoped package name. Cite the upstream source here. The package still needs to declare its licence name.
+
+- `standardwebhooks@1.1.1` (MIT, a dependency of `@anthropic-ai/sdk`): `libraries/LICENSE` of github.com/standard-webhooks/standard-webhooks at the commit of this version (`b4d2c14fc5b4`); the Apache licence at the root of that repository is for the specification.
+- `react-remove-scroll-bar@2.3.8` (MIT, a dependency of `radix-ui`): `LICENSE` of github.com/theKashey/react-remove-scroll-bar (`7301c160fda4`), which its author added after this version, whose `package.json` names the same licence.
+
 0136, package 4 (2026-12-30): `koffi@3.6.0` (MIT, [koffi.txt](koffi.txt)) with its prebuilt `@koromix/koffi-win32-x64` is a runtime dependency. The main process calls functions of Windows with it: the reason shown when Windows ends, later the state of files in a cloud drive ([design](../architecture/one-folder-sent.md), decision 10).
 
 L2 (0100, 2026-11-15): pinned `kuromoji@0.1.2`. Its code is Apache-2.0, with original text in [kuromoji.txt](kuromoji.txt). The bundled IPADIC lexicon retains the NAIST/ICOT redistribution notice in [kuromoji-ipadic.txt](kuromoji-ipadic.txt). The 12 `.dat.gz` dictionary files are built into `out/main/japanese-dict/` for the local parsing thread only and stay outside the UI asset catalog. The direct dependency is pinned exactly and transitive dependencies stay locked by the lockfile. No installer was made. This lexicon and user-downloaded JMdict (CC BY-SA 4.0) have separate sources and license terms.

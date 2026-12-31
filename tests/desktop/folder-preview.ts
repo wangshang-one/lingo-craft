@@ -169,12 +169,12 @@ export async function verifyPreview(wrong: string[]): Promise<void> {
     // Two previews of one project folder: only their built programs lie apart.
     await change('electron.vite.config.ts', [
       [
-        'build: {\n        rollupOptions: {',
-        "build: {\n        outDir: process.env.LINGO_CRAFT_TEST_HOME + '/out/main',\n        rollupOptions: {"
+        'rollupOptions: {',
+        "outDir: process.env.LINGO_CRAFT_TEST_HOME + '/out/main',\n        rollupOptions: {"
       ],
       [
-        'preload: {},',
-        "preload: { build: { outDir: process.env.LINGO_CRAFT_TEST_HOME + '/out/preload' } },"
+        'preload: { build: {',
+        "preload: { build: { outDir: process.env.LINGO_CRAFT_TEST_HOME + '/out/preload',"
       ]
     ])
     await change('src/main/index.ts', [

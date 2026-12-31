@@ -1,0 +1,31 @@
+{
+  "recorded": "2026-12-31",
+  "tool": "gh 2.101.0",
+  "request": "gh release view -R wangshang-one/zotero-craft --json with the fields of view: a published release",
+  "none": "release not found",
+  "view": {
+    "assets": [
+      {
+        "apiUrl": "https://api.github.com/repos/wangshang-one/zotero-craft/releases/assets/970074116",
+        "contentType": "application/x-xpinstall",
+        "createdAt": "2026-12-30T07:12:10Z",
+        "digest": "sha256:3fd7bbdb3c12114bd648e8b83aa80accef1a92dde66382c3c2acef5e375cc46b",
+        "downloadCount": 6,
+        "id": "RA_kwDOWfst5c450igE",
+        "label": "",
+        "name": "zotero-craft.xpi",
+        "size": 428179,
+        "state": "uploaded",
+        "updatedAt": "2026-12-30T07:12:10Z",
+        "url": "https://github.com/wangshang-one/zotero-craft/releases/download/v0.29.0/zotero-craft.xpi"
+      }
+    ],
+    "createdAt": "2026-12-30T07:10:06Z",
+    "isDraft": false,
+    "isPrerelease": false,
+    "name": "Release v0.29.0",
+    "tagName": "v0.29.0",
+    "targetCommitish": "main",
+    "url": "https://github.com/wangshang-one/zotero-craft/releases/tag/v0.29.0"
+  }
+}

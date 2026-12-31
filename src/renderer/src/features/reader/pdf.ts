@@ -56,13 +56,14 @@ export function openPdf(
     annotationEditorMode: AnnotationEditorType.DISABLE
   })
   linkService.setViewer(pdfViewer)
-  // Character maps (needed by many Japanese PDFs), standard fonts, image decoders
-  // and colour profiles come from the app, never from the network.
+  // The app supplies character maps, Symbol and ZapfDingbats, image decoders
+  // and colour profiles. Other missing standard fonts use system fonts.
   const loading = getDocument({
     url,
     cMapUrl: `${PDFJS_DATA_URL}cmaps/`,
     cMapPacked: true,
     standardFontDataUrl: `${PDFJS_DATA_URL}standard_fonts/`,
+    useSystemFonts: true,
     wasmUrl: `${PDFJS_DATA_URL}wasm/`,
     iccUrl: `${PDFJS_DATA_URL}iccs/`,
     enableXfa: false

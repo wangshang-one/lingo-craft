@@ -18,6 +18,10 @@ export function pdfjsDataPlugin(): Plugin {
       for (const folder of FOLDERS) {
         for (const entry of await readdir(path.join(root, folder), { withFileTypes: true })) {
           if (!entry.isFile()) continue
+          // Keep the Foxit fonts for Symbol and ZapfDingbats. PDF.js uses
+          // system fonts in place of the bundled Liberation Sans files.
+          if (folder === 'standard_fonts' && /^(Liberation|LICENSE_LIBERATION)/.test(entry.name))
+            continue
           this.emitFile({
             type: 'asset',
             fileName: `pdfjs/${folder}/${entry.name}`,

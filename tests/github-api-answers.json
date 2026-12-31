@@ -1,0 +1,262 @@
+{
+  "recorded": "2026-12-31",
+  "request": "gh api with the args of each answer, in wangshang-one/lingo-craft; tag-there in electron/electron, other-latest in wangshang-one/zotero-craft",
+  "draft": "one draft of our own repository, made for this recording and deleted at once; it was never public",
+  "leftOut": "author and uploader; the body of other-latest after its first sentence; the bytes of the three files, which have the digests that are named here",
+  "same": "own-tag-none and tag-of-draft gave what tag-none gave, latest-with-draft what own-latest gave; the list was [] before the draft; list-with-draft gave exactly [view], list-with-draft-paged (--paginate --slurp) exactly [[view]]",
+  "answers": {
+    "main": {
+      "code": 0,
+      "args": ["repos/wangshang-one/lingo-craft/git/ref/heads/main"],
+      "err": "",
+      "out": {
+        "ref": "refs/heads/main",
+        "node_id": "REF_kwDOWokRdK9yZWZzL2hlYWRzL21haW4",
+        "url": "https://api.github.com/repos/wangshang-one/lingo-craft/git/refs/heads/main",
+        "object": {
+          "sha": "6f25ba0f3344f89b94139d7dcf60fc41b1455c9b",
+          "type": "commit",
+          "url": "https://api.github.com/repos/wangshang-one/lingo-craft/git/commits/6f25ba0f3344f89b94139d7dcf60fc41b1455c9b"
+        }
+      }
+    },
+    "tag-there": {
+      "code": 0,
+      "args": ["repos/electron/electron/git/ref/tags/v45.2.3"],
+      "err": "",
+      "out": {
+        "ref": "refs/tags/v45.2.3",
+        "node_id": "MDM6UmVmOTM4NDI2NzpyZWZzL3RhZ3MvdjQ1LjIuMw==",
+        "url": "https://api.github.com/repos/electron/electron/git/refs/tags/v45.2.3",
+        "object": {
+          "sha": "e60e4ee545740d472ad9e182bbd16700cf7b8bca",
+          "type": "tag",
+          "url": "https://api.github.com/repos/electron/electron/git/tags/e60e4ee545740d472ad9e182bbd16700cf7b8bca"
+        }
+      }
+    },
+    "tag-none": {
+      "code": 1,
+      "args": ["repos/wangshang-one/lingo-craft/git/ref/tags/v0.0.0-recording"],
+      "err": "gh: Not Found (HTTP 404)\n",
+      "out": {
+        "message": "Not Found",
+        "documentation_url": "https://docs.github.com/rest/git/refs#get-a-reference",
+        "status": "404"
+      }
+    },
+    "no-network": {
+      "code": 1,
+      "args": ["repos/wangshang-one/lingo-craft/git/ref/tags/v0.1.0"],
+      "err": "Get \"https://api.github.com/repos/wangshang-one/lingo-craft/git/ref/tags/v0.1.0\": proxyconnect tcp: dial tcp 127.0.0.1:9: connectex: No connection could be made because the target machine actively refused it.\n",
+      "out": ""
+    },
+    "own-latest": {
+      "code": 1,
+      "args": ["repos/wangshang-one/lingo-craft/releases/latest"],
+      "err": "gh: Not Found (HTTP 404)\n",
+      "out": {
+        "message": "Not Found",
+        "documentation_url": "https://docs.github.com/rest/releases/releases#get-the-latest-release",
+        "status": "404"
+      }
+    },
+    "other-latest": {
+      "code": 0,
+      "args": ["repos/wangshang-one/zotero-craft/releases/latest"],
+      "err": "",
+      "out": {
+        "url": "https://api.github.com/repos/wangshang-one/zotero-craft/releases/503558497",
+        "assets_url": "https://api.github.com/repos/wangshang-one/zotero-craft/releases/503558497/assets",
+        "upload_url": "https://uploads.github.com/repos/wangshang-one/zotero-craft/releases/503558497/assets{?name,label}",
+        "html_url": "https://github.com/wangshang-one/zotero-craft/releases/tag/v0.29.0",
+        "id": 503558497,
+        "node_id": "RE_kwDOWfst5c4eA7Fh",
+        "tag_name": "v0.29.0",
+        "target_commitish": "main",
+        "name": "Release v0.29.0",
+        "draft": false,
+        "immutable": false,
+        "prerelease": false,
+        "created_at": "2026-12-30T07:10:06Z",
+        "updated_at": "2026-12-30T07:12:10Z",
+        "published_at": "2026-12-30T07:12:09Z",
+        "assets": [
+          {
+            "url": "https://api.github.com/repos/wangshang-one/zotero-craft/releases/assets/970074116",
+            "id": 970074116,
+            "node_id": "RA_kwDOWfst5c450igE",
+            "name": "zotero-craft.xpi",
+            "label": "",
+            "content_type": "application/x-xpinstall",
+            "state": "uploaded",
+            "size": 428179,
+            "digest": "sha256:3fd7bbdb3c12114bd648e8b83aa80accef1a92dde66382c3c2acef5e375cc46b",
+            "download_count": 6,
+            "created_at": "2026-12-30T07:12:10Z",
+            "updated_at": "2026-12-30T07:12:10Z",
+            "browser_download_url": "https://github.com/wangshang-one/zotero-craft/releases/download/v0.29.0/zotero-craft.xpi"
+          }
+        ],
+        "tarball_url": "https://api.github.com/repos/wangshang-one/zotero-craft/tarball/v0.29.0",
+        "zipball_url": "https://api.github.com/repos/wangshang-one/zotero-craft/zipball/v0.29.0",
+        "body": "It needs Zotero 11."
+      }
+    },
+    "create": {
+      "code": 0,
+      "args": ["--method", "POST", "repos/wangshang-one/lingo-craft/releases"],
+      "err": "",
+      "out": {
+        "url": "https://api.github.com/repos/wangshang-one/lingo-craft/releases/505126368",
+        "assets_url": "https://api.github.com/repos/wangshang-one/lingo-craft/releases/505126368/assets",
+        "upload_url": "https://uploads.github.com/repos/wangshang-one/lingo-craft/releases/505126368/assets{?name,label}",
+        "html_url": "https://github.com/wangshang-one/lingo-craft/releases/tag/untagged-948659ec9bfd7b845eba",
+        "id": 505126368,
+        "node_id": "RE_kwDOWokRdM4eG53g",
+        "tag_name": "v0.0.0-recording",
+        "target_commitish": "6f25ba0f3344f89b94139d7dcf60fc41b1455c9b",
+        "name": "v0.0.0-recording",
+        "draft": true,
+        "immutable": false,
+        "prerelease": false,
+        "created_at": "2026-12-31T08:57:38Z",
+        "updated_at": "2026-12-31T08:57:38Z",
+        "published_at": null,
+        "assets": [],
+        "tarball_url": null,
+        "zipball_url": null,
+        "body": "A recording for the tests; deleted at once."
+      }
+    },
+    "upload-twice": {
+      "code": 1,
+      "args": [
+        "--method",
+        "POST",
+        "-H",
+        "Content-Type: application/octet-stream",
+        "https://uploads.github.com/repos/wangshang-one/lingo-craft/releases/505126368/assets?name=latest.json"
+      ],
+      "err": "gh: Validation Failed (HTTP 422)\n",
+      "out": {
+        "message": "Validation Failed",
+        "request_id": "E061:36B22B:2E72F7:4095A4:6B361906",
+        "documentation_url": "https://docs.github.com/rest",
+        "errors": [
+          {
+            "resource": "ReleaseAsset",
+            "code": "already_exists",
+            "field": "name"
+          }
+        ]
+      }
+    },
+    "view": {
+      "code": 0,
+      "args": ["repos/wangshang-one/lingo-craft/releases/505126368"],
+      "err": "",
+      "out": {
+        "url": "https://api.github.com/repos/wangshang-one/lingo-craft/releases/505126368",
+        "assets_url": "https://api.github.com/repos/wangshang-one/lingo-craft/releases/505126368/assets",
+        "upload_url": "https://uploads.github.com/repos/wangshang-one/lingo-craft/releases/505126368/assets{?name,label}",
+        "html_url": "https://github.com/wangshang-one/lingo-craft/releases/tag/untagged-948659ec9bfd7b845eba",
+        "id": 505126368,
+        "node_id": "RE_kwDOWokRdM4eG53g",
+        "tag_name": "v0.0.0-recording",
+        "target_commitish": "6f25ba0f3344f89b94139d7dcf60fc41b1455c9b",
+        "name": "v0.0.0-recording",
+        "draft": true,
+        "immutable": false,
+        "prerelease": false,
+        "created_at": "2026-12-31T08:57:38Z",
+        "updated_at": "2026-12-31T08:57:41Z",
+        "published_at": null,
+        "assets": [
+          {
+            "url": "https://api.github.com/repos/wangshang-one/lingo-craft/releases/assets/976999497",
+            "id": 976999497,
+            "node_id": "RA_kwDOWokRdM46O9RJ",
+            "name": "latest.json",
+            "label": "",
+            "content_type": "application/octet-stream",
+            "state": "uploaded",
+            "size": 19,
+            "digest": "sha256:3c0b5126d339c8d5d39187da5d1e13eba104e386518c515c6e9fe4540834062f",
+            "download_count": 0,
+            "created_at": "2026-12-31T08:57:41Z",
+            "updated_at": "2026-12-31T08:57:41Z",
+            "browser_download_url": "https://github.com/wangshang-one/lingo-craft/releases/download/untagged-948659ec9bfd7b845eba/latest.json"
+          },
+          {
+            "url": "https://api.github.com/repos/wangshang-one/lingo-craft/releases/assets/976999426",
+            "id": 976999426,
+            "node_id": "RA_kwDOWokRdM46O9QC",
+            "name": "Lingo-Craft-0.0.0.zip",
+            "label": "",
+            "content_type": "application/octet-stream",
+            "state": "uploaded",
+            "size": 22,
+            "digest": "sha256:8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+            "download_count": 0,
+            "created_at": "2026-12-31T08:57:40Z",
+            "updated_at": "2026-12-31T08:57:40Z",
+            "browser_download_url": "https://github.com/wangshang-one/lingo-craft/releases/download/untagged-948659ec9bfd7b845eba/Lingo-Craft-0.0.0.zip"
+          },
+          {
+            "url": "https://api.github.com/repos/wangshang-one/lingo-craft/releases/assets/976999325",
+            "id": 976999325,
+            "node_id": "RA_kwDOWokRdM46O9Od",
+            "name": "Lingo-Craft-Setup-0.0.0.exe",
+            "label": "",
+            "content_type": "application/octet-stream",
+            "state": "uploaded",
+            "size": 2048,
+            "digest": "sha256:10fc3c51a152e90e5b90319b601d92ccf37290ef53c35ff92507687d8a911a08",
+            "download_count": 0,
+            "created_at": "2026-12-31T08:57:38Z",
+            "updated_at": "2026-12-31T08:57:39Z",
+            "browser_download_url": "https://github.com/wangshang-one/lingo-craft/releases/download/untagged-948659ec9bfd7b845eba/Lingo-Craft-Setup-0.0.0.exe"
+          }
+        ],
+        "tarball_url": null,
+        "zipball_url": null,
+        "body": "A recording for the tests; deleted at once."
+      }
+    },
+    "view-deleted": {
+      "code": 1,
+      "args": ["repos/wangshang-one/lingo-craft/releases/505126368"],
+      "err": "gh: Not Found (HTTP 404)\n",
+      "out": {
+        "message": "Not Found",
+        "documentation_url": "https://docs.github.com/rest/releases/releases#get-a-release",
+        "status": "404"
+      }
+    },
+    "by-tag": {
+      "code": 1,
+      "args": ["repos/wangshang-one/lingo-craft/releases/tags/v0.0.0-recording"],
+      "err": "gh: Not Found (HTTP 404)\n",
+      "out": {
+        "message": "Not Found",
+        "documentation_url": "https://docs.github.com/rest/releases/releases#get-a-release-by-tag-name",
+        "status": "404"
+      }
+    },
+    "fetch-none": {
+      "code": 1,
+      "args": [
+        "-H",
+        "Accept: application/octet-stream",
+        "repos/wangshang-one/lingo-craft/releases/assets/1"
+      ],
+      "err": "gh: Not Found (HTTP 404)\n",
+      "out": {
+        "message": "Not Found",
+        "documentation_url": "https://docs.github.com/rest/releases/assets#get-a-release-asset",
+        "status": "404"
+      }
+    }
+  }
+}

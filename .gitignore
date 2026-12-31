@@ -4,7 +4,8 @@ dist/
 .vercel/
 .DS_Store
 out/
-release/
+# What scripts/release.mjs makes; at the root alone, because scripts/release/ is source.
+/release/
 .test-output/
 # The preview launcher's shortcut (this computer's paths).
 *.lnk

@@ -23,6 +23,17 @@ npm.cmd ci
 
 You can also double-click `start-preview.cmd` in the repository. The first launch fetches Electron if needed. See the [environment guide](docs/development/environment.md) for the preview options and development checks.
 
+## Repairing or reinstalling the installed app
+
+The command in the release notes does not start the setup when `%LOCALAPPDATA%\LingoCraftProgram` exists already, because the setup can empty that folder. To repair the app, or to install it again after removing it:
+
+1. Close Lingo Craft and Lingo Craft Preview.
+2. Give the folder `%LOCALAPPDATA%\LingoCraftProgram` another name.
+3. Follow "First installation" in the notes of the [newest release](https://github.com/wangshang-one/lingo-craft/releases/latest).
+4. When the app works, look into the renamed folder. Delete it when nothing of your own is in it.
+
+Your data folder and your settings are kept somewhere else and stay as they are.
+
 ## Documentation
 
 | Topic                          | Where to start                                                                                                                                                                                                                               |

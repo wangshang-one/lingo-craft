@@ -13,12 +13,11 @@
     "start-preview.cmd"
   ],
   "rootDirectories": ["src", "config", "scripts", "tests", "docs", "resources"],
-  "localRootEntries": [".claude"],
+  "localRootEntries": [".claude", "release"],
   "localEntries": [
     ".git",
     "node_modules",
     "out",
-    "release",
     ".test-output",
     ".DS_Store",
     "Lingo Craft Preview.lnk",

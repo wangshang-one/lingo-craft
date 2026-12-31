@@ -10,6 +10,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -34,6 +35,10 @@ import { look, placeOf, type System } from '../src/main/drive/look'
 import type { Clock } from '../src/main/folder-app'
 import type { DriveStatus } from '../src/shared/contracts/folder'
 
+// Node 24.19 ends with an assertion of libuv when a folder is watched by its short name (`LONGNA~1`),
+// and TEMP can be one. Electron is built without it.
+const temp = realpathSync.native(os.tmpdir())
+
 function watchEnd(watching: ReturnType<typeof watchFolder>) {
   return typeof watching === 'function' ? watching : () => watching.end()
 }
@@ -54,7 +59,7 @@ async function until(ready: () => boolean, message = 'the real dependency did no
 }
 
 function watchedFiles(t: TestContext) {
-  const fixture = mkdtempSync(path.join(os.tmpdir(), 'lingo-drive-watch-loss-'))
+  const fixture = mkdtempSync(path.join(temp, 'lingo-drive-watch-loss-'))
   t.after(() => rmSync(fixture, { recursive: true, force: true }))
   const root = path.join(fixture, 'chosen')
   const library = randomUUID()
@@ -352,7 +357,7 @@ for (const event of ['error', 'null filename'] as const) {
 }
 
 test('8: real recursive watching sees an append, a new file and replacement in an existing directory', async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'lingo-drive-watch-'))
+  const root = mkdtempSync(path.join(temp, 'lingo-drive-watch-'))
   try {
     const library = randomUUID()
     const records = path.join(root, 'Lingo Craft', library, 'records', randomUUID())
@@ -402,7 +407,7 @@ for (const method of ['native parent exchange', 'root redirected at the adapters
   test(
     '8: a real watch cannot confirm a look at the new directory (B-Y1, ' + method + ')',
     async (t) => {
-      const fixture = mkdtempSync(path.join(os.tmpdir(), 'lingo-drive-rebound-'))
+      const fixture = mkdtempSync(path.join(temp, 'lingo-drive-rebound-'))
       t.after(() => rmSync(fixture, { recursive: true, force: true }))
       const library = randomUUID()
       const relative = path.join('Lingo Craft', 'vault.json')
@@ -561,7 +566,7 @@ for (const method of ['native parent exchange', 'root redirected at the adapters
 }
 
 test('7, 8: aborting a hung real worker lets the next question start a different worker', async () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'lingo-drive-worker-'))
+  const root = mkdtempSync(path.join(temp, 'lingo-drive-worker-'))
   const file = path.join(root, 'hang.cjs')
   const log = file + '.started'
   try {
