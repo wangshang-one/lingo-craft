@@ -14,6 +14,7 @@ import {
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 import electron from 'electron'
 import { build } from 'vite'
@@ -29,6 +30,7 @@ import os from 'node:os'
 import type { AddressInfo } from 'node:net'
 import { verifyPreview } from '../tests/desktop/folder-preview'
 import { endChild, endOwn, ownBelow } from '../tests/desktop/own-processes'
+import { defaultDesktopJobs, runDesktopSuite, selectDesktopGroups } from './desktop-suite'
 import {
   LOCALES,
   WINDOWS_END_REASON,
@@ -147,51 +149,71 @@ function inspectLibrary(data: string): { formatVersion: number } {
   }
 }
 
-const desktopGroups: Record<string, (runtime: string, root: string) => Promise<void>> = {
-  words: verifyWords,
-  review: verifyReview,
-  'notes-n2': verifyNotesN2,
-  'speech-s3': verifySpeechS3,
-  'speech-space': verifySpeechSpace,
-  dictionary: verifyDictionary,
-  'single-instance': verifySingleInstance,
-  notes: verifyNotes,
-  resources: verifyResources,
-  reader: verifyReader,
-  // The whole of it, and its parts by themselves.
-  folder: async (runtime) => {
-    await verifyFolder(runtime)
-    await verifyFolderPages(runtime)
-    await verifyFolderWindowsEnd(runtime)
-    await verifyFolderDrive(runtime)
-    await verifyPreview(wrong)
-  },
-  'folder-base': verifyFolder,
-  'folder-pages': verifyFolderPages,
-  'folder-windows-end': (runtime) => verifyFolderWindowsEnd(runtime),
-  'folder-drive': verifyFolderDrive,
-  'folder-preview': () => verifyPreview(wrong),
-  update: verifyUpdate
+const folderPageParts = [
+  ['texts', 56],
+  ['conversations', 115],
+  ['files', 148],
+  ['files-late', 96],
+  ['review', 46],
+  ['speaking', 60],
+  ['books', 66]
+] as const
+
+const desktopGroups: Record<
+  string,
+  { seconds: number; verify: (runtime: string, root: string) => Promise<void> }
+> = {
+  words: { seconds: 167, verify: verifyWords },
+  review: { seconds: 19, verify: verifyReview },
+  'notes-n2': { seconds: 32, verify: verifyNotesN2 },
+  'speech-s3': { seconds: 35, verify: verifySpeechS3 },
+  'speech-space': { seconds: 22, verify: verifySpeechSpace },
+  dictionary: { seconds: 39, verify: verifyDictionary },
+  'single-instance': { seconds: 5, verify: verifySingleInstance },
+  notes: { seconds: 12, verify: verifyNotes },
+  resources: { seconds: 10, verify: verifyResources },
+  reader: { seconds: 12, verify: verifyReader },
+  library: { seconds: 48, verify: verifyLibrary },
+  'folder-base': { seconds: 152, verify: verifyFolder },
+  'folder-windows-end': { seconds: 111, verify: (runtime) => verifyFolderWindowsEnd(runtime) },
+  'folder-drive': { seconds: 163, verify: verifyFolderDrive },
+  'folder-preview': { seconds: 60, verify: () => verifyPreview(wrong) },
+  ...Object.fromEntries(
+    folderPageParts.map(([part, seconds]) => [
+      `folder-pages-${part}`,
+      { seconds, verify: (runtime: string) => verifyFolderPages(runtime, part) }
+    ])
+  ),
+  update: { seconds: 57, verify: verifyUpdate }
 }
 
-async function main(): Promise<void> {
-  const args = process.argv.slice(2)
-  const scenario = /^--([a-z0-9-]+)-only$/.exec(args[0] ?? '')?.[1]
-  const focused = process.env.npm_lifecycle_event === 'test:desktop:focus'
-  if (
-    (args.length || focused) &&
-    (args.length !== 1 ||
-      !scenario ||
-      (scenario !== 'library' && !Object.hasOwn(desktopGroups, scenario)))
-  ) {
-    throw new Error(
-      'Choose one desktop group: ' +
-        [...Object.keys(desktopGroups), 'library'].map((name) => '--' + name + '-only').join(', ')
+async function main(): Promise<0 | 1> {
+  let selection: ReturnType<typeof selectDesktopGroups>
+  try {
+    selection = selectDesktopGroups(
+      process.argv.slice(2),
+      desktopGroups,
+      process.env.npm_lifecycle_event === 'test:desktop:focus'
     )
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error)
+    return 1
   }
+  const { names, direct, jobs } = selection
+  if (!direct) {
+    const tsx = pathToFileURL(require.resolve('tsx')).href
+    // Keep the child in the same console so that Ctrl+C reaches it too.
+    const { exitCode } = await runDesktopSuite(names, jobs ?? defaultDesktopJobs(), (name) =>
+      spawn(process.execPath, ['--import', tsx, __filename, `--${name}-only`], {
+        stdio: ['ignore', 'pipe', 'pipe']
+      })
+    )
+    return exitCode
+  }
+  const [scenario] = names
   if (scenario === 'folder-windows-end' && process.platform !== 'win32') {
     console.log('SKIP desktop folder Windows end: requires Windows')
-    return
+    return 0
   }
   const productionEntry = await readFile(path.resolve('out/main/index.js'), 'utf8')
   assert.doesNotMatch(
@@ -219,15 +241,16 @@ async function main(): Promise<void> {
     assert.doesNotMatch(code, /\$RefreshReg\$|\$RefreshSig\$|@react-refresh|injectIntoGlobalHook/)
   }
   const runDirectory = path.resolve('.test-output', `desktop-${Date.now()}-${process.pid}`)
-  try {
-    await runDesktopGroups(runDirectory, scenario)
-  } finally {
-    if (scenario === 'folder-windows-end')
-      await rm(runDirectory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
-  }
+  const runtime = await buildDesktopRuntime(runDirectory)
+  await desktopGroups[scenario].verify(runtime, path.join(runDirectory, scenario))
+  assert.deepEqual(wrong, [])
+  await rm(runtime, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(
+    (error: Error) => console.warn(`Could not remove desktop runtime: ${error.message}`)
+  )
+  return 0
 }
 
-async function runDesktopGroups(runDirectory: string, scenario: string | undefined) {
+async function buildDesktopRuntime(runDirectory: string) {
   const runtime = path.join(runDirectory, 'runtime')
   // Use the production database thread; test entries replace only index.js/instance.js.
   await cp(path.resolve('out/main'), path.join(runtime, 'main'), { recursive: true })
@@ -287,11 +310,10 @@ async function runDesktopGroups(runDirectory: string, scenario: string | undefin
     })
   await cp(path.resolve('out/preload'), path.join(runtime, 'preload'), { recursive: true })
   await cp(path.resolve('out/renderer'), path.join(runtime, 'renderer'), { recursive: true })
-  if (scenario && scenario !== 'library') {
-    await desktopGroups[scenario](runtime, path.join(runDirectory, scenario))
-    assert.deepEqual(wrong, [])
-    return
-  }
+  return runtime
+}
+
+async function verifyLibrary(runtime: string, groupDirectory: string) {
   for (const scenario of [
     'empty',
     'library',
@@ -301,7 +323,7 @@ async function runDesktopGroups(runDirectory: string, scenario: string | undefin
     'system-en',
     'system-unsupported'
   ] as const) {
-    const data = path.join(runDirectory, scenario)
+    const data = path.join(groupDirectory, scenario)
     await mkdir(data, { recursive: true })
     // Each scenario has its own library, and a folder belongs to one library (its marker),
     // so each scenario also gets its own copy of the folder.
@@ -387,31 +409,10 @@ async function runDesktopGroups(runDirectory: string, scenario: string | undefin
     console.log(`PASS desktop ${scenario}: ${path.join(data, 'screenshot.png')}`)
   }
   const locales: unknown[] = JSON.parse(
-    await readFile(path.join(runDirectory, 'library', 'picker-locales.json'), 'utf8')
+    await readFile(path.join(groupDirectory, 'library', 'picker-locales.json'), 'utf8')
   )
   if (JSON.stringify(locales.slice(-3)) !== JSON.stringify(['en', 'ja', 'zh-CN']))
     wrong.push(`the window that asks for a folder is not told the language: ${locales.slice(-3)}`)
-  if (scenario === 'library') {
-    assert.deepEqual(wrong, [])
-    return
-  }
-  await verifySingleInstance(runtime, path.join(runDirectory, 'single-instance'))
-  await verifyNotes(runtime, path.join(runDirectory, 'notes'))
-  await verifyResources(runtime, path.join(runDirectory, 'resources'))
-  await verifyReader(runtime, path.join(runDirectory, 'reader'))
-  await verifyDictionary(runtime, path.join(runDirectory, 'dictionary'))
-  await verifyWords(runtime, path.join(runDirectory, 'words'))
-  await verifyReview(runtime, path.join(runDirectory, 'review'))
-  await verifyNotesN2(runtime, path.join(runDirectory, 'notes-n2'))
-  await verifySpeechS3(runtime, path.join(runDirectory, 'speech-s3'))
-  await verifySpeechSpace(runtime, path.join(runDirectory, 'speech-space'))
-  await verifyFolder(runtime)
-  await verifyFolderPages(runtime)
-  await verifyFolderWindowsEnd(runtime)
-  await verifyFolderDrive(runtime)
-  await verifyPreview(wrong)
-  await verifyUpdate()
-  assert.deepEqual(wrong, [])
 }
 
 // Installing and updating (0137): each file is a program of its own, which starts Electron with
@@ -2245,7 +2246,10 @@ async function verifyFolder(runtime: string): Promise<void> {
 
 // What the review of step 1 found on the pages (F8), with two profiles that have chosen one folder
 // before, and one whose first choice waits. The phases are in tests/desktop/folder-pages.ts.
-async function verifyFolderPages(runtime: string): Promise<void> {
+async function verifyFolderPages(
+  runtime: string,
+  part: (typeof folderPageParts)[number][0]
+): Promise<void> {
   const stage = await folderStage(runtime)
   const { at, a, b, shared, check, run, asked, errors, address } = stage
   const waiting = at('computer-c')
@@ -2263,6 +2267,8 @@ async function verifyFolderPages(runtime: string): Promise<void> {
     at('只是放弃的'),
     at('也只是放弃的')
   ]
+  const [second, third, forReview, forLater, forSpeech, forFile, ...forCancel] = picked
+  const [givenUp, givenUpToo, instead, left1, left2] = forCancel
   const rows = (sql: string, ...values: string[]) => {
     const db = new DatabaseSync(databaseOf(a), { readOnly: true })
     try {
@@ -2324,6 +2330,12 @@ async function verifyFolderPages(runtime: string): Promise<void> {
       const told = existsSync(all) ? JSON.parse(await readFile(all, 'utf8')) : []
       assert.equal(told.length, facts.questions)
     })
+  const both = (name: string) => {
+    const signals = at('signals', name)
+    return Promise.all([run(a, `${name}-a`, { signals }), run(b, `${name}-b`, { signals })])
+  }
+  let choice = ''
+  const back = () => writeFile(path.join(a, 'folder.json'), choice)
   try {
     await stage.material()
     library = await chosen(a, shared)
@@ -2337,25 +2349,51 @@ async function verifyFolderPages(runtime: string): Promise<void> {
     )
 
     await run(a, 'pages-seed')
-    const both = (name: string) => {
-      const signals = at('signals', name)
-      return Promise.all([run(a, `${name}-a`, { signals }), run(b, `${name}-b`, { signals })])
-    }
+    choice = await readFile(path.join(a, 'folder.json'), 'utf8')
+    await { texts, conversations, files, 'files-late': filesLate, review, speaking, books }[part]()
+    await check('no server of the old sync is asked', () => {
+      assert.equal(stage.connections(), 0)
+      assert.deepEqual(
+        asked.filter((url) => url.startsWith(address)),
+        []
+      )
+    })
+    await check('the pages report no error', () => assert.deepEqual(errors, []))
+  } finally {
+    await stage.close('folder pages')
+  }
+
+  async function texts() {
     await both('pages')
     await run(b, 'pages-unread')
     for (const draft of ['pages-gone', 'pages-card', 'pages-style']) await both(draft)
     await run(a, 'pages-style-late')
-    const [second, third, forReview, forLater, forSpeech, forFile, ...forCancel] = picked
-    const [givenUp, givenUpToo, instead, left1, left2] = forCancel
     await run(a, 'pages-look', { picks: [second, ...Array(4).fill([second, third]).flat()] })
     await run(a, 'pages-examples')
     await run(a, 'pages-again')
+  }
+
+  async function conversations() {
     await run(a, 'pages-conversations')
     await run(a, 'pages-conversations-late')
     await run(a, 'pages-conversations-again')
+  }
+
+  async function files() {
     const fileSent = await run(a, 'pages-file-unsent')
     if (fileSent.passed) await quiet('pages-file-unsent')
     await run(a, 'pages-file-deletion')
+    // Once stopped, once let through: nothing waits any more.
+    const fileGone = await run(a, 'pages-file-unsent-change', { picks: [forFile, forFile] })
+    if (fileGone.passed) await quiet('pages-file-unsent-change')
+    await check('Q4: with no file waiting the change goes through', async () => {
+      const now = JSON.parse(await readFile(path.join(a, 'folder.json'), 'utf8'))
+      assert.equal(now.root, forFile)
+    })
+    await back()
+  }
+
+  async function filesLate() {
     await run(a, 'pages-late')
     await run(a, 'pages-question-under-way')
     await check('V14: a question that was sent just before the closing is saved', () => {
@@ -2369,6 +2407,9 @@ async function verifyFolderPages(runtime: string): Promise<void> {
         db.close()
       }
     })
+  }
+
+  async function review() {
     await run(a, 'pages-card-changed')
     const gone = await run(a, 'pages-review-gone')
     await check('C2: an answer that no new try can save is not in the database', () =>
@@ -2389,8 +2430,6 @@ async function verifyFolderPages(runtime: string): Promise<void> {
     await once('pages-review-late')
     if (late.passed) await quiet('pages-review-late')
     // These choose another folder. Afterwards back to the first, as a choice of it writes it.
-    const choice = await readFile(path.join(a, 'folder.json'), 'utf8')
-    const back = () => writeFile(path.join(a, 'folder.json'), choice)
     const heldAnswer = await run(a, 'pages-answer-held', {
       picks: [givenUp, instead, givenUpToo, instead, left1, left2, instead]
     })
@@ -2406,14 +2445,6 @@ async function verifyFolderPages(runtime: string): Promise<void> {
             assert.deepEqual(await readdir(folder), [])
         }
       )
-    await back()
-    // Once stopped, once let through: nothing waits any more.
-    const fileGone = await run(a, 'pages-file-unsent-change', { picks: [forFile, forFile] })
-    if (fileGone.passed) await quiet('pages-file-unsent-change')
-    await check('Q4: with no file waiting the change goes through', async () => {
-      const now = JSON.parse(await readFile(path.join(a, 'folder.json'), 'utf8'))
-      assert.equal(now.root, forFile)
-    })
     await back()
     const left = await run(a, 'pages-review-left', { picks: [forReview] })
     if (left.passed)
@@ -2462,6 +2493,9 @@ async function verifyFolderPages(runtime: string): Promise<void> {
         assert.equal(Number(made), submits, 'the tries until the process has ended')
       })
     }
+  }
+
+  async function speaking() {
     const spoken = await run(a, 'pages-speaking-left', { picks: [forSpeech] })
     await back()
     await recorded('pages-speaking-left')
@@ -2495,6 +2529,9 @@ async function verifyFolderPages(runtime: string): Promise<void> {
       const word = await run(a, phase)
       if (word.passed) await quiet(phase)
     }
+  }
+
+  async function books() {
     await mkdir(path.join(shared, '第三课'), { recursive: true })
     await writeFile(path.join(shared, '第三课', '新书.pdf'), samplePdf(true))
     await both('pages-material')
@@ -2508,16 +2545,6 @@ async function verifyFolderPages(runtime: string): Promise<void> {
     await run(a, 'pages-language-again')
     await run(waiting, 'pages-waiting', { folder: arriving })
     await run(at('computer-d'), 'pages-first', { picks: [second] })
-    await check('no server of the old sync is asked', () => {
-      assert.equal(stage.connections(), 0)
-      assert.deepEqual(
-        asked.filter((url) => url.startsWith(address)),
-        []
-      )
-    })
-    await check('the pages report no error', () => assert.deepEqual(errors, []))
-  } finally {
-    await stage.close('folder pages')
   }
 }
 
@@ -3387,7 +3414,11 @@ async function verifySingleInstance(runtime: string, data: string): Promise<void
   assert.match(device.deviceId, /^[0-9a-f-]{36}$/)
   console.log(`PASS desktop single-instance and database close: ${data}`)
 }
-main().catch((error) => {
-  console.error(error)
-  process.exitCode = 1
-})
+// Node can exit while an unresolved promise is the only work left.
+process.exitCode = 1
+main().then(
+  (exitCode) => {
+    process.exitCode = exitCode
+  },
+  (error) => console.error(error)
+)

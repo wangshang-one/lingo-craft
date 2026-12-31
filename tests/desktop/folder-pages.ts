@@ -6175,6 +6175,7 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
           until('the word', () => has(`${saves}[aria-pressed="${now}"]:not(:disabled)`))
         await test('a word that is not in the list', async () => {
           await press('[data-dictionary-navigation]')
+          await shown('[data-dictionary-search]')
           await type('[data-dictionary-search]', 'てれび')
           await until('the word', () => has(`${saves}:not(:disabled)`))
           await delay(500)
