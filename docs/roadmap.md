@@ -32,6 +32,21 @@ Every other decision of the user is in the [decision log](decisions/README.md) u
 
 Stage 1 is still open. Its scheduled packages were SB, which `one-folder` replaces, and P. The other items collect what earlier packages left open; their places are the lead's.
 
+### `change-the-folder`
+
+- **Purpose.** The user changes the folder in the settings, and the data go along.
+- **Decided by the user** (2026-12-31): the settings have "Change folder"; the user picks a folder, for example `Dropbox/Applications`, and confirms; the program then moves the whole folder `Lingo Craft` there by itself, so that it lies in `Dropbox/Applications/Lingo Craft/`.
+- **Decided by the user** (2026-12-31): the program is responsible for its own folder alone and never looks at or handles what lies above or beside it. So the user's PDFs and audio lie in `Lingo Craft` too. This replaces, for the place of the material, what [0136](decisions/README.md#0136-one-folder-holds-all-data-the-files-are-the-data-and-the-sync-through-supabase-goes) took over from 0074.
+- **Decided by the user** (2026-12-31): as Obsidian knows a vault, the program knows the one folder `Lingo Craft` as the one library, and this folder is the library itself: there is no folder named by an id between it and the data. What marks the library is a part of the library and lies with the data, in a small folder of its own if that is useful (as `.obsidian`).
+- **Decided by the user** (2026-12-31): the settings lie in the library too, because many will come, for example of the display and the fonts. Keys and connections of outside services stay on each computer.
+- **Remaining.** A design first (critical: it moves data that may exist only once). To settle in it:
+  - The new place is whole and checked before it is used; the old one goes only after that; what holds when the program, the computer or the drive stops half-way.
+  - The target already holds a `Lingo Craft`, this library or another; it lies on another disk, is full or cannot be written.
+  - The other computer, whose folder is gone from the old place.
+  - The step from today: the picked folder is searched for PDFs and audio with everything below it, and `Lingo Craft/` is left out. That turns round. Material that lies beside it is moved in by the user, and its reading positions and references must find it there.
+- **Order.** The lead's: next, before the export of notes, because the user needs it now and it can change where things lie.
+- **Function:** core.
+
 ### `one-folder`
 
 - **Purpose.** One folder holds all data of the user and can lie on a cloud drive: notes with their images, words, review records, PDFs, audio, dictionaries ([0136](decisions/README.md#0136-one-folder-holds-all-data-the-files-are-the-data-and-the-sync-through-supabase-goes)). A second computer needs only the folder.

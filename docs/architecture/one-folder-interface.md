@@ -54,7 +54,7 @@ export type VaultState =
   | { readonly kind: 'ours' }
   | { readonly kind: 'other'; readonly libraryId: string } // another library: another database is needed
   | { readonly kind: 'none' } // nothing below Lingo Craft/ yet: ask
-  | { readonly kind: 'arriving' } // files, but no whole vault.json: never "start here"
+  | { readonly kind: 'arriving' } // files, but no whole vault.json: never a new library
   | { readonly kind: 'newer' } // higher layout number
   | { readonly kind: 'missing' } // the user's folder is not there
   | { readonly kind: 'unreadable' } // vault.json is there and cannot be opened now, or a folder on the way to it cannot be listed: nothing is started, put back or written

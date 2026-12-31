@@ -508,6 +508,21 @@ const phases: Record<string, () => Promise<void>> = {
       await press('[data-folder-page="choice"] [data-folder-choose]')
       await shown('[data-folder-offer="start-or-wait"] [data-folder-start]')
     })
+    await test('the two answers say what they do, and none is the main one', async () => {
+      // The whole sentence: with data in use another follows, which is not true here.
+      assert.match(
+        await text('[data-folder-reason="start-or-wait"]'),
+        /^\s*这个文件夹里还没有 Lingo Craft 的数据。\s*$/
+      )
+      assert.match(await text('[data-folder-wait]'), /^使用已有数据\s*等.*同步过来，再打开/)
+      assert.match(
+        await text('[data-folder-start]'),
+        /^设置为新电脑\s*以前没用过 Lingo Craft 时才选：从零开始，没有笔记和单词/
+      )
+      const look = (button: string) =>
+        js(`getComputedStyle(document.querySelector('[data-folder-${button}]')).backgroundColor`)
+      assert.equal(await look('start'), await look('wait'))
+    })
     report()
     await press('[data-folder-start]')
   },

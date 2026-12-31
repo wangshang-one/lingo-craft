@@ -1313,21 +1313,43 @@ export const messages = {
     'Your data has arrived. You can open it now.',
     'データが届きました。開けます。'
   ],
-  folderStart: ['从这里开始', 'Start here', 'ここから始める'],
-  folderWait: [
-    '我已在另一台电脑上使用这个程序',
-    'I already use the app on another computer',
-    '別のパソコンで既に使っています'
+  folderWait: ['使用已有数据', 'Use existing data', '既存のデータを使う'],
+  folderWaitHint: [
+    '等笔记和单词从另一台电脑同步过来，再打开。',
+    'Wait until your notes and words have synced from the other computer, then open them.',
+    '別のパソコンのノートと単語が同期されるのを待ってから開きます。'
+  ],
+  folderStart: ['设置为新电脑', 'Set up as a new computer', '新しいパソコンとして設定'],
+  folderStartHint: [
+    '以前没用过 Lingo Craft 时才选：从零开始，没有笔记和单词。',
+    'Only if you have never used Lingo Craft: start from scratch, without any notes or words.',
+    'Lingo Craft を使ったことがない場合だけ選びます。ゼロから始め、ノートも単語もありません。'
+  ],
+  folderBringHint: [
+    '先把原来的 Lingo Craft 文件夹复制到这里，再选一次。',
+    'Copy your current Lingo Craft folder here first, then choose this place again.',
+    '先に今の Lingo Craft フォルダーをここにコピーしてから、もう一度選びます。'
+  ],
+  folderEmpty: ['新建空的学习库', 'Create an empty library', '空のライブラリを作る'],
+  folderEmptyHint: [
+    '现在的笔记和单词留在原来的文件夹，选回去就能继续用。',
+    'Your current notes and words stay in their folder. Choose it again to go on with them.',
+    '今のノートと単語は元のフォルダーに残ります。選び直せば続けて使えます。'
   ],
   folderAgain: [
-    '请等数据到达后再选这个文件夹。',
-    'Choose this folder again when the data arrives.',
-    'データが届いたらもう一度選んでください。'
+    '请先把原来的 Lingo Craft 文件夹复制到这里，再选一次。',
+    'Copy your current Lingo Craft folder here first, then choose this place again.',
+    '先に今の Lingo Craft フォルダーをここにコピーしてから、もう一度選んでください。'
   ],
   folderNew: [
-    '在这里新建学习库，还是等待另一台电脑的数据？',
-    'Start a library here or wait for data from another computer?',
-    'ここで新しく始めますか？ 別のパソコンのデータを待ちますか？'
+    '这个文件夹里还没有 Lingo Craft 的数据。',
+    'This folder has no Lingo Craft data yet.',
+    'このフォルダーには Lingo Craft のデータがまだありません。'
+  ],
+  folderNewBeside: [
+    '这个文件夹里还没有 Lingo Craft 的数据。换文件夹不会自动搬走现在的数据。',
+    'This folder has no Lingo Craft data yet. Changing the folder does not move your current data.',
+    'このフォルダーには Lingo Craft のデータがまだありません。フォルダーを変えても、今のデータは移動しません。'
   ],
   folderOpen: ['打开', 'Open', '開く'],
   folderKnown: [

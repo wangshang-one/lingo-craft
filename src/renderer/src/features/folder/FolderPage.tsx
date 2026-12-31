@@ -63,14 +63,14 @@ const refusal = {
   ours: 'folderChanged'
 } as const
 
-function description(offer: Offer): MessageKey {
+function description(offer: Offer, inUse: boolean): MessageKey {
   switch (offer.kind) {
     case 'open':
       return 'folderKnown'
     case 'recover':
       return 'folderRecover'
     case 'start-or-wait':
-      return 'folderNew'
+      return inUse ? 'folderNewBeside' : 'folderNew'
     case 'refused':
       return refusal[offer.state]
   }
@@ -287,6 +287,8 @@ export function FolderProvider({ children }: { children: ReactNode }) {
     else if (result !== 'done') setPrompt({ offer, error: 'folderFailed' })
   }
   const offer = prompt?.offer
+  // Data are in use already: another folder brings none of them along.
+  const inUse = !!status?.library
   return (
     <Context.Provider
       value={{
@@ -340,10 +342,9 @@ export function FolderProvider({ children }: { children: ReactNode }) {
               data-folder-error={prompt.error}
               data-folder-reason={offer.kind === 'refused' ? offer.state : offer.kind}
             >
-              {t(prompt.error ?? (prompt.warning ? 'folderLoss' : description(offer)))}
+              {t(prompt.error ?? (prompt.warning ? 'folderLoss' : description(offer, inUse)))}
             </AlertDialogDescription>
-            <AlertDialogFooter className="flex-wrap sm:flex-col sm:items-stretch">
-              <AlertDialogCancel data-folder-cancel>{t('cancel')}</AlertDialogCancel>
+            <AlertDialogFooter className="flex-col sm:flex-col sm:items-stretch">
               {prompt.error || offer.kind === 'refused' ? null : prompt.warning ? (
                 <Button
                   variant="destructive"
@@ -355,21 +356,30 @@ export function FolderProvider({ children }: { children: ReactNode }) {
                 </Button>
               ) : offer.kind === 'start-or-wait' ? (
                 <>
+                  {/* Neither is the main button: the wrong one begins a second, empty library. */}
                   <Button
-                    className="h-auto whitespace-normal"
+                    className="h-auto flex-col items-start gap-1 whitespace-normal py-2 text-left"
                     disabled={busy}
                     data-folder-wait
                     variant="outline"
                     onClick={() => void answer(offer, 'wait')}
                   >
                     {t('folderWait')}
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {t(inUse ? 'folderBringHint' : 'folderWaitHint')}
+                    </span>
                   </Button>
                   <Button
+                    className="h-auto flex-col items-start gap-1 whitespace-normal py-2 text-left"
                     disabled={busy}
                     data-folder-start
+                    variant="outline"
                     onClick={() => void answer(offer, 'start')}
                   >
-                    {t('folderStart')}
+                    {t(inUse ? 'folderEmpty' : 'folderStart')}
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {t(inUse ? 'folderEmptyHint' : 'folderStartHint')}
+                    </span>
                   </Button>
                 </>
               ) : (
@@ -377,6 +387,7 @@ export function FolderProvider({ children }: { children: ReactNode }) {
                   {t('folderOpen')}
                 </Button>
               )}
+              <AlertDialogCancel data-folder-cancel>{t('cancel')}</AlertDialogCancel>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

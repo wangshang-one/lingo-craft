@@ -4340,6 +4340,16 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
         await t.folderPage()
         await press('[data-folder-choose]')
         await shown('[data-folder-offer="start-or-wait"] [data-folder-start]')
+        // Data are in use here: the question says that they are not moved.
+        assert.match(await text('[data-folder-reason]'), /不会自动搬走现在的数据/)
+        assert.match(
+          await text('[data-folder-wait]'),
+          /^使用已有数据\s*先把原来的 Lingo Craft 文件夹复制到这里/
+        )
+        assert.match(
+          await text('[data-folder-start]'),
+          /^新建空的学习库\s*现在的笔记和单词留在原来/
+        )
         const given = await target()
         let back = false
         try {
@@ -4377,6 +4387,12 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
           if (!back) comeBack('with an error')
         }
         if (!next) return
+        // "Use existing data" with data in use: only the sentence what to do first.
+        await press('[data-folder-wait]')
+        await shown('[data-folder-error="folderAgain"]')
+        assert.match(await text('[data-folder-error]'), /请先把原来的 Lingo Craft 文件夹复制到这里/)
+        assert.equal(record(), before, 'no record')
+        assert.equal((await status()).root, folder, 'the folder before is in use')
         await press('[data-folder-cancel]')
         await gone('[data-folder-offer]')
       }
