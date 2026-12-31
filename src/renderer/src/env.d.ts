@@ -11,6 +11,7 @@ import type { SpeechSpaceApi } from '../../shared/contracts/speech-space'
 import type { AiApi } from '../../shared/contracts/ai'
 import type { ChatsApi } from '../../shared/contracts/chats'
 import type { FolderApi } from '../../shared/contracts/folder'
+import type { UpdatesApi } from '../../shared/contracts/updates'
 declare global {
   interface Window {
     attachments: AttachmentsApi
@@ -26,6 +27,7 @@ declare global {
     speechSpace: SpeechSpaceApi
     chats: ChatsApi
     folder: FolderApi
+    updates: UpdatesApi
     ai: AiApi
   }
 }

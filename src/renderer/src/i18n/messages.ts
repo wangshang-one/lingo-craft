@@ -1365,6 +1365,62 @@ export const messages = {
     'The folder changed. Choose again.',
     'フォルダーが変わりました。もう一度選んでください。'
   ],
+  aboutSettings: ['关于', 'About', 'アプリについて'],
+  aboutVersion: ['版本 {version}', 'Version {version}', 'バージョン {version}'],
+  aboutLicence: [
+    '许可证：GNU AGPL 3.0 或更高版本',
+    'Licence: GNU AGPL 3.0 or later',
+    'ライセンス：GNU AGPL 3.0 以降'
+  ],
+  aboutSource: ['源代码', 'Source', 'ソースコード'],
+  aboutNotices: ['第三方组件许可证', 'Third-party licences', 'サードパーティのライセンス'],
+  aboutNotOpened: [
+    '无法打开，请重试。',
+    'That could not be opened. Please try again.',
+    '開けませんでした。もう一度お試しください。'
+  ],
+  aboutClose: [
+    '手动运行安装程序或卸载程序之前，请先关闭 Lingo Craft，否则尚未保存的内容可能会丢失。',
+    'Close Lingo Craft before you run its setup or remove it yourself. What is not saved yet can be lost otherwise.',
+    'インストーラーの実行やアンインストールを自分で行う前に、Lingo Craft を閉じてください。保存されていない内容が失われることがあります。'
+  ],
+  updateLook: ['检查更新', 'Look for updates', '更新を確認'],
+  updateLooking: [
+    '正在检查更新。如有新版本会一并下载，可能需要几分钟。',
+    'Looking for updates. A new version is downloaded too, which can take a few minutes.',
+    '更新を確認しています。新しいバージョンがあればダウンロードも行うため、数分かかることがあります。'
+  ],
+  updateCurrent: ['这是最新版本。', 'This is the newest version.', '最新のバージョンです。'],
+  updateReady: [
+    '版本 {version} 已就绪，下次启动时使用。',
+    'Version {version} is ready. It is used at the next start.',
+    'バージョン {version} の準備ができました。次に起動したときから使われます。'
+  ],
+  updateNoAnswer: [
+    '未从 GitHub 收到有效响应，请稍后再试。当前版本保持不变。',
+    'No usable answer came from GitHub. Try again later. The present version stays.',
+    'GitHub から有効な応答がありませんでした。しばらくしてからもう一度お試しください。今のバージョンはそのままです。'
+  ],
+  updateNotOurs: [
+    '无法确认这是正确的更新，因此没有使用。当前版本保持不变。',
+    'It could not be confirmed that this is the right update, so it was not used. The present version stays.',
+    '正しい更新であることを確認できなかったため、使用しませんでした。今のバージョンはそのままです。'
+  ],
+  updateNotHere: [
+    '此处无法使用更新功能。当前版本保持不变。',
+    'Updates are not available here. The present version stays.',
+    'ここでは更新機能を利用できません。今のバージョンはそのままです。'
+  ],
+  updateDisk: [
+    '无法保存更新，请查看磁盘剩余空间。当前版本保持不变。',
+    'The update could not be stored. Check the free space on the disk. The present version stays.',
+    '更新を保存できませんでした。ディスクの空き容量を確認してください。今のバージョンはそのままです。'
+  ],
+  updatePreview: [
+    '这是开发预览，不会获得更新。',
+    'This is the development preview. It gets no updates.',
+    'これは開発プレビューです。更新は届きません。'
+  ],
   assistantDiscardEdits: [
     '放弃这段对话中未保存的内容？',
     'Discard unsaved changes in this conversation?',

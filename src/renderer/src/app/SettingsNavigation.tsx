@@ -14,8 +14,8 @@ export function SettingsNavigation({
   active,
   onSelect
 }: {
-  active: 'language' | 'theme' | 'speech' | 'ai' | 'folder' | null
-  onSelect(section: 'language' | 'theme' | 'speech' | 'ai' | 'folder'): void
+  active: 'language' | 'theme' | 'speech' | 'ai' | 'folder' | 'about' | null
+  onSelect(section: 'language' | 'theme' | 'speech' | 'ai' | 'folder' | 'about'): void
 }): React.JSX.Element {
   const { t } = useI18n()
   const { isMobile, setOpenMobile, state, setOpen } = useSidebar()
@@ -116,6 +116,21 @@ export function SettingsNavigation({
                   }}
                 >
                   <span>{t('folderSettings')}</span>
+                </button>
+              </SidebarMenuSubButton>
+            </SidebarMenuSubItem>
+            <SidebarMenuSubItem>
+              <SidebarMenuSubButton asChild isActive={active === 'about'}>
+                <button
+                  data-settings-about
+                  type="button"
+                  aria-current={active === 'about' ? 'page' : undefined}
+                  onClick={() => {
+                    onSelect('about')
+                    if (isMobile) setOpenMobile(false)
+                  }}
+                >
+                  <span>{t('aboutSettings')}</span>
                 </button>
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>

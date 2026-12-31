@@ -5,6 +5,7 @@
   "license": "AGPL-3.0-or-later",
   "description": "Lingo Craft personal language learning desktop app",
   "author": "Lingo Craft",
+  "repository": "https://github.com/wangshang-one/lingo-craft",
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev --watch",

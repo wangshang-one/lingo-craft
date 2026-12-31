@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import childProcess, { type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
-import { lstat } from 'node:fs/promises'
+import { lstat, rm } from 'node:fs/promises'
 import type { ServerResponse } from 'node:http'
 import { syncBuiltinESMExports } from 'node:module'
 import path from 'node:path'
@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import {
   beginPackage,
   childRun,
+  executable,
   githubRelease,
   hasPartialPackage,
   installedIn,
@@ -256,6 +257,56 @@ test('U2 watch reports changes of ready alone and stops reporting after unsubscr
         } finally {
           end()
           endOther()
+          updater.stop()
+        }
+      }
+    )
+  }))
+
+test('U2 a version that was taken away is ready no longer after the next look, also without an answer', () =>
+  withUpdaterFixture(async (program, bytes) => {
+    const { createUpdater } = await moduleLoaded
+    let release = githubRelease(bytes)
+    await serve(
+      (...args) => release(...args),
+      async (feed) => {
+        const updater = createUpdater(partsFor(program, feed))
+        const values: (string | null)[] = []
+        const end = updater.watch(() => values.push(updater.ready()))
+        try {
+          assert.deepEqual(await updater.look(), { kind: 'ready', version: newest })
+          await rm(path.join(program, 'app-' + newest), { recursive: true })
+          release = (_url, response) => void response.writeHead(404).end()
+          assert.deepEqual(await updater.look(), { kind: 'failed', reason: 'no-answer' })
+          assert.equal(updater.ready(), null)
+          assert.deepEqual(values, [newest, null])
+        } finally {
+          end()
+          updater.stop()
+        }
+      }
+    )
+  }))
+
+test('U2 a version that was taken away while GitHub is asked is ready only when it is there again', () =>
+  withUpdaterFixture(async (program, bytes) => {
+    const { createUpdater } = await moduleLoaded
+    const release = githubRelease(bytes)
+    let away = false
+    await serve(
+      (...args) => {
+        if (away) fs.rmSync(path.join(program, 'app-' + newest), { recursive: true })
+        away = false
+        release(...args)
+      },
+      async (feed) => {
+        const updater = createUpdater(partsFor(program, feed))
+        try {
+          assert.deepEqual(await updater.look(), { kind: 'ready', version: newest })
+          away = true
+          assert.deepEqual(await updater.look(), { kind: 'ready', version: newest })
+          assert.ok(fs.existsSync(path.join(program, 'app-' + newest, executable)))
+        } finally {
           updater.stop()
         }
       }

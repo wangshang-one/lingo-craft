@@ -76,7 +76,7 @@ The choices in this table reflect the status as of 2026-11-08. See the handoff f
 | userData                           | Electron's local application data directory. It currently includes the last-used library folder setting. The portable learning database has its own location                                                                                 |
 | Development logs                   | Per-run output under .test-output/preview-logs for diagnosing startup and compilation errors. These logs are separate from learning materials and cloud sync data                                                                            |
 
-For daily use, double-click Lingo Craft Live Preview on the desktop to use the hidden entry point. Running npm.cmd run dev in a terminal keeps its output visible. The app settings offer no developer mode switch.
+For daily use, double-click Lingo Craft Preview on the desktop to use the hidden entry point. Running npm.cmd run dev in a terminal keeps its output visible. The app settings offer no developer mode switch.
 
 ## AI-Assisted Development
 

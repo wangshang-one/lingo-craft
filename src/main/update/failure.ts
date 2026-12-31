@@ -1,4 +1,4 @@
-import type { LookAnswer } from './index'
+import type { LookAnswer } from '../../shared/contracts/updates'
 
 // Why a look has found nothing to use. Any other error of a look comes from the disk.
 export class Failure extends Error {

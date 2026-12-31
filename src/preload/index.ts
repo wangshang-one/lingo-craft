@@ -262,3 +262,12 @@ const folder: FolderApi = {
   closeNow: () => ipcRenderer.invoke('folder:close-now')
 }
 contextBridge.exposeInMainWorld('folder', folder)
+
+import { updatesChannels, type UpdatesApi } from '../shared/contracts/updates'
+const updates: UpdatesApi = {
+  state: () => ipcRenderer.invoke(updatesChannels.state),
+  look: () => ipcRenderer.invoke(updatesChannels.look),
+  onReady: (listener) => listen(updatesChannels.ready, () => listener()),
+  open: (what) => ipcRenderer.invoke(updatesChannels.open, what)
+}
+contextBridge.exposeInMainWorld('updates', updates)

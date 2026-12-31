@@ -1,15 +1,28 @@
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
-import { appendFile, cp, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import {
+  appendFile,
+  copyFile,
+  cp,
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  writeFile
+} from 'node:fs/promises'
 import { existsSync, readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:net'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import electron from 'electron'
-import { connect, poll, targets } from './preview-client'
+import { answers, connect, poll, targets } from './preview-client'
 
 const electronExecutable = electron as unknown as string
+const shortcutName = 'Lingo Craft Preview.lnk'
+// The name before; the installed program has it now (0137).
+const oldShortcutName = 'Lingo Craft.lnk'
 
 function replaceOnce(source: string, before: string, after: string): string {
   assert.equal(source.split(before).length, 2, `Test injection must match exactly once: ${before}`)
@@ -224,7 +237,7 @@ async function run(): Promise<void> {
     assert.deepEqual(await session.exit, { code: 0, signal: null })
     await poll(async () => {
       try {
-        await fetch(origin, { signal: AbortSignal.timeout(500) })
+        await answers(origin)
         return false
       } catch {
         return true
@@ -281,21 +294,164 @@ async function run(): Promise<void> {
       )
     )
   }
+  // Only Electron writes shortcuts: a small program of the test, with a profile of its own.
+  async function writeShortcuts(
+    files: string[],
+    details: { target: string; args: string; cwd?: string; description?: string }
+  ) {
+    const script = path.join(root, 'write-shortcuts.cjs')
+    await writeFile(
+      script,
+      `const { app, shell } = require('electron')
+const { files, ...details } = JSON.parse(process.env.LINGO_CRAFT_TEST_SHORTCUTS)
+let written = false
+try {
+  written = files.every((file) => shell.writeShortcutLink(file, details))
+} catch (error) { console.error(error) }
+app.exit(written ? 0 : 1)
+`
+    )
+    const own = { ...process.env }
+    delete own.ELECTRON_RUN_AS_NODE
+    own.LINGO_CRAFT_TEST_SHORTCUTS = JSON.stringify({ files, ...details })
+    await new Promise<void>((resolve, reject) =>
+      execFile(
+        electronExecutable,
+        [script, '--user-data-dir=' + path.join(root, 'shortcut-profile')],
+        { env: own, windowsHide: true, timeout: 30_000 },
+        (error, _stdout, stderr) =>
+          error ? reject(new Error(stderr, { cause: error })) : resolve()
+      )
+    )
+  }
+  async function refreshShortcuts(label: string, code = 0) {
+    const refresh = start(label, { PATH: path.join(root, 'no-tools') }, ['--shortcuts-only'])
+    await poll(() => refresh.exited, label + ' exits')
+    assert.equal((await refresh.exit).code, code, refresh.output)
+    return refresh.output
+  }
+  const folders = [project, desktop]
+  const launcherFile = path.join(project, 'scripts/preview-launcher.cjs')
+  const description = 'Lingo Craft 开发预览'
+  const ours = {
+    target: electronExecutable,
+    args: '"' + launcherFile + '"',
+    cwd: project,
+    description
+  }
+  const otherProgram = path.join(root, 'Other program.exe')
+  async function verifyNewName() {
+    const files = folders.map((folder) => path.join(folder, shortcutName))
+    const contents = () => Promise.all(files.map((file) => readFile(file)))
+    // Without the letter of the drive, which is written in either case.
+    const leadsHere = Buffer.from(launcherFile.slice(1), 'utf16le')
+    // Neither the program nor the launcher of a source tree that was moved is there any more.
+    const moved = path.join(root, 'gone', 'moved source tree')
+    const layout = {
+      target: path.join(moved, path.relative(project, electronExecutable)),
+      args: '"' + path.join(moved, 'scripts/preview-launcher.cjs') + '"',
+      cwd: moved
+    }
+    await writeShortcuts(files, { ...layout, description })
+    for (const link of await contents()) assert.equal(link.includes(leadsHere), false)
+    await refreshShortcuts('shortcuts-of-a-moved-source-tree')
+    for (const link of await contents()) assert.ok(link.includes(leadsHere))
+
+    async function stays(label: string) {
+      const output = await refreshShortcuts('foreign-' + label, 1)
+      for (const folder of folders)
+        assert.ok(output.includes('Shortcut not set: ' + folder), label + ': ' + output)
+    }
+    const foreign: [string, () => Promise<unknown>][] = [
+      ['link', () => writeShortcuts(files, { target: otherProgram, args: '' })],
+      [
+        'other-program-with-this-launcher',
+        () => writeShortcuts(files, { ...ours, target: otherProgram })
+      ],
+      [
+        'link-to-another-script',
+        () =>
+          writeShortcuts(files, {
+            ...ours,
+            args: '"' + path.join(project, 'scripts/other-preview-launcher.cjs') + '"'
+          })
+      ],
+      [
+        'link-to-a-longer-name',
+        () => writeShortcuts(files, { ...ours, args: '"' + launcherFile + ' other-program.cjs"' })
+      ],
+      ['link-of-another-project-laid-out-alike', () => writeShortcuts(files, layout)],
+      [
+        'link-with-an-option-before-another-script',
+        () =>
+          writeShortcuts(files, {
+            ...ours,
+            args: '--log-file=' + launcherFile.replaceAll(' ', '') + ' C:\\Other\\main.js'
+          })
+      ],
+      ['file', () => Promise.all(files.map((file) => writeFile(file, 'not a shortcut')))]
+    ]
+    for (const [label, make] of foreign) {
+      await make()
+      const before = await contents()
+      await stays(label)
+      assert.deepEqual(await contents(), before, label)
+    }
+    for (const file of files) {
+      await rm(file)
+      await mkdir(file)
+      await writeFile(path.join(file, 'kept.txt'), 'kept')
+    }
+    await stays('folder')
+    for (const file of files) {
+      assert.deepEqual(await readdir(file), ['kept.txt'])
+      assert.equal(await readFile(path.join(file, 'kept.txt'), 'utf8'), 'kept')
+      await rm(file, { recursive: true })
+    }
+    await refreshShortcuts('missing-in-both-folders')
+    for (const link of await contents()) assert.ok(link.includes(leadsHere))
+  }
+  async function verifyOldName() {
+    for (const folder of folders)
+      await copyFile(path.join(folder, shortcutName), path.join(folder, oldShortcutName))
+    await refreshShortcuts('old-shortcuts-of-this-launcher')
+    for (const folder of folders) {
+      assert.equal(existsSync(path.join(folder, oldShortcutName)), false, 'ours goes in ' + folder)
+      assert.ok(existsSync(path.join(folder, shortcutName)))
+    }
+    const files = folders.map((folder) => path.join(folder, oldShortcutName))
+    const foreign: [string, () => Promise<unknown>][] = [
+      ['another-target', () => writeShortcuts(files, { ...ours, target: otherProgram })],
+      ['no-arguments', () => writeShortcuts(files, { ...ours, args: '' })],
+      [
+        'other-arguments',
+        () => writeShortcuts(files, { ...ours, args: ours.args + ' --shortcuts-only' })
+      ],
+      ['no-shortcut', () => Promise.all(files.map((file) => writeFile(file, 'not a shortcut')))]
+    ]
+    for (const [label, make] of foreign) {
+      await make()
+      const before = await Promise.all(files.map((file) => readFile(file)))
+      await refreshShortcuts('old-shortcuts-' + label)
+      assert.deepEqual(await Promise.all(files.map((file) => readFile(file))), before, label)
+    }
+  }
   const watchdog = setTimeout(() => {
     for (const session of sessions) void killSession(session)
-  }, 180_000)
+  }, 240_000)
   try {
     const first = start('initial')
     let target = await page()
     // 2026-11-16: shortcuts in the project folder and on the desktop start the
     // launcher directly (no console window).
     for (const folder of [project, desktop]) {
-      assert.ok(existsSync(path.join(folder, 'Lingo Craft.lnk')), `shortcut in ${folder}`)
-      assert.ok(first.output.includes('Shortcut ready: ' + path.join(folder, 'Lingo Craft.lnk')))
+      assert.ok(existsSync(path.join(folder, shortcutName)), `shortcut in ${folder}`)
+      assert.ok(first.output.includes('Shortcut ready: ' + path.join(folder, shortcutName)))
+      assert.equal(existsSync(path.join(folder, oldShortcutName)), false)
     }
     checks.push('shortcuts-in-project-and-on-desktop')
-    const desktopShortcut = path.join(desktop, 'Lingo Craft.lnk')
-    const projectShortcut = path.join(project, 'Lingo Craft.lnk')
+    const desktopShortcut = path.join(desktop, shortcutName)
+    const projectShortcut = path.join(project, shortcutName)
     const untouched = await readFile(projectShortcut)
     await rename(desktopShortcut, desktopShortcut + '.before-refresh')
     const refresh = start('shortcuts-only', { PATH: path.join(root, 'no-tools') }, [
@@ -304,17 +460,14 @@ async function run(): Promise<void> {
     await poll(() => refresh.exited, 'shortcut refresh exits')
     assert.equal((await refresh.exit).code, 0, refresh.output)
     assert.ok(existsSync(desktopShortcut))
-    await writeFile(desktopShortcut, 'broken link')
-    const repair = start('repair-shortcut', { PATH: path.join(root, 'no-tools') }, [
-      '--shortcuts-only'
-    ])
-    await poll(() => repair.exited, 'repair of unreadable shortcut exits')
-    assert.equal((await repair.exit).code, 0, repair.output)
-    assert.notEqual(await readFile(desktopShortcut, 'utf8'), 'broken link')
     assert.deepEqual(await readFile(projectShortcut), untouched)
+    await writeFile(otherProgram, 'never executed')
+    await verifyNewName()
     assert.equal((await targets(debugPort)).filter((item) => item.type === 'page').length, 1)
     assert.equal(await client!.evaluate('!!document.querySelector(".library-page")'), true)
-    checks.push('shortcut-refresh-repairs-missing-and-broken-links-with-preview-running')
+    checks.push('shortcut-refresh-renews-only-missing-links-and-links-to-a-launcher')
+    await verifyOldName()
+    checks.push('old-shortcut-goes-only-when-it-leads-to-this-launcher')
     const processes = await auditWindows(first)
     assert.ok(processes.some((item) => item.name === 'node.exe'))
     assert.ok(processes.some((item) => item.name === 'electron.exe'))

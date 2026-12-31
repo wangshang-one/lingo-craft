@@ -17,6 +17,7 @@ import {
 } from '../features/speech'
 import { AiSettingsPage, useAiSettingsOperations } from '../features/ai'
 import { FolderProvider, FolderPage, useFolder } from '../features/folder'
+import { AboutPage, UpdateReady, UpdatesProvider } from '../features/about'
 import {
   AssistantProvider,
   AssistantSide,
@@ -55,7 +56,9 @@ export function App(): React.JSX.Element {
   return (
     <FolderProvider>
       <AssistantProvider>
-        <AppContent />
+        <UpdatesProvider>
+          <AppContent />
+        </UpdatesProvider>
       </AssistantProvider>
     </FolderProvider>
   )
@@ -108,6 +111,7 @@ function AppContent(): React.JSX.Element {
     | 'speech'
     | 'ai'
     | 'folder'
+    | 'about'
     | 'dictionary'
     | 'notes'
     | null
@@ -178,11 +182,13 @@ function AppContent(): React.JSX.Element {
               ? [t('settings'), t('aiSettings')]
               : active === 'folder'
                 ? [t('settings'), t('folderSettings')]
-                : active === 'settings'
-                  ? [t('settings'), t('uiLanguage')]
-                  : study
-                    ? [t(languageLabel!), t(sectionLabel!)]
-                    : [null, t('library')]
+                : active === 'about'
+                  ? [t('settings'), t('aboutSettings')]
+                  : active === 'settings'
+                    ? [t('settings'), t('uiLanguage')]
+                    : study
+                      ? [t(languageLabel!), t(sectionLabel!)]
+                      : [null, t('library')]
   useEffect(() => {
     document.title = `Lingo Craft · ${location[1]}`
   }, [location[1]])
@@ -227,7 +233,8 @@ function AppContent(): React.JSX.Element {
                   : active === 'theme' ||
                       active === 'speech' ||
                       active === 'ai' ||
-                      active === 'folder'
+                      active === 'folder' ||
+                      active === 'about'
                     ? active
                     : null
               }
@@ -235,6 +242,7 @@ function AppContent(): React.JSX.Element {
             />
           </>
         }
+        footer={<UpdateReady />}
         location={location}
         fill={showReader}
       >
@@ -331,6 +339,7 @@ function AppContent(): React.JSX.Element {
           />
         )}
         {active === 'folder' && <FolderPage />}
+        {active === 'about' && <AboutPage />}
       </AppShell>
       <AssistantWindow {...assistantLinks} />
     </LibraryWorkspace>

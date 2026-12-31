@@ -143,6 +143,27 @@ export function start(parts: StartParts): Promise<void> // a call of the setup: 
 
 Not built: looking for a version while the program stays open, differences between packages, going back to an older version by itself, a choice of channels, a "restart now".
 
+## The pages (normal)
+
+- `src/shared/contracts/updates.ts` holds `LookAnswer` (the updater takes it from there) and
+
+  ```ts
+  export interface UpdatesApi {
+    state(): Promise<{ version: string; installed: boolean; ready: string | null }>
+    look(): Promise<LookAnswer> // of the user: the answer is told, whatever it is
+    onReady(listener: () => void): () => void // ready has changed
+    open(what: 'source' | 'notices'): Promise<void> // two fixed places, never an address or a path of the page
+  }
+  ```
+
+  `ipc/updates.ts` takes a call from the main frame of the window alone, as the other bridges do. `source` is the address in `repository` of the `package.json`, for an installed program at `/tree/v<version>`, so that it is the source of the very version that runs (AGPL); `notices` is the folder with the licences of the parts, `licenses` in the resources of the packed program and `docs/licenses` in the preview.
+
+- **Settings → About**, after Folder (`features/about`): the name and the version; "Look for updates" with its answer below in a line `role="status"`; the licence, "Source" and "Third-party licences"; and the hint to close Lingo Craft before the setup or the removal is started by hand. While it looks, the button is out of use and the line says that it looks; this and the answer are still there when the page was left meanwhile. What each answer says: `current`, this is the newest version; `ready`, as the line in the sidebar; `no-answer`, no answer that can be used came from GitHub, try again later; `not-ours` and `damaged`, it could not be confirmed that this is the right update, and it was not used; `disk`, it could not be stored, look at the free space. Every one but `current` and `ready` says that the present version stays. In the preview the button is not there, and a sentence says that the preview gets no updates.
+- **The foot of the sidebar** (`SidebarFooter`): nothing while no version is ready; then "Version x is ready. It is used at the next start.", quiet, `role="status"`, no button. With the narrow sidebar a sign with the same words as its tooltip. A look that begins by itself says nothing else, also when it fails.
+- **The shortcut of the preview** is `Lingo Craft Preview.lnk`, in the project folder and on the desktop. The launcher writes it where nothing of that name is or where a launcher's own shortcut is, of this source tree or of one elsewhere: its description, its program and its arguments, whole, are what a launcher writes for the folder in which it starts; anything else of that name stays, and the log says so. It takes away a `Lingo Craft.lnk` there only when it leads to this very launcher (same program and arguments), because the installed program leaves a foreign one alone and would get none of its own; anything else of that name stays. (An edge: the setup makes its link in the instant between this look and the removal, which needs two launchers and the setup at once; running the setup again brings it back.)
+
+What tests find: `data-settings-about` on the entry, `data-about-page`, `data-about-version`, `data-update-look`, `data-update-answer` with the `kind`, or for a failure its `reason`, `data-update-ready` on the line in the sidebar, `data-about-open` with `source` or `notices`.
+
 ## Tests
 
 Critical, before the code, through the public functions with real files, the real `tar.exe` and a server on 127.0.0.1:

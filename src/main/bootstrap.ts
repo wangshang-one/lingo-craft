@@ -45,6 +45,7 @@ import { registerNotesIpc } from './ipc/notes'
 import { createAttachments } from './attachments/service'
 import { registerAttachments } from './ipc/attachments'
 import { registerPreferencesIpc } from './ipc/preferences'
+import { registerUpdatesIpc, type UpdatesHost } from './ipc/updates'
 import type { UiLocale } from '../shared/contracts/preferences'
 import { createMainWindow, loadMainWindow } from './window'
 import { createWindowsEnd, type EndReason } from './windows-end'
@@ -81,7 +82,8 @@ export interface DesktopOptions {
   drive?: { probe: Probe; watch?: Watch }
   // Waited for before the record of a chosen folder takes its name.
   beforeFolderChoiceRename?: () => Promise<void>
-  // Opens the ChatGPT sign-in page and ChatGPT usage settings; the system browser by default.
+  // Opens the ChatGPT sign-in page, ChatGPT usage settings and the source of the program; the
+  // system browser by default.
   openExternal?: (url: string) => Promise<void>
   // Updates (0137): left out, the installed program has its own and any other none.
   update?: UpdateParts | null
@@ -223,12 +225,20 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
   const updateParts = options.update === undefined ? ownUpdate() : options.update
   const updater = updateParts ? createUpdater(updateParts) : null
   // What the pages can ask of the updates.
-  const updates = {
+  const updates: UpdatesHost = {
+    installed: updater !== null,
     version: () => app.getVersion(),
     look: async (): Promise<LookAnswer> =>
       updater ? updater.look() : { kind: 'failed', reason: 'not-installed' },
     ready: () => updater?.ready() ?? null,
-    watch: (listener: () => void) => updater?.watch(listener) ?? (() => undefined)
+    watch: (listener: () => void) => updater?.watch(listener) ?? (() => undefined),
+    resources: app.isPackaged ? process.resourcesPath : null,
+    project: app.getAppPath(),
+    openAddress: options.openExternal ?? ((address) => shell.openExternal(address)),
+    async openFolder(folder) {
+      const failure = await shell.openPath(folder)
+      if (failure) throw new Error(failure)
+    }
   }
   const programFolders = options.programFolders ?? ownFolders()
   const folder = createFolderApp({
@@ -501,6 +511,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
   }
   const unregister = registerLibraryIpc(() => mainWindow, browsing)
   const unregisterPreferences = registerPreferencesIpc(() => mainWindow)
+  const unregisterUpdates = registerUpdatesIpc(() => mainWindow, updates)
   const notesIpc = registerNotesIpc(
     () => mainWindow,
     database,
@@ -781,6 +792,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
     for (const stop of [
       unregister,
       unregisterPreferences,
+      unregisterUpdates,
       () => notesIpc.unregister(),
       unregisterAttachments,
       unregisterResources,

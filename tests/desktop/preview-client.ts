@@ -1,3 +1,5 @@
+import { get, type IncomingMessage } from 'node:http'
+import { json } from 'node:stream/consumers'
 import { setTimeout as delay } from 'node:timers/promises'
 
 export async function poll<T>(
@@ -26,10 +28,21 @@ export interface PageTarget {
   webSocketDebuggerUrl: string
 }
 
+// Not fetch: Node 24.15 ends without a word (0xC0000409) in about one of ten programs that ask a
+// port again and again on which nothing listens; none of 60 did with 24.19 (measured 2026-12-31).
+function ask(url: string, limit: number): Promise<IncomingMessage> {
+  return new Promise((resolve, reject) => {
+    get(url, { agent: false, signal: AbortSignal.timeout(limit) }, resolve).once('error', reject)
+  })
+}
+
+/** Fulfilled as soon as a server begins to answer. */
+export async function answers(url: string): Promise<void> {
+  ;(await ask(url, 500)).on('error', () => {}).destroy()
+}
+
 export async function targets(port: number): Promise<PageTarget[]> {
-  return (await fetch(`http://127.0.0.1:${port}/json/list`, {
-    signal: AbortSignal.timeout(800)
-  }).then((response) => response.json())) as PageTarget[]
+  return (await json(await ask(`http://127.0.0.1:${port}/json/list`, 800))) as PageTarget[]
 }
 
 // CDP is enabled only by the isolated test CLI, never by the user's launcher.

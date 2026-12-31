@@ -1,11 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
+import type { LookAnswer } from '../../shared/contracts/updates'
 import { lstat, mkdir, read, readdir, readdirSync, rename, useFile, writeFile } from './disk'
 import { Failure } from './failure'
 import { deleteFolder, flushFolder, isHigher, programOf, versionOf } from './folders'
 import { createReleases } from './releases'
 import { unpackWithTar } from './tar'
 
+export type { LookAnswer } from '../../shared/contracts/updates'
 export { liesIn, programOf } from './folders'
 export { mayAsk } from './releases'
 export { unpackWithTar } from './tar'
@@ -36,10 +38,6 @@ export type UpdateStep =
   | 'flushing' // after the first file
   | 'flushed' // directly before the renaming
   | 'renamed'
-export type LookAnswer =
-  | { kind: 'current' } // nothing higher
-  | { kind: 'ready'; version: string } // unpacked now or before
-  | { kind: 'failed'; reason: 'not-installed' | 'no-answer' | 'not-ours' | 'damaged' | 'disk' }
 export interface Updater {
   look(): Promise<LookAnswer> // never rejects; calls that come together share one
   ready(): string | null // the highest version unpacked that is higher than the running one
@@ -170,8 +168,8 @@ export function createUpdater(parts: UpdateParts): Updater {
     const update = path.join(program, 'update')
     let folder: string | undefined
     try {
-      const version = await releases.newest()
-      refresh()
+      // What was taken away meanwhile is ready no longer, also when GitHub does not answer.
+      const version = await releases.newest().finally(refresh)
       if (unpacked && !isHigher(version, unpacked)) return { kind: 'ready', version: unpacked }
       if (!isHigher(version, parts.version)) return { kind: 'current' }
       const wanted = await releases.list(version)

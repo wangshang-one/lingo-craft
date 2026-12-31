@@ -11,6 +11,7 @@ const {
   appendFileSync,
   unlinkSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   openSync,
   closeSync
@@ -21,8 +22,9 @@ const electron = require('electron')
 
 const root = path.resolve(__dirname, '..')
 const title = 'Lingo Craft Live Preview'
-// The name of the desktop shortcut the user already had (kept, not duplicated).
-const shortcutName = 'Lingo Craft.lnk'
+const shortcutName = 'Lingo Craft Preview.lnk'
+// The preview's shortcut had this name before; now it is the installed program's (0137).
+const oldShortcutName = 'Lingo Craft.lnk'
 const shortcutsOnly = process.argv.includes('--shortcuts-only')
 
 function cleanEnvironment() {
@@ -54,42 +56,70 @@ function launch() {
   app.disableHardwareAcceleration()
   let logPath = ''
 
-  // Shortcuts that run this launcher directly (no console window). Written when
-  // missing or pointing elsewhere (the folder moved); otherwise left as they are.
-  function keepShortcut(folder) {
-    const file = path.join(folder, shortcutName)
-    const icon = path.join(root, 'resources', 'icon.ico')
-    const wanted = {
-      target: process.execPath,
-      args: '"' + __filename + '"',
-      cwd: root,
-      description: 'Lingo Craft 开发预览',
-      icon: existsSync(icon) ? icon : process.execPath,
-      iconIndex: 0
-    }
+  const icon = path.join(root, 'resources', 'icon.ico')
+  // What a launcher writes for the source tree in this folder.
+  const linkFor = (folder) => ({
+    target: path.join(folder, path.relative(root, process.execPath)),
+    args: '"' + path.join(folder, path.relative(root, __filename)) + '"',
+    cwd: folder
+  })
+  const wanted = {
+    ...linkFor(root),
+    description: 'Lingo Craft 开发预览',
+    icon: existsSync(icon) ? icon : process.execPath,
+    iconIndex: 0
+  }
+  function shortcutAt(file) {
     try {
-      if (existsSync(file)) {
-        let current
-        try {
-          current = shell.readShortcutLink(file)
-        } catch {
-          // An unreadable link should be recreated by the same repair path.
-        }
-        if (
-          current?.target === wanted.target &&
-          current.args === wanted.args &&
-          current.cwd === wanted.cwd &&
-          current.icon === wanted.icon
-        )
-          return true
-      }
-      if (!shell.writeShortcutLink(file, 'create', wanted)) throw new Error('not written')
-      appendLog('Shortcut ready: ' + file)
+      return shell.readShortcutLink(file)
+    } catch {
+      return null // missing, or no shortcut
+    }
+  }
+
+  // Same program and same arguments, whole: a part of them may belong to a link of the user.
+  function leadsAs(link, other) {
+    const same = (one, two) => one.toLowerCase() === two.toLowerCase()
+    return same(link.target, other.target) && same(link.args ?? '', other.args)
+  }
+
+  // Shortcuts that run this launcher directly (no console window). Written when missing or
+  // leading to a launcher elsewhere (the folder moved). Anything else of that name is not ours.
+  function writeShortcut(file) {
+    const current = shortcutAt(file)
+    const ours =
+      current?.description === wanted.description &&
+      !!current.cwd &&
+      leadsAs(current, linkFor(current.cwd))
+    if (lstatSync(file, { throwIfNoEntry: false }) && !ours)
+      throw new Error('something else has the name ' + shortcutName)
+    if (
+      current?.target === wanted.target &&
+      current.args === wanted.args &&
+      current.cwd === wanted.cwd &&
+      current.icon === wanted.icon
+    )
+      return
+    if (!shell.writeShortcutLink(file, 'create', wanted)) throw new Error('not written')
+    appendLog('Shortcut ready: ' + file)
+  }
+  // Only the one that leads to this launcher: the installed program leaves a foreign one alone
+  // and would get none of its own.
+  function removeOldShortcut(file) {
+    const old = shortcutAt(file)
+    if (!old || !leadsAs(old, wanted)) return
+    unlinkSync(file)
+    appendLog('Old shortcut removed: ' + file)
+  }
+  function keepShortcut(folder) {
+    try {
+      writeShortcut(path.join(folder, shortcutName))
+      removeOldShortcut(path.join(folder, oldShortcutName))
       return true
     } catch (error) {
       appendLog(
-        'Shortcut not written: ' +
-          file +
+        'Shortcut not set: ' +
+          folder +
           ' (' +
           (error instanceof Error ? error.message : String(error)) +
           ')'
@@ -98,6 +128,11 @@ function launch() {
     }
   }
 
+  // Electron crashes (0xC0000005) in about one of six starts that end in the same turn of the
+  // event loop in which it became ready; none of 160 did one turn later (measured 2026-12-31).
+  function end(code) {
+    setImmediate(() => app.exit(code))
+  }
   function appendLog(message) {
     appendFileSync(logPath, message + '\r\n', 'utf8')
   }
@@ -112,7 +147,7 @@ function launch() {
         '\n\n如果 localhost:5173 已被占用，请关闭已有预览或检查占用者。\n日志：\n' +
         logPath
     )
-    app.exit(1)
+    end(1)
   }
 
   app.whenReady().then(() => {
@@ -125,9 +160,9 @@ function launch() {
       if (process.platform === 'win32') {
         const projectShortcut = keepShortcut(root)
         const desktopShortcut = keepShortcut(app.getPath('desktop'))
-        if (shortcutsOnly) return app.exit(projectShortcut && desktopShortcut ? 0 : 1)
+        if (shortcutsOnly) return end(projectShortcut && desktopShortcut ? 0 : 1)
       }
-      if (shortcutsOnly) return app.exit(1)
+      if (shortcutsOnly) return end(1)
 
       const env = cleanEnvironment()
       const where = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'where.exe')
@@ -162,7 +197,7 @@ function launch() {
             if (error.code !== 'ENOENT') return fail(error.message)
           }
           if (result !== 0) return fail('Development process exit code: ' + result + '.')
-          app.exit(0)
+          end(0)
         })
       }
       startPreview()
@@ -172,7 +207,7 @@ function launch() {
           (error instanceof Error ? error.message : String(error)) +
           (logPath ? '\n\n日志：\n' + logPath : '\n\n项目目录：\n' + root)
       )
-      app.exit(1)
+      end(1)
     }
   })
 }

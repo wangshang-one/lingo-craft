@@ -13,7 +13,7 @@ The [environment guide](environment.md#how-to-choose-checks) explains what the s
 - **Speech, against the live services:** Google and Azure read-aloud played. The Azure assessment endpoint accepted a request and returned a result. A reply without recognized speech is shown as no speech; a unit test covers it with a reply of that shape. Scores for real speech are still unverified.
 - **Dictionary, against the official source:** Downloading JMdict and looking up a Japanese word in the app passed.
 - **Former Supabase sync, since removed:** Synchronization and keeping both texts of a conflicting note passed.
-- **Intermittent desktop checks:** The vocabulary navigation timeout did not recur in six reruns. Some preview runs exited without a report and later runs passed. The causes of these failures remain open.
+- **Intermittent desktop checks:** The vocabulary navigation timeout did not recur in six reruns. Its cause remains open. The preview runs that exited without a report had two causes, both found on 2026-12-31. Electron crashes in some starts that end in the same turn of the event loop in which it became ready; the launcher now ends one turn later. Node 24.15.0 itself sometimes ends with 0xC0000409 while a program asks a port again and again on which nothing listens; Node 24.19.0 and the Node inside Electron did not in 60 programs each. The test waits in a way that meets this less often (once in 30 runs, six at a time) until the project uses Node 24.19 ([`desktop-check-gaps`](../roadmap.md#desktop-check-gaps)).
 
 ## Still unverified
 

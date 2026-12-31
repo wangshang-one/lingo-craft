@@ -288,8 +288,8 @@ export async function verifyLayout(
   })()`)
   assert.deepEqual(
     childRows,
-    // Six study pages and five settings pages (0132 removed Usage).
-    Array.from({ length: 11 }, () => ({
+    // Six study pages and six settings pages (0132 removed Usage, 0137 added About).
+    Array.from({ length: 12 }, () => ({
       height: 28,
       labelLeft: 41,
       fontSize: '14px',

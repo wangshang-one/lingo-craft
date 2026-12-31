@@ -80,7 +80,7 @@ What passed only with fake services or not at all. Each group ends when its resu
 - **Remaining.**
   - Two failures seen now and then, cause not found: a blank window at startup with a `useContext` error (the [environment guide](development/environment.md) explains the same message for builds from Git Bash), and the N2 notes scenario that timed out waiting for 3 images.
   - The `words` desktop group passes again since 2026-12-27. Its timeout of 2026-12-02 at `[data-dictionary-navigation]` did not come back in six runs; the cause was not found.
-  - The development preview sometimes ended without output (exit codes -1073740791 and 9). Later runs passed; the cause is unknown.
+  - Node 24.19.0 in place of 24.15.0 (`config/toolchain.json`, README, the environment guide): 24.15.0 sometimes ends with -1073740791 while a program asks a port on which nothing listens, which ended the preview test without output ([verification log](development/verification.md)). The change concerns both computers of the user, so it comes with the steps for the installed program.
 - **Ends when** the group passes, and each of the other failures is explained or closed with a reason.
 - **Function:** support.
 
@@ -103,7 +103,7 @@ What passed only with fake services or not at all. Each group ends when its resu
 ### `p-release`
 
 - **Purpose.** Lingo Craft can be installed, updated and removed (work package P). The 0.1.0 installer is older than the current features.
-- **First part, before the trial of `one-folder` goes on** ([design](architecture/release.md)). Done: all documents read, the licence, the repository public, the core of the updates with its critical tests and reviews. Left, in this order: the pages (Settings → About, the line in the sidebar, the shortcut of the preview under its own name); the packing and `scripts/release.mjs`; the trial of the packed program in Windows Sandbox, without which nothing is released; the first release; its installation on both computers, in the order that the design asks for (the source trees renewed first).
+- **First part, before the trial of `one-folder` goes on** ([design](architecture/release.md)). Done: all documents read, the licence, the repository public, the core of the updates with its critical tests and reviews, the pages (Settings → About, the line in the sidebar, the shortcut of the preview under its own name). Left, in this order: the packing and `scripts/release.mjs`; the trial of the packed program in Windows Sandbox, without which nothing is released; the first release; its installation on both computers, in the order that the design asks for (the source trees renewed first).
 - **Remaining.**
   - A Windows installer; update, removal, and keeping the user's material; a full backup and a real move to another computer. The first download of JMdict in the installed app.
   - License duties before anything is distributed: js-mdict (AGPL-3.0), the bundled pdf.js fonts ([licenses](licenses/README.md)) and the redistribution terms of the IPADIC data (0100).
