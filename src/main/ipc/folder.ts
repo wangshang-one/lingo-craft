@@ -1,0 +1,119 @@
+import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { randomUUID } from 'node:crypto'
+import type { FolderApp, Offer } from '../folder-app'
+
+export function registerFolderIpc(
+  window: () => BrowserWindow | null,
+  folder: FolderApp,
+  closeNow: () => void
+) {
+  let offered: Offer | null = null
+  let latestLook = 0
+  let pending: { id: string; resolve: (ok: boolean) => void } | null = null
+  const channels: string[] = []
+  function handle(name: string, run: (...args: unknown[]) => unknown) {
+    const channel = 'folder:' + name
+    channels.push(channel)
+    ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) => {
+      const page = window()?.webContents
+      if (!page || event.sender !== page || event.senderFrame !== page.mainFrame)
+        throw Error('Invalid sender')
+      return run(...args)
+    })
+  }
+  function requireInput(valid: boolean): asserts valid {
+    if (!valid) throw Error('Invalid folder request')
+  }
+  let locale: import('../../shared/contracts/preferences').UiLocale = 'zh-CN'
+  handle('language', (...args) => {
+    const [value] = args
+    if (args.length !== 1 || (value !== 'en' && value !== 'ja' && value !== 'zh-CN'))
+      throw Error('Invalid language')
+    locale = value
+  })
+  handle('status', (...args) => {
+    requireInput(!args.length)
+    return folder.status()
+  })
+  handle('noted', (...args) => {
+    const [upTo] = args
+    requireInput(
+      args.length === 1 && typeof upTo === 'number' && Number.isSafeInteger(upTo) && upTo > 0
+    )
+    return folder.noted(upTo)
+  })
+  handle('look', async (...args) => {
+    requireInput(args.length <= 1 && (args[0] === true || args[0] === undefined))
+    const token = ++latestLook
+    offered = null
+    try {
+      const offer = await folder.look(args[0])
+      if (token !== latestLook) return null
+      offered = offer
+      return offer
+    } catch (error) {
+      if (token !== latestLook) return null
+      throw error
+    }
+  })
+  handle('cancel', (...args) => {
+    requireInput(!args.length)
+    if (!folder.cancel()) return false
+    latestLook++
+    offered = null
+    return true
+  })
+  handle('choose', (...args) => {
+    const [offer, answer, lose] = args
+    requireInput(args.length <= 3 && (lose === undefined || lose === true))
+    if (
+      !offered ||
+      JSON.stringify(offer) !== JSON.stringify(offered) ||
+      !(answer === 'open' || answer === 'start' || answer === 'wait')
+    )
+      return 'refused'
+    return folder.choose(offered, answer, lose)
+  })
+  handle('putBack', (...args) => {
+    requireInput(!args.length)
+    return folder.putBack()
+  })
+  handle('request', (...args) => {
+    const moment = args[0]
+    if (args.length !== 1 || !(moment === 'full' || moment === 'saved-note' || moment === 'leave'))
+      throw Error('Invalid moment')
+    folder.request(moment)
+  })
+  handle('close-now', (...args) => {
+    requireInput(!args.length)
+    closeNow()
+  })
+  handle('saved', (...args) => {
+    const [id, ok] = args
+    if (args.length !== 2 || typeof id !== 'string' || typeof ok !== 'boolean')
+      throw Error('Invalid reply')
+    if (pending?.id === id) {
+      pending.resolve(ok)
+      pending = null
+    }
+  })
+  return {
+    language: () => locale,
+    savePages() {
+      const page = window()?.webContents
+      if (!page || page.isDestroyed()) return Promise.resolve(true)
+      const id = randomUUID()
+      return new Promise<boolean>((resolve) => {
+        pending = { id, resolve }
+        page.send('folder:save', id)
+      })
+    },
+    resumePages() {
+      pending = null
+      window()?.webContents.send('folder:resume')
+    },
+    unregister() {
+      for (const channel of channels) ipcMain.removeHandler(channel)
+    }
+  }
+}

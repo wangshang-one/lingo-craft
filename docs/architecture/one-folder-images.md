@@ -1,0 +1,97 @@
+# Images and dictionaries in the folder (0136, package 2)
+
+Risk **critical**: until an image lies in the folder, a computer can hold the only copy of it. It carries out [the design of the one folder](one-folder.md) (items 12, 14, 15 and "The folder") on what package 1 has built ([the interface](one-folder-interface.md), [the folder in the program](one-folder-app.md)).
+
+## Dissection
+
+**Core.** An image that a note refers to lies whole somewhere at every moment: on this computer until it lies whole and flushed in the folder, from then on in the folder, as far and as long as the drive keeps it (L1). The losses that cannot be undone:
+
+- I1. A note refers to an image that was never whole and flushed on this computer.
+- I2. The copy on the computer goes although the folder does not have the whole image.
+- I3. A whole image in the folder is changed or removed by the program, or an image is written into the folder of another library.
+
+Once the image lies in the folder, the way back is the cloud drive (the user, 2026-12-27: no second copy is kept).
+
+**Support.** Showing images from the folder; trying again; telling when images are gone; the files of dictionaries whole and usable. The original of a dictionary is the user's, and importing it again brings the files back.
+
+**Edges, with their simple answer.** The folder is away, locked, full or does not answer: the image waits, everything else goes on, the next pass tries again. An image that was prepared but not taken over (its record was never saved): it stays on the computer and is not sent. One that was taken over although its answer was lost, and that the user then gives up, goes to the folder like any image that no note uses. Files of a dictionary that come back after its deletion: they take up room and are read by nobody (accepted in package 1b).
+
+## Decisions
+
+1. **Name.** `images/<digest>.<ext>`: the SHA-256 of the bytes, which every record and reference holds already (`revision`), and `png`, `jpg` or `webp` by the kind in the record. One picture lies once, whatever the number of its records; a name can have only one content; a file proves itself; two computers cannot disagree, because digest and kind both come from the same bytes. Records and references stay as they are. A path is made only from a digest and a kind that have the right form; any other record has no file.
+
+2. **One way in.** The bytes are written on the computer, flushed, brought by one renaming to a name of their own, `userData/data/attachments/<library>/objects/<digest>.<asset id>`, and checked; then they are shown to be decoded; then the record is saved (taken over); then the note refers to it. The drive is never asked in this. A renaming that is refused for a moment is tried again as in `json-file.ts`.
+   - **The file in `objects` is the mark that the image waits.** No other mark says so, so none can disagree with it. Each putting in has its own file, also of a picture that is there already. So whatever becomes of one of them, by the pass or by "Cancel", never touches the only copy of another, and nothing needs a lock.
+   - The images of today lie there under `<digest>` alone. They wait in the same way, for every record with this digest, and the first pass brings them to the folder. Nothing is converted, and no new file gets such a name.
+   - An image that is being put in is waited for when the user leaves the note or closes (the way is local and short); it is given up only by "Cancel", which can be pressed until the taking over begins; from then on the image comes into the note. After a failure it can be pressed again. After any failure, reading the pasted bytes and putting the picture into the text included, the bytes stay on the page, it says so, and "Try again" tries again.
+
+3. **To the folder.** The pass does it, after notes and records, also when these had nothing to do, one image after the other, giving way between them. For each file in `objects` whose record is there and is not held for a newer program (one from before, which several records share, only when none of them is held; until then it stays and waits):
+   1. Read it, compare the digest with its name, and the kind that its bytes show with the one in the record. Where one of them does not agree, it stays, is not sent and is reported.
+   2. Ask the marker whose folder it is (1b, decision 13), then `replace` of `folder/disk.ts`: a temporary name, flush, one renaming onto the name, flush, read back and compare. Lies the whole image there already, nothing is renamed, but it is flushed and compared in the same way. A file with this name and another content is replaced: the name says what must be in it, the whole image is in our hands, and no other content of that name is of any use. (This widens rule 9 of the interface, which lets only own note files be replaced, to files whose name is the digest of their content.) What is no plain file, or cannot be read, is left alone; the image waits.
+      A writing that does not succeed takes its temporary file away again, whatever made it fail. If a temporary file of this image that this computer made is still there at the next try, it goes first, and while it cannot go, no other is written and the image waits: at most one for each image. What else was left behind goes after a day, as in the rest of the folder: only plain files of the exact temporary form in `images/`. All these removals ask the marker and stop with a pass that was given up, like every other. So trying again never fills the disk.
+   3. Only after that, and only if the pass has not been given up, the image is noted as seen (decision 5), and then this one file in `objects` goes.
+
+   One that is refused stays, is told once in the report of this pass, and the others go on. A file without a record stays where it is: its record can still come after a copy of the database was put back.
+   What stops between the steps is met again by the next pass from the first step on. What the drive answers after the pass was given up removes nothing.
+
+4. **Showing.** The program looks in `objects`, then in the folder, also when what lies in `objects` is damaged or cannot be read; if the folder has no whole one either, the place says what is wrong with the copy in `objects`. It reads the bytes once, compares the digest, and gives out those bytes. The preview and the taking over of an image that is being put in need only its own file, which no pass touches before the record is saved. From the folder it reads one image at a time: Node has four places for all calls to the disk, and calls that never return, from a note with several images that are not downloaded, would take them all, those of saving and putting in too. Requests that come together wait for their turn. One that has not got its image after 10 seconds, the waiting included, is told "cannot be read now"; only while the call that ran out of time is still out do new requests get this answer at once, and no other call is begun. What lies in `objects` is shown without this queue. The place of an image that cannot be shown keeps the reference and the caption and says which it is: "not in the folder", "damaged", or "cannot be read now" (not downloaded, locked). After each pass the images on the open page that could not be shown are tried again; neither the text nor the cursor moves.
+
+5. **Seen and gone.** A small table of this computer has one row for each name of an image that was seen in the folder, whether its record is here or not: there, gone and not told, or gone and told. Each pass lists the names in `images/`; no file is opened, so nothing is downloaded, and a name says only that the file is there, not that it is whole. (The full reading of the interface is for records and notes.) Only a list that was read to its end under the own marker says that an image is gone; a folder `images/` that is not there, below a folder of the library that could be read, is an empty list. The bringing of decision 3 counts as seen.
+   The status carries the number of those gone and not told; a sentence above every page, whichever is open, names it with the way back (restore them in Dropbox, which keeps deleted files for a limited time) until the user has taken note of it, also after a new start. Each finding has a number that goes up; taking note covers the findings up to the one that was shown, and a later one is told anew. An image that is there again counts as there. One that was never seen gives no sentence, only its place says it.
+
+6. **What waits** in the status counts the images too: each file in `objects` whose record is there, also one that is held for a newer program. It is counted on the computer whenever it is asked, also while a pass hangs; if `objects` cannot be read, the status says that it could not be found out, never zero. A closing needs nothing new: what did not get out waits.
+
+7. **Copies.** The copies with images, daily and by hand, are made no more. The daily copy of the database and the one before each new format stay. What lies on the disk is not touched. A copy of the database is put back as in 1b, decision 10 (empty folder, new computer id); for an older full copy the checks of today for its list and its database stay (the mark that it is complete, the digest of the list, that of the database); of its images those that records of this database name are taken over one by one, each only if its content has the digest of its name, and go to the folder like all that wait. One that is damaged or missing hinders neither the others nor the database; its note then says at its place that it is not in the folder. The table of decision 5 begins empty.
+
+8. **Dictionaries.** What 1b decided stays. Added:
+   - A copied file is flushed before it gets its name.
+   - A file counts as there only with the size of the record; whether its content is whole shows when it is opened or repaired. When the same dictionary is imported again, from an original that the user still has, a file whose content is not its name is replaced like a missing one, by the renaming of a whole file and with the same looks at the record before and after. (This changes decision 13 of 1b, by which no file that is there is replaced.) The dictionary is closed in the thread before that and opened anew at the next use.
+   - A dictionary that could not be opened is forgotten in the thread and opened anew the next time.
+   - After each pass the dictionaries that are open but no longer in use, whose files are not all there, or whose folder is not the one of the open library are closed, not only at the next look-up, so that the drive can take their files away.
+   - The list, the look-up and the preview of a look learn after each pass whether files are there; typed text of a look stays.
+
+**Not in this package:** clearing images that nothing uses, whether the drive has sent everything (package 4), recordings (package 3).
+
+## Considered and not taken
+
+- A mark in the database for each waiting image, saved with its record: it would have to be compared with the files at each start anyway.
+- One file on the computer for each digest, shared by all who put the same picture in: the pass could then take away what a second one has just laid there, and a lock would be needed.
+- To leave a damaged file in the folder and ask the user to move it aside: more work for the user, and nothing is saved by it.
+- To look at the content of all images in a pass: it would download what the user keeps online only. The content is compared when an image is shown and before a waiting copy goes.
+- That each computer removes files of deleted dictionaries at each pass, and that a deletion waits for its line in the folder: 1b accepted what is left; the dictionary can be deleted again, or imported again where the original is still there, and nothing the user made is lost.
+
+## Interface
+
+What tests and other modules rely on. Everything else is the code's own.
+
+- **Files on the computer:** `userData/data/attachments/<library>/objects/<digest>.<asset id>`, and `objects/<digest>` from before. The logs of `imports/` stay as they are.
+- **`folder/disk.ts`,** `FolderFiles` gains `names(directory): Promise<readonly { name: string; file: boolean }[] | null>`: one look at the directory that opens nothing; `null` when it is not there, an error when it cannot be read to its end; `file` only for a plain file. The images are written with `replace`, whose callback carries `imageComputer`, the id of this computer: with it a whole destination is flushed and read back without a temporary file, what is no plain file is left alone, and the temporary file has the name `.~<digest>.<ext>.<computer>.tmp`. Directly before the renaming the target is looked at once more and the callback asked last: what is no plain file or cannot be read is left alone and the image waits; a file there, also a whole one that arrived while ours was being written, is replaced by the same bytes and then flushed and read back like any other. The removal of temporary files (`temporaryBefore`) takes `stillActive`, asked directly before it. Whoever wraps `FolderFiles` passes both on.
+- **`folder/index.ts`,** `createFolder` gets `images`, the path of `objects`. `PassReport.skipped` gains the reason `'refused'` for an image that could not be brought (`file` is its path in the folder); one that is damaged or of another kind has the reason `'damaged'` with its path on the computer. Neither keeps `checkedAt` back.
+- **`FolderStatus`:** `waiting` is a number or `null` (could not be found out) and counts the images; new is `gone: { count: number; upTo: number } | null`: `null` when nothing is to be told; `upTo` never gets smaller, also over a new start. `FolderApp` and `FolderApi` gain `noted(upTo: number): Promise<void>`. The commands of the database are `folder.counts` (with `gone`) and `folder.noted`.
+- **`attachments/service.ts`,** `createAttachments` gets `root(): Promise<string | null>`, the user's folder, in place of `sourceFolder` and `pickBackup`; `AttachmentsApi` keeps `prepare`, `adopt` and `cancel`. `serve` answers 200, 404 (not in the folder), 422 (damaged) or 503 (cannot be read now).
+- **`attachments/files.ts`:** `prepareFile` as today with the new name; `restoreCopy(source, target): Promise<string>` in place of `restorePackage`: `source` is the file of a copy of the database or the directory of an older full copy; it gives back the id of the library. A third argument, for tests alone, is called after each of its steps, as in `restorePackage`.
+- **`dictionaries/service.ts`:** new is `passed(): Promise<void>`, called with every `folder:changed` (decision 8), so after each pass and also when a notice was taken note of, which does no harm. It is connected before the window opens; a pass that ended earlier needs no call, because every page asks anew when it opens.
+
+## Tests
+
+With real folders and databases, two computers with a drive between them that brings single files in any order, and ends of the program at each step.
+
+1. I1: a paste ended after each step; a flush, a renaming, the saving of the record refused; the same paste tried again; leaving the note and closing while it runs.
+2. I2: an end after each step of decision 3; the flush in the folder refused though the bytes are visible; read back with another content; the pass given up while the drive hangs, whose answer then comes late: at every moment a whole copy in one of the two places.
+3. I2, I3: in the folder already whole, cut, with other bytes of the same size, locked, a folder of that name.
+4. I3: the marker names another library before the first, before a later image and during a write: what a write under way still does lies in the folder of the own library, nothing follows it, everything else waits. A record held for a newer program: its image stays and waits, also one from before that it shares with a record that is not held; after the hold it goes to the folder.
+5. The same picture put in twice, the first going to the folder while the second is prepared, shown and taken over; the drive takes the file away again directly before the first waiting copy goes; the drive hangs meanwhile and the second is still put in.
+6. The images of today (whole, damaged, of another kind than the record says, without a record, of a note only in the history) after the first pass.
+7. Drive away, full, refusing one image: the others go on; one that stays locked over many passes leaves no temporary files behind, and at most one while its removal is refused too; then it goes and the image arrives; one of an ended program goes after a day, an unknown file stays. Hanging, also while a page shows more images from the folder than Node has places for the disk, together with a pass: saving, putting in and closing go on in the usual time; when the drive answers again, the images are shown. The number that waits is right in each case.
+8. Note, record and image arriving in every order on the other computer, on an open page with typed text; then removed one by one.
+9. Seen and gone: complete and incomplete lists, no `images/`, never seen, seen before its record came, told once also over a new start, back and gone again, a second finding while the first is being shown, another library under the path, a database put back.
+10. A database put back alone; an older full copy with one damaged image and one that no record names; one with a damaged list, and one with a damaged database.
+11. Of an image that was refused, or given up before its taking over began, nothing gets into the folder, and no path of the computer ever does (the name of a chosen file stands in its record, as today).
+12. Dictionaries: a cut file, one with other bytes of the same size, a missing one, each imported again, also while it is open; opened while locked, then again; deleted on the other computer, one file taken away, or the marker changed while open here: the files can be removed; files that come late.
+13. "Cancel" cannot be pressed while the record is being saved, and the image comes into the note; it can again after a failure.
+14. A damaged, cut or locked copy in `objects`, with a whole one in the folder: this one is shown; without it the place says what is wrong.
+15. JPEG and WebP get their names in the folder; a log in `imports/` that is malformed (also with a state that is none of the known ones) or belongs to another image refuses and touches nothing, itself included; a record that was saved while its answer or the last write of its log was lost (the log still says prepared), tried again after the image has gone to the folder, stays the same record; `noted` refuses what is no whole number from 1 on. What comes to the target while ours is being written (whole, other bytes, no plain file, locked), also with an end of the program or a refused flush after the renaming: the waiting copy stays until the folder has the whole image.
+16. The sentence about images that are gone stands on the page that is open (notes, library), at once after the pass, and goes everywhere with one click.
+17. Random orders of all steps with ends of the program, against a list of all images that were taken in.
+
+Faults for the fault check: the waiting copy removed before the flush of the folder; removed without reading back; the note before the local flush; the marker not asked; an incomplete list taken for "gone"; the late answer of a pass that was given up removes.

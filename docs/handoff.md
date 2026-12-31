@@ -1,0 +1,24 @@
+# Current Handoff
+
+Updated 2026-12-31. This page shows the present position. What remains to be done is in the [roadmap](roadmap.md).
+
+## Position
+
+- **Current item:** [`one-folder`](roadmap.md#one-folder), decided by the user on 2026-12-27 ([0136](decisions/README.md#0136-one-folder-holds-all-data-the-files-are-the-data-and-the-sync-through-supabase-goes)): one folder holds all data and may lie on a cloud drive.
+- **Done:** packages 1a and 1b (the folder, the database side, the program and its pages; the old sync is out), package 2 (images and dictionaries in the folder; critical) and package 3 (recordings and read-aloud; critical). Designs: [one folder](architecture/one-folder.md), [interface and cases](architecture/one-folder-interface.md), [the folder in the program](architecture/one-folder-app.md), [images and dictionaries](architecture/one-folder-images.md), [recordings and read-aloud](architecture/one-folder-audio.md).
+- **Package 4** ([design](architecture/one-folder-sent.md)): part a, the end of Windows, and part b, what the cloud drive has confirmed (both critical), are done.
+- **Part c, the trial with the real Dropbox,** has begun ([results](development/verification.md)); its three findings are corrected. The rest of it waits for the installed program.
+- **Next step: [`p-release`](roadmap.md#p-release), first part** (the user, 2026-12-31, [0137](decisions/README.md#0137-an-installed-program-with-ordinary-updates-from-a-public-repository-before-mcp)): the design of the installer and the updates goes to `docs/architecture/release.md`, is independently confirmed, then the critical tests for closing with an update, the code, a trial of the packed program with a profile of its own. The present state of it, with the design to be confirmed: `release\README.md` of the records. Afterwards the first release, the rest of the trial, package 5, [`mcp`](roadmap.md#mcp).
+- **Never start a packed copy without a profile of its own:** it takes the profile of the preview.
+- **Records** (briefs, reviews, findings and their closure, fault checks): `%LOCALAPPDATA%\agent-records\lingo-craft\`.
+- `Families (2026-12-31): Claude usable; Codex usable`
+- **At the same time,** when the user has time: [`assistant-user-trial`](roadmap.md#assistant-user-trial), the look at the account and API key settings and the trial of the assistant.
+- **Without the user,** the first other work that can proceed is [`desktop-check-gaps`](roadmap.md#desktop-check-gaps).
+- Real data, real services and possible costs need the user's consent (AGENTS).
+
+## State
+
+- **History:** begins on 2026-12-31 with the first public commit, which holds the three corrections of the trial too.
+- **Database format 20:** the app upgrades the local database at its next start and keeps a backup, as at every upgrade. An older version of the app then refuses to open it.
+- **Checks:** see the [verification log](development/verification.md).
+- **Installer:** none for the current features. The app runs as the development preview from this workspace.

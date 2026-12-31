@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' lingo-asset:; img-src 'self' data: blob: lingo-asset:; font-src 'self' data: lingo-asset:; media-src lingo-asset:; worker-src 'self'; connect-src 'self' lingo-asset: ws://localhost:* http://localhost:*"
+    />
+    <title>Lingo Craft · 本地资料库</title>
+    <style>
+      .startup-placeholder {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        margin: 0;
+        background: #ffffff;
+        color: #737373;
+        font:
+          14px system-ui,
+          sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-startup-theme]) .startup-placeholder {
+          background: #0a0a0a;
+          color: #a3a3a3;
+        }
+      }
+      :root[data-startup-theme='dark'] .startup-placeholder {
+        background: #0a0a0a;
+        color: #a3a3a3;
+      }
+    </style>
+    <script src="/startup-theme.js"></script>
+  </head>
+  <body>
+    <div id="root"><p class="startup-placeholder" role="status">Lingo Craft…</p></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

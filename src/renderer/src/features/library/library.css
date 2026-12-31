@@ -1,0 +1,117 @@
+﻿/* Feature-only table and status details; page spacing/cards live in ui/page and ui/card. */
+.library-page .stat-value {
+  @apply block text-2xl font-semibold tabular-nums;
+}
+.library-page .stat-value small {
+  @apply ml-2 text-xs font-normal text-muted-foreground;
+}
+.library-page .panel-heading {
+  @apply flex items-center justify-between gap-4 border-b p-6;
+}
+.library-page .panel-heading > div {
+  @apply min-w-0 space-y-2;
+}
+.library-page h2 {
+  @apply text-base font-semibold;
+}
+.library-page .panel-heading p {
+  @apply truncate text-sm text-muted-foreground;
+}
+.library-page .toolbar {
+  @apply flex flex-wrap items-center justify-between gap-3 border-b px-6 py-4;
+}
+.library-page .file-table {
+  @apply overflow-x-auto px-6;
+}
+/* The shadcn/ui Table wrapper must not scroll by itself: .file-table is the
+   scroll region (keyboard scrolling, sticky layout). */
+.library-page [data-slot='table-container'] {
+  @apply overflow-visible;
+}
+.library-page td {
+  white-space: normal;
+}
+.library-page table {
+  @apply w-full min-w-[32rem] table-fixed border-collapse text-left text-sm;
+}
+.library-page th {
+  @apply h-10 px-2 text-left align-middle font-medium text-foreground;
+}
+.library-page th:nth-child(2) {
+  @apply w-20;
+}
+.library-page th:nth-child(3) {
+  @apply w-24;
+}
+.library-page td {
+  @apply border-t px-2 py-3 align-middle text-muted-foreground;
+}
+.library-page .file-name {
+  @apply flex min-w-0 items-center gap-3 pr-3;
+}
+.library-page .file-name > div {
+  @apply min-w-0 flex-1;
+}
+.library-page .file-name strong {
+  @apply block truncate text-sm font-medium text-foreground;
+}
+.library-page .file-name small {
+  @apply mt-1 block truncate text-xs;
+}
+.library-page .file-icon {
+  @apply flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground;
+}
+.library-page .list-footer {
+  @apply flex flex-wrap items-center justify-between gap-3 border-t px-6 py-4 text-xs text-muted-foreground;
+}
+
+/* Compact the library's summary before squeezing the actual resource names. */
+@container (max-width: 48rem) {
+  .library-page {
+    @apply gap-3;
+  }
+  .library-page .library-stats {
+    @apply gap-2;
+  }
+  .library-page .library-stats [data-slot='card'] {
+    @apply gap-2 py-2;
+  }
+  .library-page .library-stats [data-slot='card-content'] {
+    @apply flex items-center justify-between gap-2 space-y-0 px-3;
+  }
+  .library-page .stat-value {
+    @apply shrink-0 whitespace-nowrap text-lg;
+  }
+  .library-page .library-stats [data-slot='card-content'] > span {
+    @apply min-w-0 text-xs;
+  }
+  .library-page .panel-heading > div {
+    @apply space-y-1;
+  }
+  .library-page .panel-heading,
+  .library-page .toolbar,
+  .library-page .list-footer,
+  .library-page .library-location {
+    @apply px-3 py-2;
+  }
+  .library-page .file-table {
+    @apply px-3;
+  }
+}
+@container (max-width: 32rem) {
+  .library-page .library-stats {
+    @apply grid-cols-1 gap-0 overflow-hidden rounded-xl border bg-card;
+  }
+  .library-page .library-stats [data-slot='card'] {
+    @apply rounded-none border-0 py-1 shadow-none;
+  }
+  .library-page .library-stats [data-slot='card-content'] {
+    @apply flex items-center justify-between gap-3 space-y-0;
+  }
+  .library-page .library-stats [data-slot='card-content'] > span {
+    @apply text-xs;
+  }
+  .library-page .toolbar > .relative {
+    @apply basis-full;
+  }
+}

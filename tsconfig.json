@@ -1,0 +1,17 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./config/typescript/main.json"
+    },
+    {
+      "path": "./config/typescript/preload.json"
+    },
+    {
+      "path": "./config/typescript/renderer.json"
+    },
+    {
+      "path": "./config/typescript/tools.json"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+/* PDF reader layout (0083). pdf.js requires an absolutely positioned scroll
+   container; its own page and text-layer styles come from pdf_viewer.css. */
+.pdf-reader-container {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  outline: none;
+}
+.pdf-reader-container .pdfViewer {
+  padding-block: 0.75rem;
+}
+.pdf-reader-container .pdfViewer .page {
+  margin: 0 auto 0.75rem;
+  border: 0;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
+}
+/* A kept excerpt shown on its page (0086). */
+.pdf-reader-container .reader-highlight {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  background: rgb(250 204 21 / 0.35);
+  mix-blend-mode: multiply;
+}

@@ -1,0 +1,57 @@
+/* Note body typography inside the editor; page layout lives in ui/page and ui/card. */
+.note-body .ProseMirror {
+  @apply min-h-56 text-base leading-7 outline-none;
+}
+.note-body .ProseMirror > * + * {
+  @apply mt-3;
+}
+.note-body .ProseMirror h1 {
+  @apply text-2xl font-semibold;
+}
+.note-body .ProseMirror h2 {
+  @apply text-xl font-semibold;
+}
+.note-body .ProseMirror h3,
+.note-body .ProseMirror h4,
+.note-body .ProseMirror h5,
+.note-body .ProseMirror h6 {
+  @apply text-lg font-semibold;
+}
+.note-body .ProseMirror ul {
+  @apply list-disc pl-6;
+}
+.note-body .ProseMirror ol {
+  @apply list-decimal pl-6;
+}
+.note-body .ProseMirror blockquote {
+  @apply border-l-4 pl-4 text-muted-foreground;
+}
+.note-body .ProseMirror pre {
+  @apply overflow-x-auto rounded-md bg-muted px-4 py-3 font-mono text-sm;
+}
+.note-body .ProseMirror code {
+  @apply rounded bg-muted px-1 font-mono text-sm;
+}
+.note-body .ProseMirror pre code {
+  @apply bg-transparent p-0;
+}
+.note-body .ProseMirror hr {
+  @apply border-border;
+}
+.note-body .ProseMirror table {
+  @apply w-full table-fixed border-collapse;
+}
+.note-body .ProseMirror th,
+.note-body .ProseMirror td {
+  @apply border px-2 py-1 align-top;
+}
+.note-body .ProseMirror th {
+  @apply bg-muted font-semibold;
+}
+.note-body .ProseMirror .selectedCell {
+  @apply bg-accent;
+}
+.note-body .ProseMirror [data-note-object],
+.note-body .ProseMirror [data-note-source] {
+  @apply rounded bg-accent px-1 text-accent-foreground;
+}

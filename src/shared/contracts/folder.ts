@@ -1,0 +1,76 @@
+export type Moment = 'start' | 'focus' | 'timer' | 'saved-note' | 'leave' | 'full'
+type VaultState =
+  | { kind: 'ours' | 'none' | 'arriving' | 'newer' | 'missing' | 'unreadable' }
+  | { kind: 'other'; libraryId: string }
+type Skip = { file: string; line?: number; reason: 'unopened' | 'newer' | 'damaged' | 'refused' }
+export interface PassReport {
+  state: VaultState['kind']
+  waiting: number
+  notes: readonly string[]
+  other: boolean
+  copies: readonly { noteId: string; copyId: string }[]
+  skipped: readonly Skip[]
+}
+// What the cloud drive has confirmed (0136, package 4b), by the last finished look. `name` is
+// the one that the drive has given to Windows.
+export type DriveStatus =
+  | { readonly state: 'unknown' }
+  | { readonly state: 'confirmed'; readonly name: string | null }
+  | { readonly state: 'unconfirmed'; readonly name: string | null; readonly files: number }
+// `saved`: false when the user has discarded something in this closing.
+export interface DriveWaiting {
+  readonly status: DriveStatus
+  readonly saved: boolean
+}
+export interface FolderStatus {
+  readonly drive: DriveStatus
+  readonly root: string | null
+  readonly library: string | null // null with a root: the first choice waits
+  readonly state: VaultState['kind'] | 'damaged' | null // of the last look
+  readonly running: boolean
+  readonly startedAt?: number // milliseconds, while running, for the two-minute notice
+  readonly failed: boolean // the last pass ended by an error of the program
+  readonly checkedAt: string | null // the last pass that read everything it met
+  readonly waiting: number | null
+  readonly gone: { count: number; recordings: number; upTo: number } | null
+  readonly held: number // notes and records held for a newer program, from the database
+  readonly skipped: PassReport['skipped']
+}
+export type FolderMessage = Pick<PassReport, 'notes' | 'other' | 'copies'> & {
+  readonly status: FolderStatus
+}
+// What the folder at `path` allows.
+export type Offer =
+  | { readonly kind: 'open' | 'recover'; readonly path: string; readonly library: string } // recover: known here, its marker is lost
+  | { readonly kind: 'start-or-wait'; readonly path: string }
+  | {
+      readonly kind: 'refused'
+      readonly path: string
+      readonly state: VaultState['kind'] | 'damaged' | 'unclear'
+    }
+
+export interface FolderApi {
+  language(locale: import('./preferences').UiLocale): Promise<void>
+  status(): Promise<FolderStatus>
+  noted(upTo: number): Promise<void>
+  look(waiting?: true): Promise<Offer | null>
+  cancel(): Promise<boolean>
+  choose(
+    offer: Offer,
+    answer: 'open' | 'start' | 'wait',
+    lose?: true
+  ): Promise<'done' | 'not-saved' | 'refused' | 'failed'>
+  putBack(): Promise<boolean>
+  request(moment: 'full' | 'saved-note' | 'leave'): Promise<void>
+  onChooseRequested(listener: () => void): () => void
+  onPicked(listener: () => void): () => void
+  onChanged(listener: (message: FolderMessage) => void): () => void
+  onSave(listener: (id: string) => void): () => void
+  saved(id: string, ok: boolean): Promise<void>
+  onResume(listener: () => void): () => void
+  // At once, whatever the database does. "Confirmed" comes with onChanged, after its numbers.
+  onDrive(listener: (drive: DriveStatus) => void): () => void
+  // The closing waits for the drive; null: no longer.
+  onDriveWaiting(listener: (waiting: DriveWaiting | null) => void): () => void
+  closeNow(): Promise<void>
+}

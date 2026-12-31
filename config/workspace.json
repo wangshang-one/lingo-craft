@@ -1,0 +1,27 @@
+{
+  "rootFiles": [
+    "LICENSE",
+    ".gitignore",
+    ".prettierrc.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "README.md",
+    "package.json",
+    "package-lock.json",
+    "tsconfig.json",
+    "electron.vite.config.ts",
+    "start-preview.cmd"
+  ],
+  "rootDirectories": ["src", "config", "scripts", "tests", "docs", "resources"],
+  "localRootEntries": [".claude"],
+  "localEntries": [
+    ".git",
+    "node_modules",
+    "out",
+    "release",
+    ".test-output",
+    ".DS_Store",
+    "Lingo Craft.lnk"
+  ],
+  "assetMaxBytes": 5242880
+}
