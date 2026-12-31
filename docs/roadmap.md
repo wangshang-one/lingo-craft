@@ -103,7 +103,7 @@ What passed only with fake services or not at all. Each group ends when its resu
 ### `p-release`
 
 - **Purpose.** Lingo Craft can be installed, updated and removed (work package P). The 0.1.0 installer is older than the current features.
-- **First part, before the trial of `one-folder` goes on:** the installer and the updates, all documents read, the licence, the repository public, the first release, installed for the trial across computers.
+- **First part, before the trial of `one-folder` goes on** ([design](architecture/release.md)). Done: all documents read, the licence, the repository public, the core of the updates with its critical tests and reviews. Left, in this order: the pages (Settings → About, the line in the sidebar, the shortcut of the preview under its own name); the packing and `scripts/release.mjs`; the trial of the packed program in Windows Sandbox, without which nothing is released; the first release; its installation on both computers, in the order that the design asks for (the source trees renewed first).
 - **Remaining.**
   - A Windows installer; update, removal, and keeping the user's material; a full backup and a real move to another computer. The first download of JMdict in the installed app.
   - License duties before anything is distributed: js-mdict (AGPL-3.0), the bundled pdf.js fonts ([licenses](licenses/README.md)) and the redistribution terms of the IPADIC data (0100).

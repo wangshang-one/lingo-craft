@@ -13,6 +13,7 @@ import {
 } from 'node:fs/promises'
 import { readFolderBinding, startDatabase, loadDeviceId, type DatabaseClient } from '../database'
 import { createDiskFiles, inspectVault, startVault, part, uuid, type PassReport } from '../folder'
+import { liesIn } from '../update'
 
 import type {
   Moment,
@@ -36,6 +37,7 @@ export interface Host {
   readonly userData: string
   readonly workerFile: string
   readonly clock: Clock
+  readonly programFolders?: readonly string[] // where updating and removing the program delete: no choice lies there
   pick(): Promise<string | null>
   pauseSending?(): void
   resumeSending?(): void
@@ -235,16 +237,28 @@ export function createFolderApp(host: Host): FolderApp {
     waiting = totals.waiting
     held = totals.held
   }
+  // Null: the disk does not say where the folder really lies.
+  async function inProgram(at: string): Promise<boolean | null> {
+    try {
+      for (const program of host.programFolders ?? []) if (await liesIn(at, program)) return true
+      return false
+    } catch {
+      return null
+    }
+  }
   // A missing marker is ambiguous until every library has answered. Never
   // repair a binding or run a migration as a side effect of looking.
   async function offerFor(pathname: string): Promise<Offer> {
     const at = path.resolve(pathname)
-    const found = await inspect(at)
     const refuse = (state: Extract<Offer, { kind: 'refused' }>['state']): Offer => ({
       kind: 'refused',
       path: at,
       state
     })
+    const program = await inProgram(at)
+    if (program) return refuse('program')
+    const found = await inspect(at)
+    if (program === null && found.kind !== 'missing') return refuse('unreadable')
     if (found.kind === 'other') return { kind: 'open', path: at, library: found.libraryId }
     if (found.kind !== 'none' && found.kind !== 'arriving') return refuse(found.kind)
     let known: string | undefined

@@ -4,6 +4,7 @@ The [environment guide](environment.md#how-to-choose-checks) explains what the s
 
 ## Recorded results
 
+- **2026-12-31, core of the updates (0137):** `npm run check` (2364 tests, 2363 passed, 1 skipped), the desktop suite by its groups, five at a time (605 checks passed), and the preview suite passed. Interrupted updates were tried with real files, the real `tar.exe` and a local server; 23 faults put into the code were all detected. Squirrel's setup, repair and removal were tried with a small program in Windows Sandbox. The packed Lingo Craft has not been tried yet.
 - **2026-12-31, one folder:** Static checks, the full unit suite, and all desktop groups passed on the candidate with the first trial corrections. The Windows shutdown level was read back from the running app.
 - **2026-12-31, Windows and cloud drive automation:** The full check and desktop suites passed on the respective shutdown and drive-status candidates. Tests sent Windows session messages to an isolated window and used a test folder with the Windows Cloud Files API.
 - **2026-11-20, live preview:** The preview suite passed, including rebuilding missing or broken shortcuts and preserving an already running preview.

@@ -78,6 +78,12 @@ Each feature chain sequences its domain, adapters, public contracts and bridge, 
 - `src/main/folder/` owns the file rules and passes. `database/folder-store.ts` applies changes and `database/folder-stamps.ts` records local changes.
 - See [the program design](../architecture/one-folder-app.md) and `tests/folder-*.test.ts`.
 
+**Installed and updated (0137)**:
+
+- `src/main/start.ts` is the order of a start: a call of the setup makes or removes the shortcuts and ends; otherwise the profile (`src/main/profile.ts`), the lock, the desktop. `index.ts` only hands in Electron.
+- `src/main/update/` finds, fetches, checks and unpacks a new version beside the running one (`index.ts` with `releases.ts`, `tar.ts`, `disk.ts`), cleans up, and refuses the program's own folder as a place for data (`folders.ts`). `disk.ts` alone uses `original-fs`, because Electron's `fs` takes an `app.asar` for a folder. `shortcuts.ts` and `ask.ts` are the parts with Electron. Outside an installed program nothing is looked for, fetched, deleted or linked; `restart.ts` (what a restart starts) and the refusal of the program's folder work in the preview too.
+- See [the design](../architecture/release.md), `tests/update-*.test.ts` and the desktop group `--update-only`, which runs on Windows every `tests/desktop/update-*.ts` but the fixture as a program of its own. A test never starts without `--user-data-dir`, and a packed program is started in Windows Sandbox alone.
+
 **M5 part one (0081), materials registration**:
 
 - Pure rules are in `src/main/modules/resources/` (path validation and comparisons), use cases in `use-cases/resources.ts`, and storage in `database/resources.ts`.

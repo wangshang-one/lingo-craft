@@ -170,6 +170,11 @@ export function importViolation(sourceFile: string, specifier: string): string |
         return source === 'src/main/windows-native.ts' || source === 'src/main/drive/windows.ts'
           ? null
           : 'Koffi 只允许在 src/main/windows-native.ts 和 src/main/drive/windows.ts 中使用'
+      // The files of a program as they are: to node:fs in Electron, app.asar is a folder.
+      if (specifier === 'original-fs')
+        return source === 'src/main/update/disk.ts'
+          ? null
+          : 'original-fs 只允许在 src/main/update/disk.ts 中使用'
       return specifier === 'electron' && !sourceModule
         ? null
         : '业务模块不依赖 Electron；新增外部依赖需明确评审'

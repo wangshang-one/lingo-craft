@@ -3,8 +3,9 @@ import { registerFolderIpc } from './ipc/folder'
 import type { LibraryApi } from '../shared/contracts/library'
 import { app, BrowserWindow, dialog, net, protocol, safeStorage, session, shell } from 'electron'
 import path from 'node:path'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { createLibraryService, importIntoFolder, scanLibrary } from './modules/library'
 
 import { createResourcesBridge } from './resources-bridge'
@@ -50,6 +51,9 @@ import { createWindowsEnd, type EndReason } from './windows-end'
 import { askedFirst, windowsReason } from './windows-native'
 import { createDrive, createProbe, createWatch, type Probe, type Watch } from './drive'
 import type { DriveStatus } from '../shared/contracts/folder'
+import { createUpdater, liesIn, programOf, type LookAnswer, type UpdateParts } from './update'
+import { ask } from './update/ask'
+import { restartWith } from './update/restart'
 
 export interface DesktopOptions {
   show?: boolean
@@ -79,7 +83,37 @@ export interface DesktopOptions {
   beforeFolderChoiceRename?: () => Promise<void>
   // Opens the ChatGPT sign-in page and ChatGPT usage settings; the system browser by default.
   openExternal?: (url: string) => Promise<void>
+  // Updates (0137): left out, the installed program has its own and any other none.
+  update?: UpdateParts | null
+  // The folders of the program, in which no data folder and no saved reply may lie.
+  programFolders?: readonly string[]
 }
+
+// The installed program (0137): its place says that it is installed, its package where it looks.
+function ownUpdate(): UpdateParts | null {
+  const program = programOf(process.execPath)
+  if (!program) return null
+  const version = app.getVersion()
+  // Cleaning up deletes what is lower than this version: it must be the one of the folder.
+  if (path.basename(path.dirname(process.execPath)) !== 'app-' + version) return null
+  try {
+    const { update } = JSON.parse(readFileSync(path.join(app.getAppPath(), 'package.json'), 'utf8'))
+    if (typeof update?.feed !== 'string' || typeof update.name !== 'string') return null
+    const { feed, name } = update
+    return { program, executable: path.basename(process.execPath), version, feed, name, ask }
+  } catch (error) {
+    console.error('The program does not know where its updates are', error)
+    return null
+  }
+}
+// Also the folder of the installed program while it is not there: the setup can empty it.
+const ownFolders = () => [
+  programOf(process.execPath) ?? path.dirname(process.execPath),
+  path.join(
+    process.env.LOCALAPPDATA ?? path.join(homedir(), 'AppData', 'Local'),
+    'LingoCraftProgram'
+  )
+]
 
 // Reading (0083): registered files and the PDF reader's data are served through
 // lingo-asset://. Schemes must be declared before the app is ready, and every
@@ -186,10 +220,22 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
           }
         })
       : null
+  const updateParts = options.update === undefined ? ownUpdate() : options.update
+  const updater = updateParts ? createUpdater(updateParts) : null
+  // What the pages can ask of the updates.
+  const updates = {
+    version: () => app.getVersion(),
+    look: async (): Promise<LookAnswer> =>
+      updater ? updater.look() : { kind: 'failed', reason: 'not-installed' },
+    ready: () => updater?.ready() ?? null,
+    watch: (listener: () => void) => updater?.watch(listener) ?? (() => undefined)
+  }
+  const programFolders = options.programFolders ?? ownFolders()
   const folder = createFolderApp({
     userData: app.getPath('userData'),
     workerFile: path.join(__dirname, 'database-worker.js'),
     clock,
+    programFolders,
     endWriters: () => dictionaries.end(),
     drive: () => drive?.status() ?? { state: 'unknown' },
     async pick() {
@@ -247,6 +293,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
   async function finish(held: boolean, restart: boolean) {
     if (finished) return
     finished = true
+    updater?.stop()
     drive?.stop()
     const services = Promise.allSettled([
       attachments.close(),
@@ -284,13 +331,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
     mainWindow?.destroy()
     if (restart) {
       if (options.relaunch) options.relaunch()
-      else
-        app.relaunch({
-          args: [
-            ...process.argv.slice(1).filter((arg) => !arg.startsWith('--folder-parent=')),
-            '--folder-parent=' + process.pid
-          ]
-        })
+      else app.relaunch(restartWith(process.execPath, process.argv, process.pid))
     }
     if (
       held ||
@@ -653,6 +694,20 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
       if (result.canceled || !result.filePath) return false
       if (path.extname(result.filePath).toLowerCase() !== `.${extension}`)
         throw new Error('Unexpected filename extension')
+      // Updating and removing the program delete there. A place that cannot be found out rejects.
+      for (const program of programFolders)
+        if (await liesIn(result.filePath, program)) {
+          await dialog.showMessageBox(window, {
+            type: 'warning',
+            message: {
+              'zh-CN':
+                '这个文件夹属于程序本身，更新或卸载程序时，里面的内容会被删除。文件没有保存，请选择别的文件夹。',
+              en: "This is the app's own program folder. Its contents are deleted when the app is updated or removed. The file was not saved. Choose another folder.",
+              ja: 'これはアプリ自身のプログラムフォルダーです。アプリの更新や削除のときに中身が消えます。ファイルは保存されていません。別のフォルダーを選んでください。'
+            }[pages.language()]
+          })
+          return false
+        }
       await writeFile(result.filePath, content, 'utf8')
       return true
     },
@@ -754,5 +809,10 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
   // 0075 rule 8: an install interrupted last time (download/convert) continues.
   void languagePack.resume().catch((error) => console.error('Language pack resume failed', error))
   void dictionaries.resume().catch((error) => console.error('Dictionary task resume failed', error))
+  // The window of this version has come up: older ones are not needed any more.
+  void updater
+    ?.cleanUp()
+    .then(updates.look)
+    .catch((error) => console.error('The look for an update failed', error))
   return window
 }

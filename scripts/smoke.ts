@@ -166,10 +166,12 @@ const desktopGroups: Record<string, (runtime: string, root: string) => Promise<v
     await verifyFolderDrive(runtime)
     await verifyPreview(wrong)
   },
+  'folder-base': verifyFolder,
   'folder-pages': verifyFolderPages,
   'folder-windows-end': (runtime) => verifyFolderWindowsEnd(runtime),
   'folder-drive': verifyFolderDrive,
-  'folder-preview': () => verifyPreview(wrong)
+  'folder-preview': () => verifyPreview(wrong),
+  update: verifyUpdate
 }
 
 async function main(): Promise<void> {
@@ -408,7 +410,36 @@ async function runDesktopGroups(runDirectory: string, scenario: string | undefin
   await verifyFolderWindowsEnd(runtime)
   await verifyFolderDrive(runtime)
   await verifyPreview(wrong)
+  await verifyUpdate()
   assert.deepEqual(wrong, [])
+}
+
+// Installing and updating (0137): each file is a program of its own, which starts Electron with
+// a profile and folders of its own. A new file of that name is taken by itself.
+async function verifyUpdate(): Promise<void> {
+  if (process.platform !== 'win32') {
+    console.log('SKIP desktop update: the program is installed on Windows only')
+    return
+  }
+  const files = (await readdir('tests/desktop')).filter(
+    (name) => /^update-.+\.ts$/.test(name) && name !== 'update-desktop-fixture.ts'
+  )
+  assert.ok(files.length, 'no desktop test of the update was found')
+  const failed: string[] = []
+  for (const name of files) {
+    const child = spawn(
+      process.execPath,
+      ['node_modules/tsx/dist/cli.mjs', path.join('tests/desktop', name)],
+      { stdio: 'inherit', windowsHide: true }
+    )
+    const code = await new Promise<number | null>((resolve, reject) => {
+      child.on('error', reject)
+      child.on('exit', resolve)
+    })
+    console.log(`${code === 0 ? 'PASS' : 'FAIL'} desktop update: ${name}`)
+    if (code !== 0) failed.push(name)
+  }
+  assert.deepEqual(failed, [])
 }
 
 // Makes a real call to the disk hang (F8): every program that opens `file` for reading waits

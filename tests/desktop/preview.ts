@@ -91,9 +91,13 @@ async function run(): Promise<void> {
     replaceOnce(
       replaceOnce(
         replaceOnce(
-          await readFile(entry, 'utf8'),
-          "const userData = path.join(app.getPath('appData'), 'lingo-craft')",
-          "const userData = path.resolve('.user-data')"
+          replaceOnce(
+            await readFile(entry, 'utf8'),
+            'argv: process.argv,',
+            "argv: ['--user-data-dir=' + path.resolve('.user-data')],"
+          ),
+          "appData: app.getPath('appData'),",
+          "appData: path.resolve('.user-data'),"
         ),
         "import { app } from 'electron'",
         "import { app } from 'electron'\nimport { appendFileSync } from 'node:fs'\napp.disableHardwareAcceleration()\napp.on('browser-window-created', (_event, window) => { let recorded = false; const record = () => { if (!recorded) { recorded = true; appendFileSync(path.resolve('.close-intents'), 'closed\\n') } }; window.once('close', record); window.once('closed', record) })"

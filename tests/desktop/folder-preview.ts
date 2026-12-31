@@ -179,10 +179,9 @@ export async function verifyPreview(wrong: string[]): Promise<void> {
     ])
     await change('src/main/index.ts', [
       ["import { app } from 'electron'", HEAD],
-      [
-        "const userData = path.join(app.getPath('appData'), 'lingo-craft')",
-        "const userData = path.join(testHome, 'data')\ntell('started')"
-      ],
+      ['void start({', "tell('started')\nvoid start({"],
+      ['argv: process.argv,', "argv: ['--user-data-dir=' + path.join(testHome, 'data')],"],
+      ["appData: app.getPath('appData'),", "appData: path.join(testHome, 'data'),"],
       [
         '.then(() => startDesktop())',
         ".then(() => startDesktop({ show: false, pickDirectory: async () => readFileSync(path.join(testHome, 'pick.txt'), 'utf8') }))"

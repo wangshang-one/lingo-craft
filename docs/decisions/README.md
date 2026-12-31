@@ -1818,3 +1818,4 @@ Ordinary chat uses generic assistant instructions and provides the actual model 
   - One repository only. The public repository begins with the present version, without the earlier history.
   - The settings of the repository stay as they are by default.
 - **The lead's part, told to the user.** js-mdict is under AGPL-3.0, so the whole is published under AGPL-3.0-or-later.
+- **Design:** [installed and updated](../architecture/release.md).

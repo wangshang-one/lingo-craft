@@ -46,7 +46,7 @@ export type Offer =
   | {
       readonly kind: 'refused'
       readonly path: string
-      readonly state: VaultState['kind'] | 'damaged' | 'unclear'
+      readonly state: VaultState['kind'] | 'damaged' | 'unclear' | 'program' // program: in the folder of the program, which is emptied
     }
 
 export interface FolderApi {

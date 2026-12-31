@@ -58,6 +58,7 @@ const refusal = {
   unreadable: 'folderUnreadable',
   arriving: 'folderArriving',
   unclear: 'folderUnclear',
+  program: 'folderProgram',
   none: 'folderChanged',
   ours: 'folderChanged'
 } as const

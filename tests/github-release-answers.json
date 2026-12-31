@@ -1,0 +1,31 @@
+{
+  "recorded": "2026-12-31",
+  "request": "https://github.com/electron/electron/releases/latest/download/SHASUMS256.txt",
+  "masked": "letters and digits of sig, jwt, skoid and sktid; percent signs with their two digits, points and lines are as they were",
+  "answers": [
+    {
+      "status": 302,
+      "headers": {
+        "location": "https://github.com/electron/electron/releases/download/v45.8.3/SHASUMS256.txt",
+        "content-type": "text/html; charset=utf-8",
+        "content-length": "0"
+      }
+    },
+    {
+      "status": 302,
+      "headers": {
+        "location": "https://release-assets.githubusercontent.com/github-production-release-asset/9384267/32f2d4e5-093e-4b38-8704-aa1cf212132c?sp=r&sv=2018-11-09&sr=b&spr=https&se=2026-12-31T04%3A54%3A38Z&rscd=attachment%3B+filename%3DSHASUMS256.txt&rsct=application%2Foctet-stream&skoid=00x0x000-0000-00x0-xxxx-xx0000xx0xx0&sktid=000x0000-000x-00x0-x00x-0000x000x0xx&skt=2026-12-31T03%3A54%3A29Z&ske=2026-12-31T04%3A54%3A38Z&sks=b&skv=2018-11-09&sig=X0X0xxxXxXXXxXXX%2Bx0Xxxx0xxxXxXxXx0XxXX00xxx%3D&jwt=xxX0xXXxXxXXX0XxXXXxxXxxXxXXXxX0XxX0.xxXxx0XxXxXxxXXxxXXxX00xXxxxXXXxXxxxxxXxXXXxXX0xx0XxxXXxX0x0xXXxxXXxxxXxxxXxxxXxX00xXxxxx0X0Xxxxx0X0XXXxXxX0xXX0XXx0XXX0XXX0XxxxxxXxXxxxXxx0Xxx0XxX0XXXxXXXxXxxxxxXxXXXxXXXxx0X0xXXxXXXxxXxxxx0xxX0xXxXxxxXxx0xxXX00xx0xXXXxxX.x_X0X0Xx-x0xxXx0XXXXXxxXXxxxXxXx0xXXxxXxxXx&response-content-disposition=attachment%3B%20filename%3DSHASUMS256.txt&response-content-type=application%2Foctet-stream",
+        "content-type": "text/html; charset=utf-8",
+        "content-length": "0"
+      }
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/octet-stream",
+        "content-length": "6740",
+        "accept-ranges": "bytes"
+      }
+    }
+  ]
+}

@@ -1350,6 +1350,11 @@ export const messages = {
     'We cannot tell which library this folder belongs to.',
     'どのライブラリのフォルダーか判断できません。'
   ],
+  folderProgram: [
+    '这个文件夹属于程序本身，更新或卸载程序时，里面的内容会被删除。请选择别的文件夹。',
+    'This folder belongs to the app itself. Its contents are deleted when the app is updated or removed. Choose another folder.',
+    'これはアプリ自身のフォルダーです。アプリの更新や削除のときに中身が消えます。別のフォルダーを選んでください。'
+  ],
   folderFailed: [
     '操作失败，请重试。',
     'That did not work. Please try again.',
