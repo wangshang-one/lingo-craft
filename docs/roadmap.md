@@ -74,20 +74,13 @@ What passed only with fake services or not at all. Each group ends when its resu
 - **Order.** Any group may go ahead when the user agrees. What a release needs is done before `p-release` ends.
 - **Function:** support.
 
-### `desktop-tests-at-once`
-
-- **Purpose.** The desktop suite, and with it a release, takes much less time. The user found 40 minutes for a release too long (2026-12-31).
-- **Remaining.** `npm run test:desktop` runs its groups one after the other: 23 of the 36 minutes of a run of `scripts/release.mjs`. The groups run side by side in one command of the project, which the daily checks and the release use alike; every group has its folders of its own already. The group `folder` alone takes 16 minutes and is split into its parts, `words` takes 3. The number at a time is measured on this computer, for time and for reliable results. A group that fails or does not begin fails the whole.
-- **Ends when** the suite and a run of the release script without `--publish` have passed with it and the times stand in the verification log.
-- **Waits for** the user's trial of the first release (the user, 2026-12-31). Then before the next work that needs the whole suite, because it shortens each of them.
-- **Function:** support.
-
 ### `desktop-check-gaps`
 
 - **Purpose.** The full desktop and preview checks are reliable again; `p-release` needs them.
 - **Remaining.**
   - Two failures seen now and then, cause not found: a blank window at startup with a `useContext` error (the [environment guide](development/environment.md) explains the same message for builds from Git Bash), and the N2 notes scenario that timed out waiting for 3 images.
   - The `words` desktop group passes again since 2026-12-27. Its timeout of 2026-12-02 at `[data-dictionary-navigation]` did not come back in six runs; the cause was not found.
+  - The programs of the group `update` (`tests/desktop/update-*.ts`) set exit code 1 only when they catch an error. One that waits for something that never comes would end with 0 and count as passed; no such wait is known. As in `scripts/smoke.ts`, 0 may come only after the last check.
   - Node 24.19.0 in place of 24.15.0 (`config/toolchain.json`, README, the environment guide): 24.15.0 sometimes ends with -1073740791 while a program asks a port on which nothing listens, which ended the preview test without output ([verification log](development/verification.md)). The change concerns both computers of the user, so it comes with the steps for the installed program.
 - **Ends when** the group passes, and each of the other failures is explained or closed with a reason.
 - **Function:** support.
