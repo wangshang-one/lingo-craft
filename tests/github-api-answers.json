@@ -2,6 +2,7 @@
   "recorded": "2026-12-31",
   "request": "gh api with the args of each answer, in wangshang-one/lingo-craft; tag-there in electron/electron, other-latest in wangshang-one/zotero-craft",
   "draft": "one draft of our own repository, made for this recording and deleted at once; it was never public",
+  "public": "the first public release, v0.1.0, asked for after its publishing on 2026-12-31. The answer to the PATCH itself was accepted by the script and not kept; GitHub documents the same body for both",
   "leftOut": "author and uploader; the body of other-latest after its first sentence; the bytes of the three files, which have the digests that are named here",
   "same": "own-tag-none and tag-of-draft gave what tag-none gave, latest-with-draft what own-latest gave; the list was [] before the draft; list-with-draft gave exactly [view], list-with-draft-paged (--paginate --slurp) exactly [[view]]",
   "answers": {
@@ -256,6 +257,78 @@
         "message": "Not Found",
         "documentation_url": "https://docs.github.com/rest/releases/assets#get-a-release-asset",
         "status": "404"
+      }
+    },
+    "public": {
+      "code": 0,
+      "args": ["repos/wangshang-one/lingo-craft/releases/505348114"],
+      "err": "",
+      "out": {
+        "url": "https://api.github.com/repos/wangshang-one/lingo-craft/releases/505348114",
+        "assets_url": "https://api.github.com/repos/wangshang-one/lingo-craft/releases/505348114/assets",
+        "upload_url": "https://uploads.github.com/repos/wangshang-one/lingo-craft/releases/505348114/assets{?name,label}",
+        "html_url": "https://github.com/wangshang-one/lingo-craft/releases/tag/v0.1.0",
+        "id": 505348114,
+        "node_id": "RE_kwDOWokRdM4eHwAS",
+        "tag_name": "v0.1.0",
+        "target_commitish": "3b5b05ef84eee636afc9e94c6e6873b957951277",
+        "name": "v0.1.0",
+        "draft": false,
+        "immutable": false,
+        "prerelease": false,
+        "created_at": "2026-12-31T11:58:26Z",
+        "updated_at": "2026-12-31T12:44:25Z",
+        "published_at": "2026-12-31T12:44:25Z",
+        "assets": [
+          {
+            "url": "https://api.github.com/repos/wangshang-one/lingo-craft/releases/assets/978002386",
+            "id": 978002386,
+            "node_id": "RA_kwDOWokRdM46SyHS",
+            "name": "latest.json",
+            "label": "",
+            "content_type": "application/octet-stream",
+            "state": "uploaded",
+            "size": 177,
+            "digest": "sha256:1ad96c445ea5b14be6c452f78a7ca8075ddce9fd251a5c81b090cb1867831fc2",
+            "download_count": 0,
+            "created_at": "2026-12-31T12:42:27Z",
+            "updated_at": "2026-12-31T12:42:28Z",
+            "browser_download_url": "https://github.com/wangshang-one/lingo-craft/releases/download/v0.1.0/latest.json"
+          },
+          {
+            "url": "https://api.github.com/repos/wangshang-one/lingo-craft/releases/assets/977997361",
+            "id": 977997361,
+            "node_id": "RA_kwDOWokRdM46Sw4x",
+            "name": "Lingo-Craft-0.1.0.zip",
+            "label": "",
+            "content_type": "application/octet-stream",
+            "state": "uploaded",
+            "size": 170356010,
+            "digest": "sha256:227b5a650e0b2288f647802b1a53fd868fd1bfc1ec957606765d871a4e5166e1",
+            "download_count": 0,
+            "created_at": "2026-12-31T12:41:32Z",
+            "updated_at": "2026-12-31T12:42:27Z",
+            "browser_download_url": "https://github.com/wangshang-one/lingo-craft/releases/download/v0.1.0/Lingo-Craft-0.1.0.zip"
+          },
+          {
+            "url": "https://api.github.com/repos/wangshang-one/lingo-craft/releases/assets/977993395",
+            "id": 977993395,
+            "node_id": "RA_kwDOWokRdM46Sv6z",
+            "name": "Lingo-Craft-Setup-0.1.0.exe",
+            "label": "",
+            "content_type": "application/octet-stream",
+            "state": "uploaded",
+            "size": 167424512,
+            "digest": "sha256:ec328e72d833df8eb45b7a1440fea00754650163eb61e1cee905adfbcdcadcfe",
+            "download_count": 0,
+            "created_at": "2026-12-31T12:40:44Z",
+            "updated_at": "2026-12-31T12:41:31Z",
+            "browser_download_url": "https://github.com/wangshang-one/lingo-craft/releases/download/v0.1.0/Lingo-Craft-Setup-0.1.0.exe"
+          }
+        ],
+        "tarball_url": "https://api.github.com/repos/wangshang-one/lingo-craft/tarball/v0.1.0",
+        "zipball_url": "https://api.github.com/repos/wangshang-one/lingo-craft/zipball/v0.1.0",
+        "body": "### First installation\n\nClose Lingo Craft and Lingo Craft Preview before installing, repairing or uninstalling.\nDownload Lingo-Craft-Setup-0.1.0.exe and open PowerShell in the folder that contains it. Paste the whole block below. Windows may warn that the setup is not signed.\n\n```powershell\n& {\n  try {\n    if ($env:LOCALAPPDATA -notmatch '^(?:[A-Za-z]:[\\/\\\\]|\\\\\\\\)') { throw 'LOCALAPPDATA must name an absolute folder.' }\n    foreach ($entry in [IO.Directory]::GetFileSystemEntries($env:LOCALAPPDATA)) {\n      if ([IO.Path]::GetFileName($entry) -eq 'LingoCraftProgram') { throw 'LingoCraftProgram already exists in LOCALAPPDATA. Setup was stopped.' }\n    }\n    & '.\\Lingo-Craft-Setup-0.1.0.exe'\n  } catch { Write-Host $_ }\n}\n```\n\nIf setup stopped because Lingo Craft is installed or was installed here before, see [Repairing or reinstalling the installed app](https://github.com/wangshang-one/lingo-craft/blob/v0.1.0/README.md#repairing-or-reinstalling-the-installed-app).\n\n### Updating\n\nLingo Craft downloads updates automatically. When it says the new version is ready, close and reopen the app. You can also look for updates in Settings → About.\n\nSource code for this release is at tag v0.1.0 in this repository, under AGPL-3.0-or-later."
       }
     }
   }

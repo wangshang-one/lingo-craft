@@ -193,10 +193,15 @@ function usualAnswer(world: World, request: Request): Answer {
     return asRecorded('create')
   }
   if (method === 'PATCH' && release) {
-    // Its answer cannot be recorded before the first release is made public, which cannot be taken
-    // back. This one is written after GitHub's documentation ("Update a release"); the real one is
-    // recorded at the first release.
-    Object.assign(release, request.body, { published_at: '2026-12-31T09:00:00Z' })
+    // What the first public release has other than its draft had: the state, the time, and the
+    // addresses, which name the tag. `make_latest` is asked for and is in no answer.
+    const { published_at, updated_at } = recorded.public.out
+    const { draft, prerelease } = request.body as { draft: boolean; prerelease: boolean }
+    const tagged = (address: string) => address.replace(/untagged-[0-9a-f]+/, release.tag_name)
+    Object.assign(release, { draft, prerelease, published_at, updated_at })
+    release.html_url = tagged(release.html_url)
+    for (const asset of release.assets)
+      asset.browser_download_url = tagged(asset.browser_download_url)
     return answerOf(0, release)
   }
   assert.equal(method, 'GET')

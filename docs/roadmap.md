@@ -74,6 +74,14 @@ What passed only with fake services or not at all. Each group ends when its resu
 - **Order.** Any group may go ahead when the user agrees. What a release needs is done before `p-release` ends.
 - **Function:** support.
 
+### `desktop-tests-at-once`
+
+- **Purpose.** The desktop suite, and with it a release, takes much less time. The user found 40 minutes for a release too long (2026-12-31).
+- **Remaining.** `npm run test:desktop` runs its groups one after the other: 23 of the 36 minutes of a run of `scripts/release.mjs`. The groups run side by side in one command of the project, which the daily checks and the release use alike; every group has its folders of its own already. The group `folder` alone takes 16 minutes and is split into its parts, `words` takes 3. The number at a time is measured on this computer, for time and for reliable results. A group that fails or does not begin fails the whole.
+- **Ends when** the suite and a run of the release script without `--publish` have passed with it and the times stand in the verification log.
+- **Waits for** the user's trial of the first release (the user, 2026-12-31). Then before the next work that needs the whole suite, because it shortens each of them.
+- **Function:** support.
+
 ### `desktop-check-gaps`
 
 - **Purpose.** The full desktop and preview checks are reliable again; `p-release` needs them.
@@ -102,8 +110,8 @@ What passed only with fake services or not at all. Each group ends when its resu
 
 ### `p-release`
 
-- **Purpose.** Lingo Craft can be installed, updated and removed (work package P). The 0.1.0 installer is older than the current features.
-- **First part, before the trial of `one-folder` goes on** ([design](architecture/release.md)). Done: all documents read, the licence, the repository public, the core of the updates with its critical tests and reviews, the pages (Settings → About, the line in the sidebar, the shortcut of the preview under its own name). Left, in this order: the packing and `scripts/release.mjs`; the trial of the packed program in Windows Sandbox, without which nothing is released; the first release; its installation on both computers, in the order that the design asks for (the source trees renewed first).
+- **Purpose.** Lingo Craft can be installed, updated and removed (work package P). The first public release is v0.1.0 (2026-12-31).
+- **First part, before the trial of `one-folder` goes on** ([design](architecture/release.md)). Done: all documents read, the licence, the repository public, the core of the updates with its critical tests and reviews, the pages (Settings → About, the line in the sidebar, the shortcut of the preview under its own name), the packing and `scripts/release.mjs`, the trial of the packed program in Windows Sandbox, and the first release. Left: its installation on both computers, in the order that the design asks for (the source trees renewed first).
 - **Remaining.**
   - A Windows installer; update, removal, and keeping the user's material; a full backup and a real move to another computer. The first download of JMdict in the installed app.
   - License duties before anything is distributed: js-mdict (AGPL-3.0), the bundled pdf.js fonts ([licenses](licenses/README.md)) and the redistribution terms of the IPADIC data (0100).
