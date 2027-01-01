@@ -1,10 +1,10 @@
 # Current Handoff
 
-Updated 2026-12-31. This page shows the present position. What remains to be done is in the [roadmap](roadmap.md).
+Updated 2027-01-01. This page shows the present position. What remains to be done is in the [roadmap](roadmap.md).
 
 ## Position
 
-- **Released:** [v0.1.1](https://github.com/wangshang-one/lingo-craft/releases/tag/v0.1.1) on 2027-01-01, on the word of the user: the clearer question at the choice of a folder. Whether the installed program takes it is seen by the user (Settings → About). **Current item:** [`change-the-folder`](roadmap.md#change-the-folder), which **waits for the user**: they want to discuss how the files are kept, after this batch (2027-01-01). Nothing of it is built before. Until it is released, do not pick a folder with other data, and nobody moves the folder with the id by hand.
+- **Released:** [v0.1.1](https://github.com/wangshang-one/lingo-craft/releases/tag/v0.1.1) on 2027-01-01, on the word of the user: the clearer question at the choice of a folder. The installed 0.1.0 has found and fetched it (the user's picture, 2027-01-01); that it starts after a restart is still to be seen. **Current item:** [`change-the-folder`](roadmap.md#change-the-folder), which **waits for the user**: they want to discuss how the files are kept, after this batch (2027-01-01). Nothing of it is built before. Until it is released, do not pick a folder with other data, and nobody moves the folder with the id by hand.
 - **Its base:** [`one-folder`](roadmap.md#one-folder), decided by the user on 2026-12-27 ([0136](decisions/README.md#0136-one-folder-holds-all-data-the-files-are-the-data-and-the-sync-through-supabase-goes)): one folder holds all data and may lie on a cloud drive.
 - **Done:** packages 1a and 1b (the folder, the database side, the program and its pages; the old sync is out), package 2 (images and dictionaries in the folder; critical) and package 3 (recordings and read-aloud; critical). Designs: [one folder](architecture/one-folder.md), [interface and cases](architecture/one-folder-interface.md), [the folder in the program](architecture/one-folder-app.md), [images and dictionaries](architecture/one-folder-images.md), [recordings and read-aloud](architecture/one-folder-audio.md).
 - **Package 4** ([design](architecture/one-folder-sent.md)): part a, the end of Windows, and part b, what the cloud drive has confirmed (both critical), are done.
@@ -14,7 +14,7 @@ Updated 2026-12-31. This page shows the present position. What remains to be don
 - **Records** (briefs, reviews, findings and their closure, fault checks): `%LOCALAPPDATA%\agent-records\lingo-craft\`.
 - `Families (2026-12-31): Claude usable; Codex usable`
 - **At the same time,** when the user has time: [`assistant-user-trial`](roadmap.md#assistant-user-trial), the look at the account and API key settings and the trial of the assistant.
-- **Without the user,** the first other work that can proceed is [`desktop-check-gaps`](roadmap.md#desktop-check-gaps).
+- **Without the user,** the first work that can proceed is [`restart-to-update`](roadmap.md#restart-to-update), not begun, then [`desktop-check-gaps`](roadmap.md#desktop-check-gaps).
 - Real data, real services and possible costs need the user's consent (AGENTS).
 
 ## State
