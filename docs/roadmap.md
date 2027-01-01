@@ -36,7 +36,8 @@ Stage 1 is still open. Its scheduled packages were SB, which `one-folder` replac
 
 - **Purpose.** When a new version has been fetched, the user can change to it with one click.
 - **Decided by the user** (2027-01-01): once the new version is ready, there is a button "Restart to Update". The place as the lead reads the user's picture: Settings → About, beside "Look for updates".
-- **Remaining.** The button in the three interface languages, there only while a version is ready. It ends the program in the same orderly way as the restart for another data folder, so that what is typed is saved first, and starts through the starter, which takes the highest version. Without the click nothing restarts by itself. This changes decision 5, the interface and the list "Not built" of the [design](architecture/release.md), in the same commit as the code.
+- **Decided by the user** (2027-01-01): the notice at the foot of the sidebar goes; with the button it is not needed.
+- **Remaining.** The button in the three interface languages, there only while a version is ready; the line in the sidebar, with its sign in the narrow one, and its tests taken out. The button ends the program in the same orderly way as the restart for another data folder, so that what is typed is saved first, and starts through the starter, which takes the highest version. Without the click nothing restarts by itself. This changes decision 5, the interface and the list "Not built" of the [design](architecture/release.md), in the same commit as the code.
 - **Order.** The lead's: first, because it is small, waits for nothing and helps only from the update after the release that brings it. It goes into the next release; the trial of that release also updates from the release before (handoff).
 - **Ends when** it is released and the restart into a fetched version has passed in the trial in Windows Sandbox.
 - **Function:** support.
