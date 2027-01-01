@@ -30,6 +30,7 @@ import os from 'node:os'
 import type { AddressInfo } from 'node:net'
 import { verifyPreview } from '../tests/desktop/folder-preview'
 import { verifyFolderLibrary } from '../tests/desktop/run-folder-library'
+import { verifyFolderMove } from '../tests/desktop/run-folder-move'
 import { mp3 } from '../tests/read-aloud-fixture'
 import { endChild, endOwn, ownBelow } from '../tests/desktop/own-processes'
 import { defaultDesktopJobs, runDesktopSuite, selectDesktopGroups } from './desktop-suite'
@@ -201,6 +202,7 @@ const desktopGroups: Record<
   'folder-drive': { seconds: 163, verify: verifyFolderDrive },
   'folder-preview': { seconds: 60, verify: () => verifyPreview(wrong) },
   'folder-library': { seconds: 14, verify: () => verifyFolderLibrary() },
+  'folder-move': { seconds: 45, verify: verifyFolderMove },
   ...Object.fromEntries(
     folderPageParts.map(([part, seconds]) => [
       `folder-pages-${part}`,

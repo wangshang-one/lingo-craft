@@ -11,7 +11,7 @@ import { advanceMove, type Move, type MoveEnd } from '../folder/move'
 import { numberOf, folderOf, type FormerRoot } from '../folder/places'
 import { windowsDrive } from '../drive/windows'
 import { libraryRoot } from '../folder/layout'
-import type { MoveOffer, FolderApi, MoveAnswer } from '../../shared/contracts/folder'
+import type { MoveOffer, FolderApi, MoveAnswer, MoveQuestion } from '../../shared/contracts/folder'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
@@ -514,10 +514,24 @@ export function createFolderApp(host: Host): FolderApp {
     let answer: Exclude<MoveAnswer, 'again' | 'without' | 'cancel'> | undefined
     let queued: MoveAnswer | undefined
     let wake: (() => void) | undefined
+    // An answer counts for the question that it was given to, never for the one that came meanwhile.
+    // "Cancel" is meant for the move and holds at every one.
+    const answers = (input: MoveAnswer, { what, places }: MoveQuestion) =>
+      typeof input === 'object'
+        ? what === 'both'
+        : input === 'out' || input === 'back'
+          ? what === 'answer'
+          : input === 'cancel' || what === 'neither' || (what === 'both' && !places.length)
     respond = (input) => {
       if (input === 'cancel') cancelled = true
-      if (moving?.ask) {
+      if (moving?.ask && answers(input, moving.ask)) {
         queued = input
+        // The question is answered: until the next look has ended there is none. The drive's stays,
+        // because its answer can have been wrong.
+        if (input !== 'out' && input !== 'back') {
+          moving = { to: moving.to, way: moving.way, done: 0, of: 0 }
+          announce()
+        }
         wake?.()
       }
     }
@@ -594,9 +608,13 @@ export function createFolderApp(host: Host): FolderApp {
         moved = result
         return final
       }
-      moving = { ...moving, ask: { what: result.what, places: result.places, drive: move.leaves } }
-      announce()
+      if (queued && !answers(queued, result)) queued = undefined
       if (!queued) {
+        moving = {
+          ...moving,
+          ask: { what: result.what, places: result.places, drive: move.leaves }
+        }
+        announce()
         await new Promise<void>((resolve) => {
           const cancel =
             move.leaves !== null && move.way === 'rename' ? clock.after(1000, resolve) : undefined

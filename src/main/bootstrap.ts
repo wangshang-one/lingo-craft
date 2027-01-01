@@ -234,6 +234,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
     }
   }
   const programFolders = options.programFolders ?? ownFolders()
+  let opening = false
   const folder = createFolderApp({
     userData: app.getPath('userData'),
     workerFile: path.join(__dirname, 'database-worker.js'),
@@ -280,8 +281,10 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
         mainWindow = progress
         progress.on('closed', () => {
           if (mainWindow === progress) mainWindow = null
+          // The move goes on at the next start, like after any stop.
+          if (!opening) app.exit()
         })
-        void loadMainWindow(progress).catch((error) => console.error('Move window', error))
+        void loadMainWindow(progress, 'move').catch((error) => console.error('Move window', error))
       }
       const { state, failed, root, library } = message.status
       // During the closing too: it asks the drive when everything is saved.
@@ -735,6 +738,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
   const dictionaryApi = createDictionaryApi(languagePack, dictionaries, japanese.analyze)
   const unregisterDictionary = registerDictionaryIpc(() => mainWindow, dictionaryApi)
   async function open(): Promise<BrowserWindow> {
+    opening = true
     const window = mainWindow ?? createMainWindow(options.show)
     mainWindow = window
     windowsEnd = createWindowsEnd({

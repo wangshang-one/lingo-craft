@@ -40,8 +40,9 @@ export function createMainWindow(show = true): BrowserWindow {
   return window
 }
 
-export async function loadMainWindow(window: BrowserWindow): Promise<void> {
+// `search`: what the window is for before the program has opened (the move of the library).
+export async function loadMainWindow(window: BrowserWindow, search = ''): Promise<void> {
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL)
-    await window.loadURL(process.env.ELECTRON_RENDERER_URL)
-  else await window.loadFile(path.join(__dirname, '../renderer/index.html'))
+    await window.loadURL(process.env.ELECTRON_RENDERER_URL + (search && '?' + search))
+  else await window.loadFile(path.join(__dirname, '../renderer/index.html'), { search })
 }

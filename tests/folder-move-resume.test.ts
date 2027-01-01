@@ -68,6 +68,13 @@ for (const pick of ['from', 'to'] as const) {
           )
           await child.call('answer', { root: picked })
           await child.event('final-staged:1')
+          const checking = await child.call<AppState>('state')
+          assert.ok(checking.status.move)
+          assert.equal(
+            checking.status.move.ask,
+            undefined,
+            'the picked place withdraws the question'
+          )
           const ended = await readChoice(directory)
           assert.equal(ended.move?.ended?.place, await numberOf(partOf(picked)))
           await rename(partOf(picked), parked)

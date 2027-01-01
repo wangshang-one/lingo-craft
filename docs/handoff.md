@@ -4,12 +4,12 @@ Updated 2027-01-02. Written anew at each breakpoint; earlier ones are in Git (`g
 
 ## Position
 
-- **Current item:** [`change-the-folder`](roadmap.md#change-the-folder), package 3, the move to another place: its core is done, its page is not. The page is normal work; a change of `src/main/folder/` is critical, because it removes a source that may exist only once.
-- **The design** is [the move](architecture/library-folder-move.md), for decisions 15 to 20 of [the library folder](architecture/library-folder.md). Codex Astra and Codex Sol have confirmed it.
-- **Done:** the move, the emptying of the old place, and the questions at the start, with the critical tests, the fault check, the confirmation, the review and the re-review (`findings-work.md`). Nothing calls it from the window yet.
-- **Next step:** the page of the move and its part of the settings, with the words in three languages: what is asked at the start ("Look again", "Cancel", "Open the program without the folder", the two folders to pick from), the progress, and what waits at a former place. To be settled there: the words for a disk that gives folders no lasting numbers (M12), and the window of the progress, which opens again after it was closed (M15).
-- **After it:** package 4 (the settings that go along, the voices), the rehearsal with two made-up computers of realistic size, then the release, which waits for the user's trial.
-- **Records:** `%LOCALAPPDATA%\agent-records\lingo-craft\change-folder\`, `package-3\` for this one.
+- **Current item:** [`change-the-folder`](roadmap.md#change-the-folder), package 4, the settings that go along. Normal. A change of `src/main/folder/` is critical, because the move removes a source that may exist only once.
+- **The design** is [the library folder](architecture/library-folder.md), decisions 26 to 28; the draft of their interface is `package-4\interface-draft.md` of the records and goes into the design with the work.
+- **Done:** packages 1 to 3: the library, the files, the move with its page ([design](architecture/library-folder-move.md)).
+- **Next step:** put the draft into the design and send `package-4\brief-tests.md` to Codex Sol, who checks the section and writes the tests; another model writes the code, and Sol checks it.
+- **After it:** the rehearsal with two made-up computers of realistic size, then the release, which waits for the user's trial.
+- **Records:** `%LOCALAPPDATA%\agent-records\lingo-craft\change-folder\`, `package-4\` for this one.
 
 ## Open
 
@@ -21,4 +21,4 @@ Updated 2027-01-02. Written anew at each breakpoint; earlier ones are in Git (`g
 - **Released:** v0.1.1 (2027-01-01, Windows, not signed).
 - **Limits of work here:** never start a packed copy on this computer, because it takes the profile of the preview; it is tried in Windows Sandbox alone. Tests start only with `--user-data-dir`. The preview and the installed program use one profile and cannot run together. Real data, real services and costs need the user's consent (AGENTS).
 - **Without the user** can also proceed: [`restart-to-update`](roadmap.md#restart-to-update), not begun, then [`desktop-check-gaps`](roadmap.md#desktop-check-gaps).
-- `Families: Claude usable (2027-01-01 23:20: session 22 %, week 38 %, Fable 31 %, reset 2027-01-05 17:00; paid usage off); Codex usable (2027-01-02 00:05: 7d 12 %, reset 2027-01-08 10:55)`
+- `Families: Claude usable (2027-01-02 04:08: session 16 %, week 42 %, Fable 37 %, reset 2027-01-05 17:00; paid usage off); Codex usable (2027-01-02 04:20: 7d 17 %, reset 2027-01-08 10:55)`

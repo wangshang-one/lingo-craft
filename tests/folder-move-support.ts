@@ -507,12 +507,18 @@ async function runWorker(work: Work) {
   const releases = new Map<string, () => void>()
   const commands = new Map<string, (arg: any) => unknown>()
   const unpaused = new Set<string>()
+  const nextPoints = new Set<string>()
   let cancelled = work.cancel ?? false
   commands.set('cancel-core', () => {
     cancelled = true
   })
   commands.set('unpause', (name: string) => {
     unpaused.add(name)
+  })
+  commands.set('pause-next-point', (name: string) => {
+    const key = name + ':' + ((counts.get(name) ?? 0) + 1)
+    nextPoints.add(key)
+    return key
   })
   process.on('message', async ({ name, value }: Message) => {
     if (name === 'continue') return releases.get(String(value))?.()
@@ -528,7 +534,11 @@ async function runWorker(work: Work) {
     const number = (counts.get(name) ?? 0) + 1
     counts.set(name, number)
     const key = name + ':' + number
-    if (unpaused.has(name) || (!work.points?.includes(key) && !work.points?.includes(name))) return
+    if (
+      !nextPoints.delete(key) &&
+      (unpaused.has(name) || (!work.points?.includes(key) && !work.points?.includes(name)))
+    )
+      return
     await new Promise<void>((resolve) => {
       releases.set(key, resolve)
       send(key)
@@ -694,6 +704,7 @@ async function runWorker(work: Work) {
     relaunched: program.relaunched
   })
   commands.set('state', state)
+  commands.set('move-statuses', () => program.messages.map(({ status }) => status.move ?? null))
   commands.set('target-writes', () => [...audit])
   commands.set('partial-content-access', () =>
     readsInsidePartial(program.board.events().filter((event) => event.what === 'filesystem'))

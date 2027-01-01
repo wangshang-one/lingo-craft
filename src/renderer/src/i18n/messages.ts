@@ -1185,6 +1185,192 @@ export const messages = {
     'This library belongs to an older version of Lingo Craft. Choose another folder or move the “Lingo Craft” folder elsewhere first.',
     'ここには旧バージョンの Lingo Craft のライブラリがあります。別のフォルダーを選ぶか、中の「Lingo Craft」フォルダーを先に移動してください。'
   ],
+  folderMove: ['移到别处', 'Move elsewhere', '別の場所へ移す'],
+  folderMoveTitle: [
+    '把资料库移到这里？',
+    'Move the library here?',
+    'ライブラリをここへ移しますか？'
+  ],
+  folderMoveSize: [
+    '共 {count} 个文件，{size}。程序会重新启动。中途关掉也没关系，下次打开会接着移动。',
+    'Files: {count}, {size}. The app restarts. You can close it on the way; the move continues the next time you open it.',
+    'ファイルは {count} 件、{size} です。アプリは再起動します。途中で閉じても、次に開いたときに続きから移動します。'
+  ],
+  folderMoveCopy: [
+    '文件会先复制过去并逐个核对，之后才清理旧位置。',
+    'Files are copied and checked one by one first. Only then is the old location cleaned up.',
+    '先にファイルをコピーして一つずつ確認し、その後で元の場所を片付けます。'
+  ],
+  folderMoveOnline: [
+    '其中 {count} 个文件还不在这台电脑上，会先下载。',
+    'Files not on this computer yet, downloaded first: {count}.',
+    'このパソコンにまだないファイルが {count} 件あり、先にダウンロードします。'
+  ],
+  folderMoveLeaves: [
+    '资料库会离开 {drive}：别的电脑不再收到新内容，{drive} 里的那一份会被删除，过一段时间就找不回来了。',
+    'The library leaves {drive}: other computers get nothing new, and the copy in {drive} is deleted. After some time it cannot be recovered.',
+    'ライブラリは {drive} から出ます。ほかのパソコンには新しい内容が届かなくなり、{drive} の中の分は削除され、しばらくすると復元できなくなります。'
+  ],
+  folderMoveAsks: [
+    '{drive} 会问是否移出，请选移出。',
+    '{drive} will ask whether to move it out. Choose to move it out.',
+    '{drive} の外へ移動してよいか確認されたら、移動するほうを選んでください。'
+  ],
+  folderMoveSynced: [
+    '这个位置会被别的软件同步吗？',
+    'Does another app sync this location?',
+    'この場所は別のソフトで同期されますか？'
+  ],
+  folderMoveSyncedYes: ['会', 'Yes', 'はい'],
+  folderMoveSyncedYesHint: [
+    '旧文件等你确认后再删。',
+    'Old files are deleted only after you confirm.',
+    '古いファイルは、確認してから削除します。'
+  ],
+  folderMoveSyncedNo: ['不会', 'No', 'いいえ'],
+  folderMoveSyncedNoHint: [
+    '核对后自动删除旧文件。',
+    'Old files are deleted automatically once checked.',
+    '確認が済んだ古いファイルは自動で削除します。'
+  ],
+  folderMoveGo: ['移动', 'Move', '移動'],
+  folderMoveSame: [
+    '资料库现在就在这里。',
+    'The library is already here.',
+    'ライブラリはすでにここにあります。'
+  ],
+  folderMoveTaken: [
+    '这里已经有一个“Lingo Craft”。请选别的文件夹。',
+    'There is already a “Lingo Craft” here. Choose another folder.',
+    'ここにはすでに「Lingo Craft」があります。別のフォルダーを選んでください。'
+  ],
+  folderMoveInside: [
+    '不能移到资料库自己里面。请选别的文件夹。',
+    'The library cannot move into itself. Choose another folder.',
+    'ライブラリ自身の中には移せません。別のフォルダーを選んでください。'
+  ],
+  folderMoveNoRoom: [
+    '新位置的空间不够。',
+    'There is not enough space at the new location.',
+    '移動先の空き容量が足りません。'
+  ],
+  folderMoveReadOnly: [
+    '不能在这里写入文件。请选别的文件夹。',
+    'Files cannot be written here. Choose another folder.',
+    'ここにはファイルを書き込めません。別のフォルダーを選んでください。'
+  ],
+  folderMoveUnreadable: [
+    '读不到这个位置，请检查后重试。',
+    'This location cannot be read. Check it and try again.',
+    'この場所を読み取れません。確認してもう一度お試しください。'
+  ],
+  folderMoveNotHere: [
+    '资料库现在没有打开，不能移动。',
+    'The library is not open, so it cannot be moved.',
+    'ライブラリが開いていないため、移動できません。'
+  ],
+  folderMoveNotSaved: [
+    '有内容没能保存，所以没有移动。',
+    'Something could not be saved, so nothing was moved.',
+    '保存できない内容があったため、移動しませんでした。'
+  ],
+  folderMoving: ['正在移动资料库', 'Moving the library', 'ライブラリを移動しています'],
+  folderMoveReady: ['正在准备…', 'Preparing…', '準備中…'],
+  folderMoveCopied: [
+    '已复制并核对 {done} / {of} 个文件',
+    'Files copied and checked: {done} / {of}',
+    'コピーと確認が済んだファイル：{done} / {of}'
+  ],
+  folderMoveFetched: [
+    '已下载 {done} / {of} 个文件',
+    'Files downloaded: {done} / {of}',
+    'ダウンロード済みのファイル：{done} / {of}'
+  ],
+  folderMoveClose: [
+    '可以关掉窗口，下次打开会接着移动。',
+    'You can close the window. The move continues the next time you open the app.',
+    'ウィンドウを閉じても、次に開いたときに続きから移動します。'
+  ],
+  folderMoveCancel: ['取消移动', 'Cancel the move', '移動をやめる'],
+  folderMoveCancelling: ['正在取消…', 'Cancelling…', '取り消しています…'],
+  folderMoveAnswer: [
+    '{drive} 会问是否移出。在那里选好以后，点“移出了”或“取消了”。',
+    '{drive} asks whether to move the library out. Once you have answered there, press “Moved out” or “Cancelled”.',
+    '{drive} の外へ移動してよいか確認されます。そこで答えた後、「外へ移動した」か「取り消した」を押してください。'
+  ],
+  folderMoveOut: ['移出了', 'Moved out', '外へ移動した'],
+  folderMoveBack: ['取消了', 'Cancelled', '取り消した'],
+  folderMoveWaiting: [
+    '正在等 {drive} 完成。',
+    'Waiting for {drive} to finish.',
+    '{drive} の処理が終わるのを待っています。'
+  ],
+  folderMoveBoth: [
+    '两个位置都有这个资料库。请选要用的那一个，另一个位置里的内容会并进来。',
+    'This library is in both places. Choose the one to use; what the other one holds is added to it.',
+    'このライブラリは両方の場所にあります。使うほうを選んでください。もう一方の内容は取り込まれます。'
+  ],
+  folderMoveOne: [
+    '资料库现在只在这个位置。请点“用这个”。',
+    'The library is only in this place now. Press “Use this one”.',
+    'ライブラリは今、この場所だけにあります。「これを使う」を押してください。'
+  ],
+  folderMoveChanged: ['最后改动 {time}', 'Last changed {time}', '最終更新 {time}'],
+  folderMoveUse: ['用这个', 'Use this one', 'これを使う'],
+  folderMoveNeither: [
+    '找不到资料库，或者有一个位置读不到。请接好硬盘，或等同步软件准备好，再看一次。',
+    'The library was not found, or one of the places cannot be read. Connect the disk or wait until your sync app is ready, then look again.',
+    'ライブラリが見つからないか、読み取れない場所があります。ディスクを接続するか、同期ソフトの準備ができてから、もう一度確認してください。'
+  ],
+  folderMoveLook: ['再看一次', 'Look again', 'もう一度確認'],
+  folderMoveWithout: [
+    '不打开文件夹，先进入程序',
+    'Open the app without the folder',
+    'フォルダーを開かずにアプリを使う'
+  ],
+  folderMoveWithoutHint: [
+    '先进入程序时，这次不更新文件夹，新内容先存在这台电脑上。',
+    'Without the folder, it is not updated this time. New content stays on this computer for now.',
+    'フォルダーを開かない場合、今回はフォルダーを更新せず、新しい内容はこのパソコンに保存します。'
+  ],
+  folderMoved: [
+    '资料库已移到 {root}。',
+    'The library is now at {root}.',
+    'ライブラリは {root} に移りました。'
+  ],
+  folderMoveKept: [
+    '没有移动，资料库还在 {root}。',
+    'Nothing was moved. The library is still at {root}.',
+    '移動していません。ライブラリは {root} にあります。'
+  ],
+  folderMoveFileUnreadable: [
+    '有文件读不了。',
+    'A file could not be read.',
+    '読み取れないファイルがありました。'
+  ],
+  folderMoveBusy: [
+    '有文件正被别的程序使用。关掉那个程序再试。',
+    'Another app is using a file. Close that app and try again.',
+    '別のソフトがファイルを使用しています。そのソフトを閉じてからお試しください。'
+  ],
+  folderMoveChanging: [
+    '移动时文件一直在变。等同步完成后再试。',
+    'Files kept changing during the move. Try again when syncing has finished.',
+    '移動中にファイルが変わり続けました。同期が終わってからお試しください。'
+  ],
+  folderMoveFailed: [
+    '移动没能完成。',
+    'The move could not be completed.',
+    '移動を完了できませんでした。'
+  ],
+  folderMoveAgain: ['再试一次', 'Try again', 'もう一度試す'],
+  folderReturned: [
+    '旧位置有 {count} 个文件又出现了，可能是同步软件放回来的。',
+    'Files that are back in the old location: {count}. A sync app may have restored them.',
+    '元の場所に {count} 件のファイルがまた現れました。同期ソフトが戻した可能性があります。'
+  ],
+  folderReleaseAgain: ['再删一次', 'Delete again', 'もう一度削除'],
+  folderReleaseKeep: ['先留着', 'Keep for now', '今は残す'],
   folderRetained: [
     '旧位置还有 {count} 个文件暂时无法删除。',
     'The old location has {count} files that cannot yet be deleted.',
@@ -1357,21 +1543,11 @@ export const messages = {
     'Only if you have never used Lingo Craft: start from scratch, without any notes or words.',
     'Lingo Craft を使ったことがない場合だけ選びます。ゼロから始め、ノートも単語もありません。'
   ],
-  folderBringHint: [
-    '先把原来的 Lingo Craft 文件夹复制到这里，再选一次。',
-    'Copy your current Lingo Craft folder here first, then choose this place again.',
-    '先に今の Lingo Craft フォルダーをここにコピーしてから、もう一度選びます。'
-  ],
   folderEmpty: ['新建空的学习库', 'Create an empty library', '空のライブラリを作る'],
   folderEmptyHint: [
     '现在的笔记和单词留在原来的文件夹，选回去就能继续用。',
     'Your current notes and words stay in their folder. Choose it again to go on with them.',
     '今のノートと単語は元のフォルダーに残ります。選び直せば続けて使えます。'
-  ],
-  folderAgain: [
-    '请先把原来的 Lingo Craft 文件夹复制到这里，再选一次。',
-    'Copy your current Lingo Craft folder here first, then choose this place again.',
-    '先に今の Lingo Craft フォルダーをここにコピーしてから、もう一度選んでください。'
   ],
   folderNew: [
     '这个文件夹里还没有 Lingo Craft 的数据。',
@@ -1379,9 +1555,9 @@ export const messages = {
     'このフォルダーには Lingo Craft のデータがまだありません。'
   ],
   folderNewBeside: [
-    '这个文件夹里还没有 Lingo Craft 的数据。换文件夹不会自动搬走现在的数据。',
-    'This folder has no Lingo Craft data yet. Changing the folder does not move your current data.',
-    'このフォルダーには Lingo Craft のデータがまだありません。フォルダーを変えても、今のデータは移動しません。'
+    '这个文件夹里还没有 Lingo Craft 的数据。要把现在的资料带过去，请用“移到别处”。',
+    'This folder has no Lingo Craft data yet. To take your current data along, use “Move elsewhere”.',
+    'このフォルダーには Lingo Craft のデータがまだありません。今のデータを持っていくには「別の場所へ移す」を使ってください。'
   ],
   folderOpen: ['打开', 'Open', '開く'],
   folderKnown: [

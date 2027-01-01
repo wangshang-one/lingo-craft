@@ -166,6 +166,32 @@ FolderApi.moveAnswer(answer: 'out' | 'back' | 'again' | 'without' | 'cancel' | {
 
 While `move` stands in the status there is no database: every service answers as without a library. After `without` the database is open, `mayWrite` gives null and no pass runs until the next start.
 
+## The page
+
+Normal work: it gives the functions above to the user and decides nothing about files. Words in the three languages; here the Chinese ones.
+
+**In the settings, "文件夹".** For an open library in the state `ours` the first button is "移到别处" (`lookMove`); "改用别的资料库", the choice of today, and "重新读取全部内容" stand beside it, less strong. In every other state and at the first choice all stays as it is. Who picks an empty folder with "改用别的资料库" while a library is open gets the sentence "要把现在的资料带过去，请用“移到别处”。" and no more the way of copying by hand ("使用已有数据" goes there; at the first choice it stays).
+
+**Before it,** one dialog with what the offer says:
+
+- "把资料库移到这里？", the path with `Lingo Craft`, "共 {files} 个文件，{size}。程序会重新启动。中途关掉也没关系，下次打开会接着移动。"
+- a copy: "文件会先复制过去并逐个核对，之后才清理旧位置。" Files that are online only: "其中 {n} 个文件还不在这台电脑上，会先下载。" (not for a rename that leaves no drive: it reads none)
+- `leaves`: "资料库会离开 {drive}：别的电脑不再收到新内容，{drive} 里的那一份会被删除，过一段时间就找不回来了。", for a rename also "{drive} 会问是否移出，请选移出。"
+- a copy without `enters`: "这个位置会被别的软件同步吗？" with "会" (旧文件等你确认后再删) and "不会" (核对后自动删除旧文件), nothing chosen; "移动" can be pressed when it is answered. In every other case `synced` is true, which gives no order.
+- A refusal says its reason in a sentence, and what could not be saved: "有内容没能保存，所以没有移动。" Nothing offers to lose an edit. When a writer does not end, the program starts anew where it was; the window is gone by then and says nothing.
+
+**While it runs** (`status.move`) the window shows this page alone, whatever else the program has: no other service answers yet, so nothing else is mounted; the window is opened with an address that says so (`?move`), before the first status. The place, "已复制并核对 {done} / {of} 个文件" (for a rename "已下载 {done} / {of} 个文件", without a number "正在准备…"), "取消移动", which says "正在取消…" once it was pressed. An answer that could not be given is said ("操作失败，请重试。"). It stays until the window is loaded anew with the program. **Closing the window ends the program,** and no window comes by itself; the move goes on at the next start like after any stop.
+
+- `answer`: the sentence of decision 19 with "移出了" and "取消了". After one was pressed: "正在等 {drive} 完成。", and both stay, because an answer can have been wrong. An answer to either question below takes the question away until the next look has ended, and each answer counts for its own question alone, so that none is given for a state that is over.
+- `both`: "两个位置都有这个资料库。请选要用的那一个，另一个位置里的内容会并进来。", each with its path and "最后改动 {time}" (not known: left out) and "用这个". None stands out. When the place that was picked has changed by then, one can be left: "资料库现在只在这个位置。请点“用这个”。"; with none left the next question stands there.
+- `neither`: "找不到资料库，或者有一个位置读不到。请接好硬盘，或等同步软件准备好，再看一次。" with "再看一次" first, then "不打开文件夹，先进入程序" (这次不更新文件夹，新内容先存在这台电脑上), and for a copy "取消移动", which stays there, because a place that cannot be read then is asked about again.
+
+**Afterwards** (`status.moved`) one notice, closed once: "资料库已移到 {root}。" or "没有移动，资料库还在 {root}。" with the reason (cancelled: none; `back`: none, which also covers a library that the drive has put back; no room; a file that cannot be read; one in use; changes all the time; failed) and, with a reason, the file where one is named. Not after "cancelled": "再试一次", which is "移到别处" again. What is still at the old place stands in the settings.
+
+**Files that came back** (`returned`, counted in `waiting`): "旧位置有 {n} 个文件又出现了，可能是同步软件放回来的。" If nothing else waits, the button says "再删一次" and the question "先留着" in place of "取消". If others wait too, both sentences stand there and in the question, over the one button, because one order holds for all.
+
+Tests: the built program with made-up folders, the pick answered by the test. 1. Moved on one disk: the words before it, the page, the notice, the new path in the settings, a note from before is there. 2. Each kind of offer and refusal, and each question with each answer, with states that the test sends: words, buttons, what is called, by mouse and by keys; "移动" is closed until the question on syncing is answered. 3. During the move nothing but the page is mounted and no other service is called. 4. The window closed while it runs: the program ends, no window comes, the next start ends the move. 5. Returned files alone and with others. 6. The three languages, light and dark, a narrow window: nothing is cut off, a long path breaks.
+
 ## Cases
 
 On real files and, for a copy, on two volumes where the computer has them; else with `way: 'copy'` forced on one. "Stop" is a kill at each `MoveStep`, for `copied` at the first, a middle and the last file.

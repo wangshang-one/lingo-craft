@@ -30,12 +30,19 @@ import {
 } from '@/ui/alert-dialog'
 import { listenForSaves } from './listen'
 import { driveLine, statusLine } from './status'
+import { MoveDialog, MoveNotice, MovePage, type MovePrompt } from './Move'
+import { oldFiles } from './move-words'
+
+// The start that moves the library opens its window with this address, before anything else of the
+// program answers; the window is loaded anew with the program.
+const startsWithMove = new URLSearchParams(location.search).has('move')
 
 type Answer = Parameters<FolderApi['choose']>[1]
 type Prompt = { offer: Offer; warning?: Answer; error?: MessageKey }
 type State = {
   status: FolderStatus | null
   choose(): void
+  moveLibrary(): void
   findLibrary(): void
   openWaiting(): void
   looking: boolean
@@ -129,6 +136,8 @@ export function FolderProvider({ children }: { children: ReactNode }) {
   }, [locale])
   const [status, setStatus] = useState<FolderStatus | null>(null)
   const [prompt, setPrompt] = useState<Prompt | null>(null)
+  const [movePrompt, setMovePrompt] = useState<MovePrompt | null>(null)
+  const [moveTold, setMoveTold] = useState(false)
   const [busy, setBusy] = useState(false)
   const [long, setLong] = useState(false)
   const [ready, setReady] = useState(false)
@@ -145,7 +154,7 @@ export function FolderProvider({ children }: { children: ReactNode }) {
     const automatic = source === 'automatic'
     // A status poll must never invalidate a manual choice or its confirmation.
     if (automatic) {
-      if (waitingOffered.current || prompt || activeLook.current) return
+      if (waitingOffered.current || prompt || movePrompt || activeLook.current) return
       waitingOffered.current = true
     }
     const token = Symbol()
@@ -153,6 +162,7 @@ export function FolderProvider({ children }: { children: ReactNode }) {
     picking.current = source === 'picker' || source === 'find'
     setLooking(true)
     setPrompt(null)
+    setMovePrompt(null)
     setError(false)
     try {
       const offer = await window.folder.look(
@@ -176,6 +186,28 @@ export function FolderProvider({ children }: { children: ReactNode }) {
       }
     }
   }
+  async function lookMove() {
+    if (busy || picking.current) return
+    const token = Symbol()
+    activeLook.current = token
+    picking.current = true
+    setLooking(true)
+    setPrompt(null)
+    setMovePrompt(null)
+    setError(false)
+    try {
+      const offer = await window.folder.lookMove()
+      if (activeLook.current === token && offer) setMovePrompt({ offer })
+    } catch {
+      if (activeLook.current === token) setError(true)
+    } finally {
+      if (activeLook.current === token) {
+        activeLook.current = null
+        picking.current = false
+        setLooking(false)
+      }
+    }
+  }
   const requestChoice = useEffectEvent(() => void look('picker'))
   const checkArrival = useEffectEvent(() => void look('automatic'))
   useEffect(() => {
@@ -187,7 +219,7 @@ export function FolderProvider({ children }: { children: ReactNode }) {
     let told: DriveStatus | null = null // of the drive, since `read` has asked
     const update = (next: FolderStatus) => {
       setStatus(next)
-      if (first && next.root && next.library) {
+      if (first && next.root && next.library && !next.move && !startsWithMove) {
         first = false
         try {
           if (!localStorage.getItem('folder-offline-tip')) {
@@ -277,10 +309,6 @@ export function FolderProvider({ children }: { children: ReactNode }) {
     setBusy(false)
   }
   async function answer(offer: Offer, choice: Answer, lose?: true) {
-    if (choice === 'wait' && status?.library) {
-      setPrompt({ offer, error: 'folderAgain' })
-      return
-    }
     const token = ++answering.current
     setBusy(true)
     setError(false)
@@ -291,14 +319,33 @@ export function FolderProvider({ children }: { children: ReactNode }) {
     else if (result === 'refused') setPrompt({ offer, error: 'folderChanged' })
     else if (result !== 'done') setPrompt({ offer, error: 'folderFailed' })
   }
+  async function move(offer: MovePrompt['offer'], synced: boolean) {
+    setBusy(true)
+    const result = await window.folder.move(offer, synced).catch(() => 'failed')
+    setBusy(false)
+    // "Done" starts the program anew; the dialog stays until the window goes.
+    if (result === 'done') return
+    setMovePrompt({
+      offer,
+      error:
+        result === 'not-saved'
+          ? 'folderMoveNotSaved'
+          : result === 'refused'
+            ? 'folderChanged'
+            : 'folderFailed'
+    })
+  }
   const offer = prompt?.offer
   // Data are in use already: another folder brings none of them along.
   const inUse = !!status?.library
+  // Nothing else is mounted, no dialog either.
+  if (startsWithMove || status?.move) return <MovePage move={status?.move} />
   return (
     <Context.Provider
       value={{
         status,
         choose,
+        moveLibrary: () => void lookMove(),
         findLibrary: () => void look('find'),
         long,
         ready,
@@ -310,7 +357,24 @@ export function FolderProvider({ children }: { children: ReactNode }) {
     >
       {children}
       <DriveNotice />
-      {(offline || error) && !prompt && (
+      {status?.moved && !moveTold && (
+        <MoveNotice
+          status={status}
+          onAgain={() => void lookMove()}
+          onClose={() => setMoveTold(true)}
+        />
+      )}
+      {movePrompt && (
+        <MoveDialog
+          prompt={movePrompt}
+          busy={busy}
+          onMove={(offer, synced) => void move(offer, synced)}
+          onClose={() => {
+            if (!busy) setMovePrompt(null)
+          }}
+        />
+      )}
+      {(offline || error) && !prompt && !movePrompt && !(status?.moved && !moveTold) && (
         <AlertDialog
           open
           onOpenChange={(open) => {
@@ -363,18 +427,20 @@ export function FolderProvider({ children }: { children: ReactNode }) {
               ) : offer.kind === 'start-or-wait' ? (
                 <>
                   {/* Neither is the main button: the wrong one begins a second, empty library. */}
-                  <Button
-                    className="h-auto flex-col items-start gap-1 whitespace-normal py-2 text-left"
-                    disabled={busy}
-                    data-folder-wait
-                    variant="outline"
-                    onClick={() => void answer(offer, 'wait')}
-                  >
-                    {t('folderWait')}
-                    <span className="text-xs font-normal text-muted-foreground">
-                      {t(inUse ? 'folderBringHint' : 'folderWaitHint')}
-                    </span>
-                  </Button>
+                  {!inUse && (
+                    <Button
+                      className="h-auto flex-col items-start gap-1 whitespace-normal py-2 text-left"
+                      disabled={busy}
+                      data-folder-wait
+                      variant="outline"
+                      onClick={() => void answer(offer, 'wait')}
+                    >
+                      {t('folderWait')}
+                      <span className="text-xs font-normal text-muted-foreground">
+                        {t('folderWaitHint')}
+                      </span>
+                    </Button>
+                  )}
                   <Button
                     className="h-auto flex-col items-start gap-1 whitespace-normal py-2 text-left"
                     disabled={busy}
@@ -403,11 +469,13 @@ export function FolderProvider({ children }: { children: ReactNode }) {
 }
 
 export function FolderPage({ first = false, children }: { first?: boolean; children?: ReactNode }) {
-  const { status, choose, findLibrary, busy, long, ready, run, looking, openWaiting } = useFolder()
+  const { status, choose, moveLibrary, findLibrary, busy, long, ready, run, looking, openWaiting } =
+    useFolder()
   const { t, locale } = useI18n()
   const [order, setOrder] = useState<number>()
-  const retained = status?.former?.reduce((total, item) => total + item.left - item.waiting, 0) ?? 0
-  const waiting = status?.former?.reduce((total, item) => total + item.waiting, 0) ?? 0
+  const old = oldFiles(status?.former)
+  const canMove = !first && !!status?.library && status.state === 'ours'
+  const releaseWord = old.others ? 'folderRelease' : 'folderReleaseAgain'
   const [expanded, setExpanded] = useState(false)
   const driveText = useDriveText()
   const drive = status && driveLine(status)
@@ -443,18 +511,22 @@ export function FolderPage({ first = false, children }: { first?: boolean; child
             )}
           </div>
           {!!status?.foreign && <p>{t('folderForeign', { count: status.foreign })}</p>}
-          {retained > 0 && status?.state === 'ours' && (
-            <p>{t('folderRetained', { count: retained })}</p>
+          {old.kept > 0 && status?.state === 'ours' && (
+            <p>{t('folderRetained', { count: old.kept })}</p>
           )}
-          {waiting > 0 && status?.state === 'ours' && !status.failed && (
+          {old.waiting > 0 && status?.state === 'ours' && !status.failed && (
             <div className="space-y-2">
-              <p>{t('folderFormer', { count: waiting })}</p>
+              {old.others > 0 && <p>{t('folderFormer', { count: old.others })}</p>}
+              {old.returned > 0 && (
+                <p data-folder-returned>{t('folderReturned', { count: old.returned })}</p>
+              )}
               <Button
                 variant="outline"
+                data-folder-release
                 disabled={busy || status.running}
                 onClick={() => setOrder(status.report)}
               >
-                {t('folderRelease')}
+                {t(releaseWord)}
               </Button>
               {order !== undefined && order === status.report && (
                 <AlertDialog
@@ -464,18 +536,29 @@ export function FolderPage({ first = false, children }: { first?: boolean; child
                   }}
                 >
                   <AlertDialogContent>
-                    <AlertDialogTitle>{t('folderRelease')}</AlertDialogTitle>
-                    <AlertDialogDescription>{t('folderReleaseHint')}</AlertDialogDescription>
+                    <AlertDialogTitle>{t(releaseWord)}</AlertDialogTitle>
+                    <AlertDialogDescription asChild>
+                      <div className="space-y-3">
+                        {old.others > 0 && old.returned > 0 && (
+                          <p>{t('folderFormer', { count: old.others })}</p>
+                        )}
+                        {old.returned > 0 && <p>{t('folderReturned', { count: old.returned })}</p>}
+                        <p>{t('folderReleaseHint')}</p>
+                      </div>
+                    </AlertDialogDescription>
                     <AlertDialogFooter>
-                      <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+                      <AlertDialogCancel data-folder-release-cancel>
+                        {t(old.others ? 'cancel' : 'folderReleaseKeep')}
+                      </AlertDialogCancel>
                       <Button
+                        data-folder-release-go
                         disabled={busy || status.running}
                         onClick={() => {
                           setOrder(undefined)
                           run(async () => (await window.folder.release(order)) === 'done')
                         }}
                       >
-                        {t('folderRelease')}
+                        {t(releaseWord)}
                       </Button>
                     </AlertDialogFooter>
                   </AlertDialogContent>
@@ -490,15 +573,20 @@ export function FolderPage({ first = false, children }: { first?: boolean; child
           )}
           {looking && <p role="status">{t('folderLooking')}</p>}
           <div className="flex flex-wrap gap-2">
+            {canMove && (
+              <Button disabled={busy || looking} onClick={moveLibrary} data-folder-move>
+                {t('folderMove')}
+              </Button>
+            )}
             <Button
               disabled={busy}
               onClick={choose}
-              variant={line === 'folderMissing' ? 'outline' : 'default'}
+              variant={line === 'folderMissing' || canMove ? 'outline' : 'default'}
               data-folder-choose={line === 'folderMissing' ? undefined : true}
               data-folder-switch={line === 'folderMissing' ? true : undefined}
               data-library-choose-first={first ? true : undefined}
             >
-              {t(line === 'folderMissing' ? 'folderSwitchLibrary' : 'folderChoose')}
+              {t(line === 'folderMissing' || canMove ? 'folderSwitchLibrary' : 'folderChoose')}
             </Button>
             {status?.root && (
               <Button
