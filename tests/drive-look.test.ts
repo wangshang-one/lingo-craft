@@ -19,9 +19,9 @@ import { test, type TestContext } from 'node:test'
 import { look, placeOf, type System } from '../src/main/drive/look'
 
 const library = randomUUID()
-const base = 'Lingo Craft/' + library
+const base = 'Lingo Craft'
 const marker = 'Lingo Craft/vault.json'
-const log = base + '/records/' + randomUUID() + '/2026-12.jsonl'
+const log = base + '/learning/words/2026-12.' + randomUUID() + '.jsonl'
 const note = base + '/notes/' + randomUUID() + '/' + randomUUID() + '.json'
 
 function answerOnly(result: ReturnType<typeof look>) {
@@ -36,7 +36,7 @@ function fixture(t: TestContext) {
     mkdirSync(path.dirname(at(name)), { recursive: true })
     writeFileSync(at(name), bytes)
   }
-  put(marker, JSON.stringify({ layout: 1, library }))
+  put(marker, JSON.stringify({ layout: 2, library }))
   put(log)
   put(note)
   const system: System = { drive: () => ({ name: 'Fixture Drive' }), ask: () => 'confirmed' }
@@ -67,16 +67,16 @@ test('7: an incomplete listing cannot give confirmation', (t) => {
   assert.equal(look(system, at('not-a-directory'), library), null)
 })
 
-test('8: a marker and program directory without the current library give unknown', (t) => {
-  const { root, at, system } = fixture(t)
-  renameSync(at(base), at('Lingo Craft/' + randomUUID()))
+test('8: a marker of another library cannot give confirmation for the bound library', (t) => {
+  const { root, at, put, system } = fixture(t)
+  put(marker, JSON.stringify({ layout: 2, library: randomUUID() }))
   const asked: string[] = []
   system.ask = (file) => {
     asked.push(file)
     return 'confirmed'
   }
   assert.equal(look(system, root, library), null)
-  assert.deepEqual(asked, [at(marker)], 'only the intact marker belongs to this look')
+  assert.deepEqual(asked, [at(marker)], 'only the marker is asked')
 })
 
 test('8: a file vanishes after an earlier question; a replacement of an already asked path needs a whole retry', (t) => {
@@ -245,7 +245,7 @@ test('11: each finished path written by the program and no unrelated or unfinish
     base + '/recordings/' + recording + '.wav',
     base + '/recordings/' + recording + '.' + change + '.wav',
     base + '/recordings/kept/' + recording + '.' + change + '.wav',
-    base + '/speech/' + digest + '.' + digest + '.mp3',
+    base + '/read-aloud/' + digest + '.' + digest + '.mp3',
     ...['png', 'jpg', 'webp'].map((ext) => base + '/images/' + digest + '.' + ext),
     ...['mdx', 'mdd', 'css'].map((ext) => base + '/dictionaries/dictionary-1/' + digest + '.' + ext)
   ]
@@ -254,7 +254,7 @@ test('11: each finished path written by the program and no unrelated or unfinish
     base + '/dictionaries/dictionary-1/.' + randomUUID() + '.part',
     base + '/images/personal.png',
     base + '/dictionaries/dictionary-1/source.mdx',
-    base + '/records/' + randomUUID() + '/README.txt',
+    base + '/learning/words/README.txt',
     'Lingo Craft/' + randomUUID() + '/images/' + digest + '.png',
     'personal/notes.json'
   ]
@@ -278,7 +278,7 @@ test('11: the look asks and counts records, notes and recordings with uppercase 
   const other = 'FEDCBA10-5432-4768-9CBA-FED012345678'
   const names = [
     base + '/notes/' + id + '/' + other + '.json',
-    base + '/records/' + id + '/2026-11.jsonl',
+    base + '/learning/words/2026-11.' + id + '.jsonl',
     base + '/recordings/' + id + '.' + other + '.wav',
     base + '/recordings/kept/' + id + '.' + other + '.wav'
   ]

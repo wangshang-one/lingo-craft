@@ -290,7 +290,7 @@ test('L6 the own older text is back in the place of the newer one when the delet
     assert.equal((await a.currentFile(id)).file, old.file, 'the drive may still have the newer one')
     await put(a.part(old.file), old.raw)
     const [line] = (await b.content()).lines.filter(({ kind }) => kind === 'note-deletion')
-    await put(a.part('records/x/1.jsonl'), `${line.raw}\n`)
+    await put(a.part('notes/index/x-1.jsonl'), `${line.raw}\n`)
     a.forget()
     for (const when of ['at once', 'in a full pass', 'after a restart']) {
       if (when === 'after a restart') await a.restart()

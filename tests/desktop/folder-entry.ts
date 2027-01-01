@@ -9,6 +9,7 @@ import { claimSingleInstance, startDesktop } from '../../src/main/bootstrap'
 import { createFakeOpenAi } from './fake-openai'
 import type { FakeToolStep } from './fake-ai-stream'
 import { pagePhases } from './folder-pages'
+import { libraryFolderPhases } from './folder-library'
 import { windowsEndPhases, WINDOWS_END_PREFIX } from './folder-windows-end'
 import { drivePhases } from './folder-drive'
 import { closingQuestion } from './patterns'
@@ -378,12 +379,9 @@ async function closingAsks(by: 'quit' | 'window' = 'quit') {
 // --- files of another computer -------------------------------------------------------
 
 const folder = process.env.LINGO_CRAFT_FOLDER_ROOT!
-// Everything but the marker lies in the folder of the library (decision 1).
+// The layout-2 marker and the live trees share the program directory.
 const marker = path.join(folder, 'Lingo Craft', 'vault.json')
-const part = (...names: string[]) => {
-  const { library } = JSON.parse(readFileSync(path.join(root, 'folder.json'), 'utf8'))
-  return path.join(folder, 'Lingo Craft', library, ...names)
-}
+const part = (...names: string[]) => path.join(folder, 'Lingo Craft', ...names)
 const sha = (value: string) => createHash('sha256').update(value).digest('hex')
 // The file of a note as a newer program writes it: it has seen the text that stands.
 function newerNote(id: string, title: string) {
@@ -849,7 +847,7 @@ const phases: Record<string, () => Promise<void>> = {
 
   async files() {
     await open()
-    const log = part('records', 'another', '2026-12.jsonl')
+    const log = part('learning/words', `2026-12.${randomUUID()}.jsonl`)
     const note = part('notes', await idOf('打开着别处改'), 'damaged.json')
     await test('a damaged file is told by its name and kept as it is', async () => {
       mkdirSync(path.dirname(log), { recursive: true })
@@ -1200,6 +1198,7 @@ export type Tools = ReturnType<typeof tools>
 Object.assign(
   phases,
   pagePhases(tools()),
+  libraryFolderPhases(tools()),
   picturePhases(tools()),
   drivePhases(tools()),
   windowsEndPhases(tools(), (choose) => {

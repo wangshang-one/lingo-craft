@@ -45,17 +45,20 @@ export function joinCounts(a: Counts, b: Counts) {
   for (const [key, n] of Object.entries(b)) result[key] = Math.max(result[key] ?? 0, n)
   return ordered(result)
 }
-export function signed(item: Line | NoteFile) {
-  const bare = JSON.stringify(item)
+export function signed(item: Line | NoteFile, library?: string) {
+  const { v, ...rest } = item
+  const bare = JSON.stringify(library ? { v, library, ...rest } : item)
   return bare.slice(0, -1) + ',"sum":"' + hash(bare).slice(0, 16) + '"}'
 }
-export function decode(raw: string) {
+export function decode(raw: string, envelope?: { library?: unknown }) {
   const end = /,"sum":"([0-9a-f]{16})"\}$/.exec(raw)
   if (!end) return
   const bare = raw.slice(0, end.index) + '}'
   if (hash(bare).slice(0, 16) !== end[1]) return
   try {
-    return JSON.parse(bare)
+    const { library, ...item } = JSON.parse(bare)
+    if (envelope) envelope.library = library
+    return item
   } catch {
     return
   }

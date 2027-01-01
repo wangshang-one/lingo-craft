@@ -82,7 +82,7 @@ async function withNewer(world: World) {
       data: { entryId: word, ja: '新しい形。', parts: ['新しい', '形'] }
     },
     { kind: 'review-settings', id: settings, format: 99, data: { limits: { new: 3 } } }
-  ].map((line) => lineText({ ...line, change: world.newId(), time }))
+  ].map((line) => lineText({ library: a.libraryId, ...line, change: world.newId(), time }))
   const newBlock = JSON.stringify({
     schemaVersion: 1,
     document: {
@@ -103,7 +103,7 @@ async function withNewer(world: World) {
     ])
   }
   const files: [string, string][] = [
-    [`records/${later}/2026-12.jsonl`, lines.map((line) => `${line}\n`).join('')],
+    [`learning/words/2026-12.${later}.jsonl`, lines.map((line) => `${line}\n`).join('')],
     ...notes
   ]
   return { a, word, example, find, files }
@@ -154,7 +154,7 @@ test('T7 a newer record that never was here cannot be made here either', () =>
     await b.pass()
     const save = (await b.content()).lines.find((line) => line.kind === 'entry-save')!
     await put(
-      a.part('records/x/1.jsonl'),
+      a.part('learning/words/x-1.jsonl'),
       `${lineText({ ...save, sum: undefined, format: 99, data: { list: 'later' } })}\n`
     )
     await a.pass()
@@ -173,7 +173,7 @@ test('T7 a folder with a higher layout number: nothing at all is written or remo
     a.purgeNote(a.createNote('題', '消す'))
     for (const [name, content] of files) await put(a.part(name), content)
     await put(a.part(`.~old.json.${world.newId()}.tmp`), 'x', new Date('2020-01-01T00:00:00Z'))
-    await put(a.part('vault.json'), JSON.stringify({ layout: 2, library: a.libraryId }))
+    await put(a.part('vault.json'), JSON.stringify({ layout: 3, library: a.libraryId }))
     const before = printOf(await treeOf(a.root), true)
     const shown = a.look()
     a.forget()
@@ -188,7 +188,7 @@ test('T7 a folder with a higher layout number: nothing at all is written or remo
     assert.deepEqual(printOf(await treeOf(a.root), true), before, 'byte for byte the same')
     assert.deepEqual((a.look() as { notes: unknown }).notes, (shown as { notes: unknown }).notes)
     // After the update the folder is read and written again.
-    await put(a.part('vault.json'), JSON.stringify({ layout: 1, library: a.libraryId }))
+    await put(a.part('vault.json'), JSON.stringify({ layout: 2, library: a.libraryId }))
     assert.equal((await a.pass()).waiting, 0)
   }))
 
@@ -376,8 +376,9 @@ test('T7 a newer note that cannot be opened later on is still one: an older dele
     await a.pass()
     const shown = a.look()
     await put(
-      a.part('records/x/1.jsonl'),
+      a.part('notes/index/x-1.jsonl'),
       `${lineText({
+        library: a.libraryId,
         kind: 'note-deletion',
         id: note,
         change: world.newId(),
@@ -421,8 +422,9 @@ for (const first of comings)
           body: bodyOf('見ていない本文')
         })
         const text = `notes/${id}/${nameOfCounts(counts)}`
-        const record = 'records/x/1.jsonl'
+        const record = 'notes/index/x-1.jsonl'
         const deletion = lineText({
+          library: a.libraryId,
           kind: 'note-deletion',
           id,
           change: world.newId(),
@@ -536,20 +538,27 @@ test('T7 newer records whose file is withdrawn are kept through restarts and tak
     const { data } = (await a.content()).lines.find(({ kind }) => kind === 'word-example')!
     const change = () => ({ change: world.newId(), time: world.iso(3000) })
     const example = lineText({
+      library: a.libraryId,
       kind: 'word-example',
       id: world.newId(),
       ...change(),
       data: { ...data, ja: '後の例文。' }
     })
-    const settings = lineText({ kind: 'review-settings', id, ...change(), data: { newLimit: 33 } })
-    await put(a.part('records/x/newer.jsonl'), `${example}\n${settings}\n`)
+    const settings = lineText({
+      library: a.libraryId,
+      kind: 'review-settings',
+      id,
+      ...change(),
+      data: { newLimit: 33 }
+    })
+    await put(a.part('learning/words/x-newer.jsonl'), `${example}\n${settings}\n`)
     const { skipped } = await a.pass()
     assert.equal(
       skipped.filter(({ file, reason }) => file.endsWith('newer.jsonl') && reason === 'newer')
         .length,
       2
     )
-    await rm(a.part('records/x'), { recursive: true })
+    await rm(a.part('learning/words/x-newer.jsonl'))
     for (const restart of [false, true]) {
       if (restart) await a.restart(older)
       await a.pass({ full: true })
@@ -580,14 +589,17 @@ test('T7 something newer comes for what waits here: the change is kept and told,
     const newer = `notes/${note}/${nameOfCounts(counts)}`
     await put(a.part(newer), noteFileText(savedFrom(base, { counts, format: 99 })))
     const line = { kind: 'word-example', id: example, change: world.newId(), time: world.iso(5000) }
-    await put(a.part('records/x/1.jsonl'), `${lineText({ ...line, format: 99, data })}\n`)
+    await put(
+      a.part('learning/words/x-1.jsonl'),
+      `${lineText({ library: a.libraryId, ...line, format: 99, data })}\n`
+    )
     assert.equal((await a.pass()).waiting, 2)
     unlock(a)
     a.saveExample(word, '別の例文。')
     for (const what of ['there', 'withdrawn', 'after a restart']) {
       if (what === 'withdrawn') {
         await rm(a.part(newer))
-        await rm(a.part('records/x'), { recursive: true })
+        await rm(a.part('learning/words/x-1.jsonl'))
       }
       if (what === 'after a restart') await a.restart()
       assert.equal((await a.pass({ full: true })).waiting, 2, what)
@@ -722,7 +734,8 @@ for (const [what, make] of Object.entries(unlike))
       const id = a.createNote('題', '一')
       await a.pass()
       const newer = `notes/${id}/${world.newId()}.json`
-      const raw = withSum(make(id))
+      const { v, ...fields } = make(id)
+      const raw = withSum({ v, library: a.libraryId, ...fields })
       a.editNote(id, '二')
       await put(a.part(newer), raw)
       const folder = async () =>
@@ -768,7 +781,8 @@ for (const kind of ['dictionary', 'note', 'a kind of later'])
       const id = a.createNote('題', '一')
       await a.pass()
       const name = `notes/${id}/${world.newId()}.json`
-      const raw = withSum(lineOf(kind, id, 1))
+      const { v, ...fields } = lineOf(kind, id, 1)
+      const raw = withSum({ v, library: a.libraryId, ...fields })
       await put(a.part(name), raw)
       for (const text of ['二', '三']) {
         a.editNote(id, text)

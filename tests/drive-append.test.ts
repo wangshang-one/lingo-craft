@@ -273,7 +273,7 @@ test(
       await mkdir(part, { recursive: true })
       writeFileSync(
         path.join(part, 'vault.json'),
-        JSON.stringify({ layout: 1, library: libraryId })
+        JSON.stringify({ layout: 2, library: libraryId })
       )
       const db = await startDatabase({
         workerFile: path.resolve('src/main/database/worker.ts'),
@@ -296,7 +296,7 @@ test(
         )
         assert.equal(initial.length, 1)
         const relative = initial[0]!.file
-        const log = path.join(part, libraryId, relative)
+        const log = path.join(part, relative)
         const before = readFileSync(log)
         const inode = statSync(log, { bigint: true }).ino
         await withCloud(folder, async (drive) => {
@@ -319,7 +319,7 @@ test(
             inode,
             'the pass appends to the same file'
           )
-          drive.rawMark(log, false)
+          assert.equal(drive.state(log).inSync, false, 'the worker cleared the raw Windows mark')
           drive.confirm(log)
           assert.equal(windows.windowsDrive()!.ask(log), 'confirmed')
           assert.deepEqual(snapshot(log), flushed)

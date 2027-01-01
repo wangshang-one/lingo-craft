@@ -1,5 +1,6 @@
+import { contentPlaces, contentFolder, type Place } from '../folder/places'
 import { folderRead } from '../folder-read'
-import { part, recordingId, audioName, createDiskFiles } from '../folder'
+import { recordingId, audioName, createDiskFiles } from '../folder'
 import type { AudioHost } from './space-service'
 import { serveBytes, textResponse, assetMethod } from '../asset-files'
 
@@ -51,20 +52,20 @@ function worse(first: Sound, second: Sound): Sound {
 }
 const disk = createDiskFiles()
 export function createAudio(deps: AudioHost) {
-  async function remote(work: (base: string, current: () => boolean) => Promise<Sound>) {
+  async function remote(work: (base: Place, current: () => boolean) => Promise<Sound>) {
     return folderRead<Sound>(async (current) => {
       const db = await deps.database
       const root = await deps.root?.()
       if (!db || !root || !current()) return 503
-      const marker = JSON.parse(await readFile(path.join(root, part, 'vault.json'), 'utf8'))
-      if (marker?.layout !== 1 || marker.library !== db.status.libraryId || !current()) return 503
-      const result = await work(path.join(root, part, db.status.libraryId), current)
-      if (result === 404) {
+      const former = (await deps.former?.()) ?? []
+      let result: Sound = 404
+      const places = await contentPlaces(root, former, db.status.libraryId)
+      for (const place of places.locations) {
         if (!current()) return 503
-        const after = JSON.parse(await readFile(path.join(root, part, 'vault.json'), 'utf8'))
-        if (after?.layout !== 1 || after.library !== db.status.libraryId) return 503
+        result = worse(result, await work(place, current))
+        if (typeof result !== 'number') return result
       }
-      return result
+      return current() && (await places.unchanged()) ? result : 503
     }, 503)
   }
   async function recording(id: string): Promise<Sound> {
@@ -77,7 +78,7 @@ export function createAudio(deps: AudioHost) {
     return worse(
       local,
       await remote(async (base, current) => {
-        const dir = path.join(base, 'recordings')
+        const dir = contentFolder(base, 'recordings')
         let result = await checked(path.join(dir, info.current), digest, current)
         if (typeof result !== 'number') return result
         for (const kept of [false, true]) {
@@ -128,7 +129,10 @@ export function createAudio(deps: AudioHost) {
     if (!db) return 503
     const local = await find(path.join(deps.speech(db), 'audio'))
     if (typeof local !== 'number') return local
-    return worse(local, await remote((base, current) => find(path.join(base, 'speech'), current)))
+    return worse(
+      local,
+      await remote((base, current) => find(contentFolder(base, 'read-aloud'), current))
+    )
   }
   return {
     recording,

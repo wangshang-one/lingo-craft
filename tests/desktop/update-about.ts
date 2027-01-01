@@ -470,10 +470,10 @@ async function trial(root: string, entry: string, mode: Settings['mode'], bytes:
   const libraryRoot = path.join(own, 'trial library')
   const library = randomUUID()
   await putFiles(libraryRoot, {
-    'Lingo Craft/vault.json': JSON.stringify({ layout: 1, library })
+    'Lingo Craft/vault.json': JSON.stringify({ layout: 2, library })
   })
   await putFiles(path.join(home, 'profile'), {
-    'folder.json': JSON.stringify({ format: 1, root: libraryRoot, library })
+    'folder.json': JSON.stringify({ format: 2, root: libraryRoot, library, former: [] })
   })
   const completed = path.join(own, 'completed.txt')
   const pictures = path.join(project, '.test-output', 'about')

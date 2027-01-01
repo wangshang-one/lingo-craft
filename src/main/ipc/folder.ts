@@ -43,11 +43,17 @@ export function registerFolderIpc(
     return folder.noted(upTo)
   })
   handle('look', async (...args) => {
-    requireInput(args.length <= 1 && (args[0] === true || args[0] === undefined))
+    const [waiting, find] = args
+    requireInput(
+      args.length <= 2 &&
+        (waiting === true || waiting === undefined) &&
+        (find === true || find === undefined) &&
+        !(waiting && find)
+    )
     const token = ++latestLook
     offered = null
     try {
-      const offer = await folder.look(args[0])
+      const offer = await folder.look(waiting, find)
       if (token !== latestLook) return null
       offered = offer
       return offer
@@ -73,6 +79,14 @@ export function registerFolderIpc(
     )
       return 'refused'
     return folder.choose(offered, answer, lose)
+  })
+  handle('convert', (...args) => {
+    requireInput(!args.length)
+    return folder.convert()
+  })
+  handle('release', (...args) => {
+    requireInput(args.length === 1 && Number.isSafeInteger(args[0]))
+    return folder.release(Number(args[0]))
   })
   handle('putBack', (...args) => {
     requireInput(!args.length)

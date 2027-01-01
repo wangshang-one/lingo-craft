@@ -1,3 +1,5 @@
+import { libraryRoot } from '../folder/layout'
+import { placesOf, contentFolder } from '../folder/places'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import {
@@ -43,7 +45,7 @@ import type { DictionaryRecord } from '../use-cases/dictionaries'
 import { serveFolderFile, textResponse } from '../asset-files'
 import type { DictionaryResults, DictionaryWorker } from './worker-client'
 
-// Each dictionary owns Lingo Craft/<library>/dictionaries/<id>/.
+// Each dictionary owns Lingo Craft/dictionaries/<id>/.
 // Only the files named by its record are removed on permanent deletion.
 export const IMPORT_TASK_KIND = 'dictionary.import'
 export const PURGE_TASK_KIND = 'dictionary.purge'
@@ -118,6 +120,8 @@ class DeletionHeld extends ImportError {
 
 export function createDictionaryLibrary(deps: {
   readonly database: Promise<DatabaseClient | null>
+  readonly root?: () => Promise<string | null>
+  readonly former?: () => Promise<readonly string[]>
   readonly library: Pick<LibraryApi, 'current'>
   readonly worker: DictionaryWorker
   // Asks the user for one .mdx file; null when cancelled.
@@ -133,7 +137,7 @@ export function createDictionaryLibrary(deps: {
     const state = await deps.library.current()
     const client = await deps.database
     return state.ok && state.library && client
-      ? path.join(state.library.root, 'Lingo Craft', client.status.libraryId, 'dictionaries')
+      ? path.join(libraryRoot(state.library.root), 'dictionaries')
       : null
   }
 
@@ -142,26 +146,59 @@ export function createDictionaryLibrary(deps: {
     return client ? [...(await client.call('dictionaries.list', null))] : null
   }
 
-  async function available(record: DictionaryRecord, dir: string | null): Promise<boolean> {
-    if (!dir || !ID.test(record.id)) return false
-    for (const file of record.files) {
-      const info = await lstat(path.join(dir, record.id, storedName(file))).catch(() => null)
-      if (!info?.isFile() || info.size !== file.size) return false
-    }
-    return true
+  async function directories() {
+    const client = await deps.database
+    if (!client) return []
+    const dir = await folder()
+    if (!deps.former && !deps.root) return dir ? [dir] : []
+    const root = (await deps.root?.()) ?? (dir ? path.dirname(path.dirname(dir)) : null)
+    if (!root) return []
+    const places = await placesOf(root, (await deps.former?.()) ?? [], client.status.libraryId)
+    return places.map((place) => contentFolder(place, 'dictionaries'))
   }
-
+  const checked = new Map<string, string>()
+  async function locate(record: DictionaryRecord, dirs: string[], verify = true) {
+    if (!ID.test(record.id)) return
+    const first = new Map<string, string>()
+    for (const dir of dirs) {
+      const here = new Map<string, string>()
+      for (const file of record.files) {
+        const name = storedName(file)
+        const full = path.join(dir, record.id, name)
+        try {
+          const info = await lstat(full, { bigint: true })
+          if (!info.isFile() || info.size !== BigInt(file.size)) continue
+          const version = [info.dev, info.ino, info.mtimeNs, info.ctimeNs, info.size].join(':')
+          if (verify && checked.get(full) !== version) {
+            if ((await digestOf(full)).digest !== file.digest) continue
+            if (checked.size >= 1024) checked.clear()
+            checked.set(full, version)
+          }
+          here.set(name, full)
+          if (!first.has(name)) first.set(name, full)
+        } catch {
+          continue
+        }
+      }
+      if (record.files.every((file) => here.has(storedName(file)))) return here
+    }
+    if (record.files.every((file) => first.has(storedName(file)))) return first
+  }
+  const openedAt = new Map<string, string>()
   // Opens a dictionary in the thread the first time it is needed.
-  async function ensureOpen(record: DictionaryRecord, dir: string): Promise<void> {
+  async function ensureOpen(record: DictionaryRecord, paths: Map<string, string>): Promise<void> {
     // A dictionary being removed or repaired must stay closed (its
     // open files would block deleting them on Windows).
     if (!ID.test(record.id)) throw new ImportError('unsupported')
     if (changingFiles.has(record.id)) throw new Error('Dictionary files are changing')
-    if (deps.worker.isOpen(record.id)) return
+    const location = JSON.stringify([...paths])
+    if (deps.worker.isOpen(record.id)) {
+      if (openedAt.get(record.id) === location) return
+      await closeInThread(record.id)
+    }
+    openedAt.set(record.id, location)
     const located = (role: DictionaryFile['role']) =>
-      record.files
-        .filter((file) => file.role === role)
-        .map((file) => path.join(dir, record.id, storedName(file)))
+      record.files.filter((file) => file.role === role).map((file) => paths.get(storedName(file))!)
     const opened = await deps.worker.call({
       type: 'open',
       spec: { id: record.id, mdx: located('mdx')[0], mdds: located('mdd') }
@@ -227,6 +264,7 @@ export function createDictionaryLibrary(deps: {
   // Closes a dictionary in the thread (memory, and file handles that would block
   // deleting its files on Windows).
   async function closeInThread(id: string): Promise<void> {
+    openedAt.delete(id)
     if (deps.worker.isOpen(id)) await deps.worker.call({ type: 'close', id }).catch(() => undefined)
   }
 
@@ -607,7 +645,7 @@ export function createDictionaryLibrary(deps: {
     async imported(): Promise<ImportedDictionaries> {
       const list = await records()
       if (!list) return { ok: false, code: 'database_unavailable' }
-      const dir = await folder()
+      const dirs = await directories()
       const client = await deps.database
       const revisions = new Map(
         client
@@ -623,7 +661,7 @@ export function createDictionaryLibrary(deps: {
             id: record.id,
             title: record.title,
             files: record.files.map(({ name, role, size }) => ({ name, role, size })),
-            available: await available(record, dir),
+            available: !!(await locate(record, dirs, false)),
             enabled: record.enabled,
             trashedAt: record.trashedAt,
             styleRevision: revisions.get(record.id) ?? null
@@ -777,11 +815,12 @@ export function createDictionaryLibrary(deps: {
       if (!list) return { ok: false, code: 'database_unavailable' }
       const record = list.find((item) => item.id === id && !item.trashedAt)
       if (!record) return { ok: false, code: 'not_found' }
-      const dir = await folder()
-      if (!dir || !(await available(record, dir))) return { ok: false, code: 'unavailable' }
+      const dirs = await directories()
+      const paths = await locate(record, dirs)
+      if (!paths) return { ok: false, code: 'unavailable' }
       const styles = record.files.filter((file) => file.role === 'css').map((file) => file.name)
       try {
-        await ensureOpen(record, dir)
+        await ensureOpen(record, paths)
         const key = word.normalize('NFKC').trim()
         let entry: { key: string; html: string } | null = null
         if (key) {
@@ -868,11 +907,12 @@ export function createDictionaryLibrary(deps: {
       const opened = deps.worker.openIds()
       if (!opened.length) return
       const list = await records()
-      const dir = await folder()
+      const dirs = await directories()
       for (const id of opened) {
         const record = list?.find((item) => item.id === id)
-        if (!record?.enabled || record.trashedAt || !(await available(record, dir)))
-          await closeInThread(id)
+        const paths =
+          record?.enabled && !record.trashedAt ? await locate(record, dirs, false) : undefined
+        if (!paths || openedAt.get(id) !== JSON.stringify([...paths])) await closeInThread(id)
       }
     },
 
@@ -888,15 +928,16 @@ export function createDictionaryLibrary(deps: {
         for (const openId of deps.worker.openIds())
           if (!inUse.has(openId)) await closeInThread(openId)
       }
-      const dir = await folder()
-      if (!list?.length || !dir || !keys.length) return []
+      const dirs = await directories()
+      if (!list?.length || !dirs.length || !keys.length) return []
       const usable: DictionaryRecord[] = []
       const failed = new Map<string, DictionaryResults>()
       for (const record of list) {
         if (!record.enabled || record.trashedAt) continue
-        if (!(await available(record, dir))) continue
+        const paths = await locate(record, dirs)
+        if (!paths) continue
         try {
-          await ensureOpen(record, dir)
+          await ensureOpen(record, paths)
         } catch (error) {
           // Show the problem for this lookup only. The next one opens afresh.
           failed.set(record.id, {
@@ -953,19 +994,21 @@ export function createDictionaryLibrary(deps: {
       if (!id || !ID.test(id) || !rest.length) return textResponse(404)
       const list = await records()
       const record = list?.find((item) => item.id === id && !item.trashedAt)
-      const dir = await folder()
-      if (!record || !dir) return textResponse(404)
+      const dirs = await directories()
+      if (!record || !dirs.length) return textResponse(404)
       const wanted = rest.join('/')
       const css = record.files.find(
         (file) => file.role === 'css' && file.name.toLowerCase() === wanted.toLowerCase()
       )
-      if (!(await available(record, dir))) return textResponse(404)
-      if (css) return serveFolderFile(request, path.join(dir, id), storedName(css))
+      const paths = await locate(record, dirs)
+      if (!paths) return textResponse(404)
+      if (css)
+        return serveFolderFile(request, path.dirname(paths.get(storedName(css))!), storedName(css))
       const key = resourceKey(wanted)
       const type = RESOURCE_TYPES[path.extname(wanted).toLowerCase()]
       if (!key || !type) return textResponse(404)
       try {
-        await ensureOpen(record, dir)
+        await ensureOpen(record, paths)
         const bytes = await deps.worker.call({ type: 'resource', id, path: wanted })
         if (!bytes) return textResponse(404)
         return new Response(request.method === 'HEAD' ? null : (bytes as Uint8Array<ArrayBuffer>), {

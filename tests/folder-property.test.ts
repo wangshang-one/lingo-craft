@@ -9,6 +9,7 @@ import type { DiskStep, FolderFiles } from '../src/main/folder'
 import {
   bodyOf,
   DAY,
+  isRecords,
   lineText,
   PART,
   pick,
@@ -71,8 +72,9 @@ const STRANGERS_WITHIN = [
   'notes/mine.txt',
   'records/mine.txt'
 ]
-const noteOf = (file: string) => /^Lingo Craft\/[^/]+\/notes\/([^/]+)\/[^/]+\.json$/.exec(file)?.[1]
-const isData = (file: string) => /^Lingo Craft\/[^/]+\/(notes|records)\/.+\/.+\.jsonl?$/.test(file)
+const noteOf = (file: string) =>
+  /(?:^|\/)Lingo Craft\/notes\/(?!index\/)([^/]+)\/[^/]+\.json$/.exec(file)?.[1]
+const isData = (file: string) => !!noteOf(file) || isRecords(file)
 
 const weighted = <T>(random: Random, list: readonly (readonly [number, T])[]): T => {
   let left = random() * list.reduce((sum, [weight]) => sum + weight, 0)
@@ -550,9 +552,7 @@ class Run {
       ...(this.chance(0.12)
         ? {
             locked: (file: string) =>
-              /\/(notes|records)\//.test(file)
-                ? locked(file)
-                : marker !== null && file.endsWith(marker)
+              isData(file) ? locked(file) : marker !== null && file.endsWith(marker)
           }
         : {}),
       ...(this.chance(0.12) ? { refused: this.share() } : {}),
@@ -818,9 +818,12 @@ async function bench(world: World, between?: (files: FolderFiles) => FolderFiles
   const { cloud } = ledger
   const a = await world.computer('A')
   await put(path.join(a.root, '本.pdf'), 'mine', new Date('2020-02-02T02:02:02Z'))
-  const newer = a.part('records/later/1.jsonl')
+  const newer = a.part('learning/words/later-1.jsonl')
   const line = { kind: 'grammar-point', id: world.newId(), change: world.newId(), format: 99 }
-  await put(newer, `${lineText({ ...line, time: world.iso(), data: { later: true } })}\n`)
+  await put(
+    newer,
+    `${lineText({ library: a.libraryId, ...line, time: world.iso(), data: { later: true } })}\n`
+  )
   await ledger.add(a, {}, between)
   const id = ledger.create(a, '題 1番', '初め。')
   await ledger.pass(a)

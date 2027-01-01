@@ -453,6 +453,7 @@ test('organizing and permanent deletion reach the other computer; format-1 dicti
       // A record written by the 0085 app (format 1) has no organization fields.
       const legacy = randomUUID()
       const line = lineText({
+        library: a.client.status.libraryId,
         kind: 'dictionary',
         id: legacy,
         change: randomUUID(),
@@ -465,8 +466,10 @@ test('organizing and permanent deletion reach the other computer; format-1 dicti
           createdAt: '2026-11-13T00:00:00.000Z'
         }
       })
+      const legacyJournal = `index/2026-12.${randomUUID()}.jsonl`
+      a.journals.add(legacyJournal)
       await put(
-        ownOf(a.root, a.client.status.libraryId, `records/${randomUUID()}/2026-12.jsonl`),
+        ownOf(a.root, a.client.status.libraryId, `dictionaries/${legacyJournal}`),
         `${line}\n`
       )
       await b.program.pass()
@@ -624,7 +627,18 @@ const CSS = '.d { color: rgb(1, 2, 3) }'
 // thread of its database and the real passes of the folder. The records of the one reach the other
 // with `send`, its files at once: "no database can know it while the record of another computer
 // is on its way".
-async function machine(directory: string, name: string, root: string, answer: 'start' | 'open') {
+interface DictionaryJournals {
+  writers: { program: Program; journal: string }[]
+  delivered: Set<string>
+}
+
+async function machine(
+  directory: string,
+  name: string,
+  root: string,
+  answer: 'start' | 'open',
+  journals: DictionaryJournals
+) {
   const program = new Program(directory, path.join(directory, name))
   let picked: string | null = null
   const moments: Moments = {}
@@ -652,6 +666,12 @@ async function machine(directory: string, name: string, root: string, answer: 's
   try {
     await program.start()
     await program.choose(root, answer)
+    const [{ computer }] = await query<{ computer: string }>(
+      program.db.status.file,
+      'SELECT computer FROM folder_state'
+    )
+    const month = program.clock.now().toISOString().slice(0, 7)
+    journals.writers.push({ program, journal: `index/${month}.${computer}.jsonl` })
   } catch (error) {
     await program.clean()
     throw error
@@ -679,7 +699,27 @@ async function machine(directory: string, name: string, root: string, answer: 's
       await program.restart()
       Object.assign(self, begin())
     },
-    files: () => storedIn(root, self.client.status.libraryId)
+    journals: journals.delivered,
+    async files() {
+      const files = await storedIn(root, self.client.status.libraryId)
+      const dir = dictionariesIn(root, self.client.status.libraryId)
+      const written = journals.writers.filter(({ program, journal }) => {
+        const log = path.join(dir, journal)
+        return program.board
+          .events()
+          .some(
+            ({ what, when, file }) =>
+              what === 'append' && when === 'after' && path.normalize(file) === log
+          )
+      })
+      const expected = new Set([...written.map(({ journal }) => journal), ...journals.delivered])
+      assert.deepEqual(
+        files.filter((file) => file.startsWith('index/')),
+        [...expected].sort(),
+        'the index contains exactly the appended and delivered journals'
+      )
+      return files.filter((file) => !expected.has(file))
+    }
   }
   return self
 }
@@ -696,11 +736,12 @@ async function sharing(directory: string) {
     ['other.css', '.other {}']
   ])
     await writeFile(path.join(downloads, name), css)
-  const a = await machine(directory, 'A', source, 'start')
+  const journals: DictionaryJournals = { writers: [], delivered: new Set() }
+  const a = await machine(directory, 'A', source, 'start', journals)
   return {
     a,
     downloads,
-    another: () => machine(directory, 'B', source, 'open'),
+    another: () => machine(directory, 'B', source, 'open', journals),
     async send(from: Machine, to: Machine) {
       await from.program.sent()
       // What the other one does next comes after this.
@@ -946,7 +987,15 @@ for (const [beside, whole] of [
         await find(`${digestOf(mdx('甲'))}.mdx`)
         assert.deepEqual(await a.client.call('tasks.unfinished', null), [])
         const names = [mdx('甲'), ...(whole ? [CSS] : [])].map(digestOf)
-        if (whole) await works(a, id, '甲')
+        if (whole) {
+          const looked = await a.library.lookup(['甲'])
+          assert.ok(
+            !looked.some((item) => item.id === id && item.entries.length),
+            'same-length corruption is rejected by the reader'
+          )
+          await writeFile(stays, '.more {}')
+          await works(a, id, '甲')
+        }
         assert.deepEqual(
           await a.files(),
           [`${names[0]}.mdx`, ...names.slice(1).map((name) => `${name}.css`), path.basename(stays)]
@@ -957,7 +1006,7 @@ for (const [beside, whole] of [
         const folders = await readdir(
           dictionariesIn(path.join(directory, 'source'), a.client.status.libraryId)
         )
-        assert.deepEqual(folders, [id], 'no second folder')
+        assert.deepEqual(folders.sort(), [id, 'index'].sort(), 'no second folder')
       } finally {
         await a.close()
       }
@@ -1028,8 +1077,15 @@ interface Meeting {
 }
 async function onDisk<T>(a: Machine, run: () => Promise<T>, meeting?: Meeting) {
   const real = { ...fsPromises }
-  const inside = (file: unknown) =>
-    path.resolve(String(file)).startsWith(dictionariesIn(a.root, a.client.status.libraryId))
+  const inside = (file: unknown) => {
+    const relative = path.relative(dictionariesIn(a.root, a.client.status.libraryId), String(file))
+    return (
+      relative !== '' &&
+      !relative.startsWith('..') &&
+      !path.isAbsolute(relative) &&
+      relative.split(path.sep)[0] !== 'index'
+    )
+  }
   const wanted = (meeting?.at ?? 1) - 1
   let [copies, moves] = [0, 0]
   let [met, happening, ended] = [false, false, false]
@@ -1251,9 +1307,12 @@ const COMES: Record<string, (a: Machine, b: Machine, id: string) => Promise<void
     b.program.clock.tick()
     const library = a.client.status.libraryId
     const line = latest((await readPart(a.root, library)).lines, 'dictionary', id)!
+    const journal = `index/2026-12.${randomUUID()}.jsonl`
+    a.journals.add(journal)
     await put(
-      ownOf(a.root, library, `records/${randomUUID()}/2026-12.jsonl`),
+      ownOf(a.root, library, `dictionaries/${journal}`),
       `${lineText({
+        library: library,
         kind: 'dictionary',
         id,
         format: 99,
@@ -1745,7 +1804,7 @@ async function comesMeanwhile(directory: string) {
       await onlyThese(a, [id], a.root)
       assert.deepEqual(await own(), theirs, `${what}: the files of the other one are untouched`)
       const folders = await readdir(dictionariesIn(a.root, a.client.status.libraryId))
-      assert.deepEqual(folders, [id], `${what}: no second folder`)
+      assert.deepEqual(folders.sort(), [id, 'index'].sort(), `${what}: no second folder`)
       await nothingUnderWay(a, what)
     }
   }
@@ -1886,7 +1945,7 @@ for (const [what, again] of Object.entries({
     // For real: SQLite opens a file of any kind, and on Windows without sharing its deletion.
     // Elsewhere a folder that nobody may change keeps it.
     const file = path.join(directory, copy)
-    const holding = WINDOWS ? new DatabaseSync(file) : null
+    const holding = WINDOWS ? new DatabaseSync(path.toNamespacedPath(file)) : null
     if (!holding) await chmod(path.dirname(file), 0o555)
     try {
       await assert.rejects(rm(file), 'the case is met: the copy cannot be removed')
@@ -2041,6 +2100,7 @@ async function manyOthers(at: Machine, id: string) {
   const time = at.program.clock.now().toISOString()
   const lines = Array.from({ length: MANY }, (_, n) =>
     lineText({
+      library: library,
       kind: 'dictionary',
       id: randomUUID(),
       format: line.format,
@@ -2054,8 +2114,10 @@ async function manyOthers(at: Machine, id: string) {
       }
     })
   )
+  const journal = `index/2026-12.${randomUUID()}.jsonl`
+  at.journals.add(journal)
   await put(
-    ownOf(at.root, library, `records/${randomUUID()}/2026-12.jsonl`),
+    ownOf(at.root, library, `dictionaries/${journal}`),
     lines.map((text) => `${text}\n`).join('')
   )
 }

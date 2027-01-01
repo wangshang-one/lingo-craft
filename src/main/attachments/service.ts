@@ -2,7 +2,7 @@ import { folderRead } from '../folder-read'
 import { writeAtomic } from '../json-file'
 import { Worker } from 'node:worker_threads'
 import { lstat, readFile } from 'node:fs/promises'
-import { part } from '../folder'
+import { contentFolder, contentPlaces } from '../folder/places'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import type { DatabaseClient } from '../database'
@@ -48,6 +48,7 @@ export function createAttachments(deps: {
   dataDirectory: string
   workerFile: string
   pickImage: () => Promise<string | null>
+  former?: () => Promise<readonly string[]>
   root: () => Promise<string | null>
 }) {
   const jobs = new Map<string, { worker: Worker; reject: (e: Error) => void }>()
@@ -59,9 +60,20 @@ export function createAttachments(deps: {
       async (current) => {
         const root = await deps.root()
         if (!root || !current()) return reply(503)
-        const marker = JSON.parse(await readFile(path.join(root, part, 'vault.json'), 'utf8'))
-        if (marker?.layout !== 1 || marker.library !== library || !current()) return reply(503)
-        return readPicture(path.join(root, part, library, 'images', name), asset, current)
+        const former = (await deps.former?.()) ?? []
+        let status = 404
+        const places = await contentPlaces(root, former, library)
+        for (const place of places.locations) {
+          if (!current()) return reply(503)
+          const result = await readPicture(
+            path.join(contentFolder(place, 'images'), name),
+            asset,
+            current
+          )
+          if (result.ok) return result
+          status = Math.max(status, result.status)
+        }
+        return reply(current() && (await places.unchanged()) ? status : 503)
       },
       reply(503),
       deadline

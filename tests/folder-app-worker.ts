@@ -154,7 +154,8 @@ async function open() {
       append: around('append', real.append),
       writeNew: around('writeNew', real.writeNew),
       replace: around('replace', real.replace),
-      remove: around('remove', real.remove)
+      remove: around('remove', real.remove),
+      take: around('take', real.take)
     },
     now() {
       if (board.orders().clockFails) throw new Error('An error of the program (test)')

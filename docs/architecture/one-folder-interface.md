@@ -52,6 +52,7 @@ export function createDiskFiles(step?: (step: DiskStep, file: string) => void): 
 
 export type VaultState =
   | { readonly kind: 'ours' }
+  | { readonly kind: 'older' } // same library in layout 1
   | { readonly kind: 'other'; readonly libraryId: string } // another library: another database is needed
   | { readonly kind: 'none' } // nothing below Lingo Craft/ yet: ask
   | { readonly kind: 'arriving' } // files, but no whole vault.json: never a new library
@@ -122,17 +123,17 @@ The cache covers one open folder. Database size follows current items, separate 
 
 ## Files
 
-All paths below but that of `vault.json` begin in `Lingo Craft/<library id>/`, the folder of the open library; `<library id>` is the id of the marker, a UUID. Listing, reading, the cache, writing, the search for missing texts, removing and the clean-up of temporary files stay inside it. What lies elsewhere in `Lingo Craft/` (the folder of another library, `notes/` or `records/` directly in it) is an unknown file: not read, not changed, not removed.
+Paths below start at `Lingo Craft/`. The [layout 2 interface](library-folder-interface.md) defines record homes and how to read former places, including the old `<library id>/` directory.
 
-- `vault.json`: `{"layout":1,"library":"<id>"}`. A damaged marker counts as arriving and blocks creation.
-- **A line** of `records/<computer id>/YYYY-MM.jsonl` (month of its time, UTC):
-  `{"v":1,"kind":"entry-save","id":"…","format":1,"deleted":false,"device":"…","change":"<uuid>","time":"2026-12-27T14:00:00.000Z","data":{…},"sum":"…"}`. `kind`, `id`, `format` and `data` are those of the present records (`data` an object, not a string in a string). `device` is the `device_id` of the record, not of who writes the line: an undo counts only on the device of its answer. `time` becomes `updated_at`, also of the row on the computer that made the change; of a note it is the later of `savedAt` and the time of its `note` line.
+- `vault.json`: `{"layout":2,"library":"<id>"}`. A damaged marker counts as arriving and blocks creation.
+- **A line** of `<home>/YYYY-MM.<computer id>.jsonl` (month of its time, UTC):
+  `{"v":1,"library":"<id>","kind":"entry-save","id":"…","format":1,"deleted":false,"device":"…","change":"<uuid>","time":"2026-12-27T14:00:00.000Z","data":{…},"sum":"…"}`. `kind`, `id`, `format` and `data` are those of the present records (`data` an object, not a string in a string). `device` is the `device_id` of the record, not of who writes the line: an undo counts only on the device of its answer. `time` becomes `updated_at`, also of the row on the computer that made the change; of a note it is the later of `savedAt` and the time of its `note` line.
 - **The sum** of a line or a note file: the first 16 hex digits of the SHA-256 of its UTF-8 bytes as written without `,"sum":"…"`, for a line without the line end.
 - **Of a note three things**, each with its own change id, time and mark; writing one marks no other as written:
   - its text: the file below;
   - `note`, format 1, `{"trashed":true|false}`, only once the trash state was ever changed; `deleted` is always false;
   - `note-deletion`, format 1, `{"counts":{…},"from":"<note id>"|null}`, final; `deleted` is always false.
-- **`notes/<note id>/<name>.json`**: `{"v":1,"id","format","counts":{"<key>":n},"from":"<note id>"|null,"savedAt","createdAt","device","revision","titleRevision","bodyRevision","title","body","sum"}`, keys in this order, those of `counts` sorted. A key of `counts` is an id in UUID form, one for each unbroken line of edits (rule 1). `from` is the note this one was made from by rule 7, else null; it never changes. `title` and `body` are the strings the database holds. `revision` is the one the note had after the save that last changed its text, so that trash and restore change no file. `savedAt` is the time of that save. `<name>` is the key of the line it is written on (rule 9). A reader takes any name and learns nothing from it.
+- **`notes/<note id>/<name>.json`**: `{"v":1,"library":"<id>","id","format","counts":{"<key>":n},"from":"<note id>"|null,"savedAt","createdAt","device","revision","titleRevision","bodyRevision","title","body","sum"}`, keys in this order, those of `counts` sorted. A key of `counts` is an id in UUID form, one for each unbroken line of edits (rule 1). `from` is the note this one was made from by rule 7, else null; it never changes. `title` and `body` are the strings the database holds. `revision` is the one the note had after the save that last changed its text, so that trash and restore change no file. `savedAt` is the time of that save. `<name>` is the key of the line it is written on (rule 9). A reader takes any name and learns nothing from it.
 - An earlier look of a dictionary: kind `dictionary-style-version`, `{"dictionaryId","revision","style","savedAt"}`.
 - Ignored name while writing: `.~<name>.<random UUID>.tmp`. A left one is no file of the folder and goes after a day. Any other name, `.~draft.tmp` for example, is an unknown file and stays.
 - **A speaking result** has in the folder only: text, language, status, durationMs, engine, createdAt, recording (its name, no path), source (as `parseSpeakingSource` gives it), result (as `parseStoredResult` gives it) and error, only when it is one of the codes of `SpeechErrorCode`, else null.

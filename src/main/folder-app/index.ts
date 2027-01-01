@@ -12,7 +12,15 @@ import {
   unlink
 } from 'node:fs/promises'
 import { readFolderBinding, startDatabase, loadDeviceId, type DatabaseClient } from '../database'
-import { createDiskFiles, inspectVault, startVault, part, uuid, type PassReport } from '../folder'
+import {
+  convertVault,
+  createDiskFiles,
+  inspectVault,
+  startVault,
+  part,
+  uuid,
+  type PassReport
+} from '../folder'
 import { liesIn } from '../update'
 
 import type {
@@ -52,7 +60,7 @@ export interface Host {
 }
 export interface FolderApp {
   start(): Promise<void>
-  look(waiting?: true): Promise<Offer | null> // asks for a folder and looks at it, or at the one that is waited for; null: cancelled. Changes nothing
+  look(waiting?: true, find?: true): Promise<Offer | null> // asks for a folder and looks at it, or at the one that is waited for; null: cancelled. Changes nothing
   // 'open' answers 'open' and 'recover'. Looks again first: 'refused' if the offer does not hold any more. 'failed': the record or the marker could not be written.
   // `lose`: the user has read that the unsaved edit is lost.
   cancel(): boolean
@@ -61,6 +69,9 @@ export interface FolderApp {
     answer: 'open' | 'start' | 'wait',
     lose?: true
   ): Promise<'done' | 'not-saved' | 'refused' | 'failed'>
+  former(): Promise<readonly string[]>
+  convert(): Promise<'done' | 'refused' | 'failed'>
+  release(report?: number): Promise<'done' | 'refused' | 'failed'>
   putBack(): Promise<boolean> // the marker of the open library, only by an act of its own of the user
   request(moment: Moment): void
   status(): Promise<FolderStatus>
@@ -78,8 +89,13 @@ export interface FolderApp {
 
 const files = createDiskFiles()
 const samePath = (a: string, b: string) => path.relative(path.resolve(a), path.resolve(b)) === ''
+interface FormerRoot {
+  root: string
+  library: string
+}
 interface Choice {
-  format: 1
+  format: 2
+  former: FormerRoot[]
   root: string
   library: string | null
 }
@@ -112,17 +128,44 @@ async function removeOldSyncFiles(userData: string) {
     // The old directory may be absent or unavailable.
   }
 }
+// A damaged history cannot keep a valid current choice from starting.
+// Never infer an owner for a path without a library id.
+function formerRoots(entries: unknown, root: string, library: string | null): FormerRoot[] {
+  const result: FormerRoot[] = []
+  if (!Array.isArray(entries)) return result
+  for (const entry of entries) {
+    const dir = entry?.root
+    const id = entry?.library
+    if (
+      typeof dir !== 'string' ||
+      !path.isAbsolute(dir) ||
+      dir.includes('\0') ||
+      typeof id !== 'string' ||
+      !uuid.test(id)
+    )
+      continue
+    if (id === library && samePath(dir, root)) continue
+    if (!result.some((p) => p.library === id && samePath(p.root, dir)))
+      result.push({ root: dir, library: id })
+  }
+  return result
+}
 async function record(file: string): Promise<Choice | null> {
   try {
     const value = JSON.parse(await readFile(file, 'utf8'))
     if (
-      value?.format === 1 &&
+      (value?.format === 1 || (value?.format === 2 && !value.move)) &&
       typeof value.root === 'string' &&
       path.isAbsolute(value.root) &&
       !value.root.includes('\0') &&
       (value.library === null || (typeof value.library === 'string' && uuid.test(value.library)))
     )
-      return value
+      return {
+        root: value.root,
+        library: value.library,
+        format: 2,
+        former: value.format === 1 ? [] : formerRoots(value.former, value.root, value.library)
+      }
   } catch {
     /* Ask for the folder again. */
   }
@@ -184,6 +227,11 @@ export function createFolderApp(host: Host): FolderApp {
   const libraries = path.join(userData, 'data', 'libraries')
   const databaseOf = (id: string) => path.join(libraries, id, 'library.sqlite')
   let db: DatabaseClient | null = null
+  let history: FormerRoot[] = []
+  const formerRootsOfLibrary = () => history.filter((p) => p.library === library).map((p) => p.root)
+  let remaining: PassReport['former'] = []
+  let foreign = 0
+  let revision = 0
   let root: string | null = null
   let library: string | null = null
   let state: FolderStatus['state'] = null
@@ -215,6 +263,9 @@ export function createFolderApp(host: Host): FolderApp {
   }
   const snapshot = (): FolderStatus => ({
     drive: driveNow(),
+    former: remaining,
+    foreign,
+    report: revision,
     root,
     library,
     state,
@@ -248,6 +299,12 @@ export function createFolderApp(host: Host): FolderApp {
   }
   // A missing marker is ambiguous until every library has answered. Never
   // repair a binding or run a migration as a side effect of looking.
+  function forOpenLibrary(offer: Offer): Offer {
+    if (offer.kind === 'refused') return offer
+    if (offer.kind === 'start-or-wait') return { kind: 'refused', path: offer.path, state: 'none' }
+    if (offer.library !== library) return { kind: 'refused', path: offer.path, state: 'other' }
+    return { ...offer, find: true }
+  }
   async function offerFor(pathname: string): Promise<Offer> {
     const at = path.resolve(pathname)
     const refuse = (state: Extract<Offer, { kind: 'refused' }>['state']): Offer => ({
@@ -308,14 +365,20 @@ export function createFolderApp(host: Host): FolderApp {
       copying = false
     }
   }
-  async function run(moment: Moment) {
+  async function run(moment: Moment, release = false) {
     running = true
     startedAt = clock.now().getTime()
     let changes: Pick<PassReport, 'notes' | 'other' | 'copies'> = empty
     try {
       if (db && root && library) {
-        const report = await db.call('folder.pass', { full: moment === 'full' })
+        const report = await db.call('folder.pass', {
+          full: moment === 'full',
+          ...(release ? { release: true } : {})
+        })
         if (ended) return
+        remaining = report.former
+        foreign = report.foreign
+        revision++
         changes = report
         state = report.state
         if (state === 'arriving' || state === 'other') {
@@ -348,8 +411,8 @@ export function createFolderApp(host: Host): FolderApp {
       }
     }
   }
-  function begin(moment: Moment) {
-    active = run(moment).then(() => {
+  function begin(moment: Moment, release = false) {
+    active = run(moment, release).then(() => {
       active = null
       const next = queued
       queued = null
@@ -371,6 +434,7 @@ export function createFolderApp(host: Host): FolderApp {
     void removeOldSyncFiles(userData)
     const choice = await record(file)
     if (!choice) return
+    history = choice.former
     root = choice.root
     library = choice.library
     if (library) {
@@ -382,6 +446,7 @@ export function createFolderApp(host: Host): FolderApp {
           deviceId: await loadDeviceId(path.join(userData, 'device.json')),
           libraryId: library,
           folderRoot: root,
+          former: formerRootsOfLibrary(),
           speech: path.join(userData, 'data', 'speech', library),
           images: path.join(userData, 'data', 'attachments', library, 'objects'),
           backupDirectory: path.join(directory, 'backups')
@@ -534,11 +599,12 @@ export function createFolderApp(host: Host): FolderApp {
     const attempt = ++generation
     const over = () => own.retired || attempt !== generation
     try {
-      const current = await offerFor(offer.path).catch((error) => {
+      const inspected = await offerFor(offer.path).catch((error) => {
         if (over()) return null
         throw error
       })
-      if (!current || over()) return 'refused'
+      if (!inspected || over()) return 'refused'
+      const current = 'find' in offer && offer.find ? forOpenLibrary(inspected) : inspected
       const retry =
         lose &&
         answer === 'start' &&
@@ -572,7 +638,13 @@ export function createFolderApp(host: Host): FolderApp {
         return 'not-saved'
       }
       try {
-        const choice: Choice = { format: 1, root: current.path, library: target }
+        const prior = root && library ? [...history, { root, library }] : history
+        const choice: Choice = {
+          format: 2,
+          root: current.path,
+          library: target,
+          former: formerRoots(prior, current.path, target)
+        }
         const written = await publish(file, choice, async () => {
           await host.beforeChoiceRename?.()
           if (own.retired) return false
@@ -612,11 +684,13 @@ export function createFolderApp(host: Host): FolderApp {
     request,
     complete: () => complete,
     database: () => db,
-    async look(waiting) {
+    async look(waiting, find) {
       generation++
       if (waiting) return root && !library ? offerFor(root) : null
       const picked = await host.pick()
-      return picked ? offerForPick(picked) : null
+      if (!picked) return null
+      const offer = await offerForPick(picked)
+      return find ? forOpenLibrary(offer) : offer
     },
     async status() {
       // Counts run on the database queue even while folder I/O is suspended.
@@ -656,6 +730,31 @@ export function createFolderApp(host: Host): FolderApp {
       if (ending || !db || !library || !root) return null
       const current = await inspect(root, library)
       return !ending && current.kind === 'ours' ? root : null
+    },
+    former: async () => formerRootsOfLibrary(),
+    async convert() {
+      if (!db || ending || closing || choosing || !root || !library || state !== 'older')
+        return 'refused'
+      if (!(await convertVault(files, root, library))) return 'failed'
+      request('full')
+      return 'done'
+    },
+    async release(report) {
+      if (
+        !db ||
+        ending ||
+        closing ||
+        choosing ||
+        active ||
+        failed ||
+        state !== 'ours' ||
+        (report !== undefined && report !== revision) ||
+        !remaining.some((place) => place.waiting)
+      )
+        return 'refused'
+      begin('full', true)
+      await active
+      return failed ? 'failed' : 'done'
     },
     async putBack() {
       if (!db || ending || !root) return false

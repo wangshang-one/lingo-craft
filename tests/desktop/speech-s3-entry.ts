@@ -243,8 +243,7 @@ app.whenReady().then(async () => {
     const published = path.join(
       binding.root,
       'Lingo Craft',
-      binding.library,
-      'speech',
+      'read-aloud',
       audioName(spokenUrl, mp3)
     )
     await publishedFile(published)
@@ -310,13 +309,7 @@ app.whenReady().then(async () => {
 
     // A14's page reports the reason that the real asset protocol refuses playback.
     const id = attempts.attempts[0].id
-    const recording = path.join(
-      binding.root,
-      'Lingo Craft',
-      binding.library,
-      'recordings',
-      id + '.wav'
-    )
+    const recording = path.join(binding.root, 'Lingo Craft', 'recordings', id + '.wav')
     await publishedFile(recording)
     const whole = readFileSync(recording)
     const changed = Buffer.from(whole)

@@ -8,6 +8,7 @@ import {
   copyIdOf,
   DAY,
   folderHoldsAll,
+  isRecords,
   latest,
   lineText,
   lockWriting,
@@ -47,7 +48,7 @@ test('T1 a change made while its own write is under way is not taken for written
     await a.pass()
     // With a file that cannot be opened nothing is filled up, so only the mark can
     // bring the later change into the folder.
-    await put(a.part('records/foreign/locked.jsonl'), 'x\n')
+    await put(a.part('learning/words/foreign-locked.jsonl'), 'x\n')
     for (const locked of [false, true])
       for (const when of ['before', 'after'] as const) {
         const what = `${when}, ${locked ? 'one file locked' : 'all open'}`
@@ -71,7 +72,7 @@ test('T1 a change made while its own write is under way is not taken for written
             notes.some((file) => file.body === bodyOf(`その後 ${what}`))
           )
         }
-        await put(a.part('records/foreign/locked.jsonl'), `${what}\n`)
+        await put(a.part('learning/words/foreign-locked.jsonl'), `${what}\n`)
         const first = await a.pass()
         assert.ok(met.append && met.replace, 'both were being written')
         assert.ok(
@@ -84,7 +85,7 @@ test('T1 a change made while its own write is under way is not taken for written
         assert.equal((await a.currentFile(note)).body, bodyOf(`その後 ${what}`))
       }
     a.at = null
-    await rm(a.part('records/foreign'), { recursive: true })
+    await rm(a.part('learning/words/foreign-locked.jsonl'))
     await a.pass()
     await folderHoldsAll(a, 'fresh')
   }))
@@ -377,9 +378,9 @@ test('T2 lines in any order, twice, in files with other names, all at once or li
       for (let step = 0; step < steps; step++) {
         const part = order.slice(step * size, (step + 1) * size).map((line) => line.raw)
         const name = [
-          `records/${a.id}/2026-12.jsonl`,
-          `records/${a.id}/2026-12 (conflicted copy ${step}).jsonl`,
-          `records/other/deep/${step}.jsonl`
+          `learning/words/2026-12.${a.id}.jsonl`,
+          `learning/words/2026-12.${a.id} (conflicted copy ${step}).jsonl`,
+          `settings/alternate-${step}.jsonl`
         ][step % 3]
         const file = c.part(name)
         const before = await readFile(file, 'utf8').catch(() => '')
@@ -445,8 +446,8 @@ test('T2 the later line counts; at equal times the greater id of the change', ()
       for (const order of [lines, [...lines].reverse()])
         for (const together of [true, false]) {
           const id = world.newId()
-          const texts = order.map((line) => lineText({ ...line, id }))
-          const path = a.part(`records/foreign/${file++}.jsonl`)
+          const texts = order.map((line) => lineText({ library: a.libraryId, ...line, id }))
+          const path = a.part(`learning/words/foreign-${file++}.jsonl`)
           await put(path, `${texts[0]}\n${together ? `${texts[1]}\n` : ''}`)
           await a.pass()
           if (!together) {
@@ -484,6 +485,7 @@ test('T2 an exercise stays as it was first asked: the earliest line counts', () 
     const time = world.iso(-DAY)
     const asked = (meaning: string, change: string) =>
       lineText({
+        library: a.libraryId,
         kind: 'exercise',
         id,
         change,
@@ -496,12 +498,12 @@ test('T2 an exercise stays as it was first asked: the earliest line counts', () 
         }
       })
     await put(
-      a.part('records/foreign/1.jsonl'),
+      a.part('learning/words/foreign-1.jsonl'),
       inFile([asked('大', 'f0000000-0000-4000-a000-000000000000')])
     )
     await a.pass()
     await put(
-      a.part('records/foreign/2.jsonl'),
+      a.part('learning/words/foreign-2.jsonl'),
       inFile([asked('小', '10000000-0000-4000-a000-000000000000')])
     )
     await a.pass()
@@ -514,10 +516,15 @@ test('T2 the last line cut at every byte: no other line is lost, and it counts w
     const a = await world.computer('A')
     const word = a.saveWord('桜')
     await a.pass()
-    const first = lineText(example(world, word, world.newId(), '初めの行。', world.iso()))
+    const first = lineText({
+      ...example(world, word, world.newId(), '初めの行。', world.iso()),
+      library: a.libraryId
+    })
     const id = world.newId()
-    const last = Buffer.from(`${lineText(example(world, word, id, '最後の行。', world.iso()))}\n`)
-    const file = a.part('records/foreign/2026-12.jsonl')
+    const last = Buffer.from(
+      `${lineText({ ...example(world, word, id, '最後の行。', world.iso()), library: a.libraryId })}\n`
+    )
+    const file = a.part('learning/words/2026-12.foreign.jsonl')
     for (let length = 0; length <= last.length; length++) {
       await put(file, Buffer.concat([Buffer.from(`${first}\n`), last.subarray(0, length)]))
       await a.pass()
@@ -540,7 +547,7 @@ test('T2 the own file of records cut in its last line: what is lost is written a
     a.saveExample(word, '最後の例文。')
     await a.pass()
     const saved = a.look()
-    const file = a.part(`records/${a.id}/2026-12.jsonl`)
+    const file = a.part(`learning/words/2026-12.${a.id}.jsonl`)
     const whole = await readFile(file)
     const start = whole.lastIndexOf('\n', whole.length - 2) + 1
     const wanted = new Set(whole.toString('utf8').split('\n').filter(Boolean))
@@ -567,7 +574,7 @@ test('T2 a line damaged in the middle is passed over and told; the others count'
     for (const text of ['一。', '二。', '三。']) a.saveExample(word, text)
     await a.pass()
     await drive.deliver()
-    const file = b.part(`records/${a.id}/2026-12.jsonl`)
+    const file = b.part(`learning/words/2026-12.${a.id}.jsonl`)
     const whole = await readFile(file)
     const damaged = Buffer.from(whole)
     damaged[whole.indexOf('二。') + 1] ^= 1
@@ -576,11 +583,11 @@ test('T2 a line damaged in the middle is passed over and told; the others count'
     assert.deepEqual(b.wordExamples(word), ['一。', '三。'])
     const told = report.skipped.filter(({ reason }) => reason === 'damaged')
     assert.equal(told.length, 1, JSON.stringify(report.skipped))
-    assert.ok(told[0].file.endsWith('2026-12.jsonl'))
+    assert.ok(told[0].file === b.part(`learning/words/2026-12.${a.id}.jsonl`))
     assert.deepEqual(await readFile(file), damaged, 'a foreign file is not touched')
 
     // The same damage in the file of the computer that wrote it: written again.
-    await put(a.part(`records/${a.id}/2026-12.jsonl`), damaged)
+    await put(a.part(`learning/words/2026-12.${a.id}.jsonl`), damaged)
     await a.pass()
     assert.deepEqual(a.wordExamples(word), ['一。', '三。', '二。'])
     const { lines } = await a.content()
@@ -594,7 +601,14 @@ for (const how of ['inside a sign', 'where it then reads like its text'] as cons
       const { a } = await world.pair((a) => void a.saveWord('桜'))
       const word = a.words.list()[0].entryId
       const line = (text: string) =>
-        Buffer.from(inFile([lineText(example(world, word, world.newId(), text, world.iso()))]))
+        Buffer.from(
+          inFile([
+            lineText({
+              ...example(world, word, world.newId(), text, world.iso()),
+              library: a.libraryId
+            })
+          ])
+        )
       const sign = Buffer.from('\ufffd')
       const whole = line(how === 'inside a sign' ? '壊れた。' : '壊\ufffdれた。')
       const at = how === 'inside a sign' ? whole.indexOf('壊') + 1 : whole.indexOf(sign)
@@ -605,7 +619,7 @@ for (const how of ['inside a sign', 'where it then reads like its text'] as cons
         whole.subarray(at + length)
       ])
       const lines = [line('前の\ufffd。'), broken, line('後の\ufffd。'), line('普通。')]
-      const name = 'records/foreign/2026-12.jsonl'
+      const name = 'learning/words/2026-12.foreign.jsonl'
       await put(a.part(name), Buffer.concat(lines))
       const wanted = ['前の\ufffd。', '後の\ufffd。', '普通。'].sort()
       const told = [[true, 2, 'damaged']]
@@ -613,7 +627,11 @@ for (const how of ['inside a sign', 'where it then reads like its text'] as cons
         const { skipped } = await computer.pass({ full })
         assert.deepEqual(computer.wordExamples(word), wanted, computer.name)
         assert.deepEqual(
-          skipped.map(({ file, line, reason }) => [file.endsWith('2026-12.jsonl'), line, reason]),
+          skipped.map(({ file, line, reason }) => [
+            file.endsWith('2026-12.foreign.jsonl'),
+            line,
+            reason
+          ]),
           told,
           `${computer.name}: only that line is told`
         )
@@ -631,7 +649,7 @@ test('T1 T2 a line of the own file is broken where it then reads like its text: 
     a.saveExample(word, '壊\ufffdれた。')
     a.saveExample(word, '普通。')
     await a.pass()
-    const log = a.part(`records/${a.id}/2026-12.jsonl`)
+    const log = a.part(`learning/words/2026-12.${a.id}.jsonl`)
     const whole = await readFile(log)
     const sign = Buffer.from('\ufffd')
     const at = whole.indexOf(sign)
@@ -685,8 +703,12 @@ test('T2 a line with a right sum whose fields fail their check is passed over, n
       }
     }
     await put(
-      a.part('records/foreign/1.jsonl'),
-      inFile([lineText(bad), lineText(path), lineText(good)])
+      a.part('learning/words/foreign-1.jsonl'),
+      inFile([
+        lineText({ ...bad, library: a.libraryId }),
+        lineText({ ...path, library: a.libraryId }),
+        lineText({ ...good, library: a.libraryId })
+      ])
     )
     const report = await a.pass()
     assert.deepEqual(a.wordExamples(word), ['良い。'])
@@ -717,7 +739,10 @@ test('T2 a clock set back by a year: the later change still counts, also after a
       assert.deepEqual([a.dictionaryTitles(), b.dictionaryTitles()], [[title], [title]])
       const now = latest((await a.content()).lines, 'dictionary', dictionary)!
       assert.ok(now.time > before.time, `${title}: later than every line before`)
-      assert.ok(now.file.endsWith(`/${now.time.slice(0, 7)}.jsonl`), 'in the file of its month')
+      assert.ok(
+        path.posix.basename(now.file).startsWith(`${now.time.slice(0, 7)}.`),
+        'in the file of its month'
+      )
       before = now
     }
     b.deleteExample(example)
@@ -769,20 +794,20 @@ const passedOver: Record<
       'SELECT id, prompt_json FROM exercises'
     )
     const data = { entryId: word, kind: 'recognition', prompt: prompt_json, createdAt: FUTURE }
-    return line({ kind: 'exercise', id, change: a.world.newId(), time: FUTURE, data })
+    return line(a, { kind: 'exercise', id, change: a.world.newId(), time: FUTURE, data })
   },
   'fields that fail their check': async (a, word) => {
     const bad = example(a.world, word, a.world.newId(), '', FUTURE)
-    return line({ ...bad, data: { ...bad.data, ja: 7 } })
+    return line(a, { ...bad, data: { ...bad.data, ja: 7 } })
   },
   'the time a record was made': async (a, word) => {
     const made = example(a.world, word, a.world.newId(), '来た。', a.world.iso())
-    return line({ ...made, data: { ...made.data, createdAt: FUTURE } })
+    return line(a, { ...made, data: { ...made.data, createdAt: FUTURE } })
   },
   'a newer format': async (a, word, mine) =>
-    line({ ...example(a.world, word, mine, '新しい版。', FUTURE), format: 99 }),
+    line(a, { ...example(a.world, word, mine, '新しい版。', FUTURE), format: 99 }),
   'an unknown kind': async (a) =>
-    line({
+    line(a, {
       kind: 'grammar-point',
       id: a.world.newId(),
       change: a.world.newId(),
@@ -792,16 +817,23 @@ const passedOver: Record<
   'the time a text was saved': (a) => textAt(a, { savedAt: FUTURE }),
   'the time a note was made': (a) => textAt(a, { savedAt: a.world.iso(), createdAt: FUTURE })
 }
-const line = (value: Parameters<typeof lineText>[0]): [string, string] => [
-  'records/foreign/2031-05.jsonl',
-  inFile([lineText(value)])
+const line = (a: Computer, value: Parameters<typeof lineText>[0]): [string, string] => [
+  'learning/words/2031-05.foreign.jsonl',
+  inFile([lineText({ ...value, library: a.libraryId })])
 ]
 async function textAt(
   a: Computer,
   times: { savedAt: string; createdAt?: string }
 ): Promise<[string, string]> {
   const [id, counts] = [a.world.newId(), { [a.world.newId()]: 1 }]
-  const text = noteFileText({ id, counts, title: '題', body: bodyOf('来た本文'), ...times })
+  const text = noteFileText({
+    library: a.libraryId,
+    id,
+    counts,
+    title: '題',
+    body: bodyOf('来た本文'),
+    ...times
+  })
   return [`notes/${id}/${nameOfCounts(counts)}`, text]
 }
 for (const [what, make] of Object.entries(passedOver))
@@ -829,7 +861,7 @@ for (const [what, make] of Object.entries(passedOver))
       await a.pass()
       const written = latest((await a.content()).lines, 'word-example', next)!
       assert.equal(written.time, time(next))
-      assert.equal(written.file, `records/${a.id}/2031-05.jsonl`)
+      assert.equal(written.file, `learning/words/2031-05.${a.id}.jsonl`)
     }))
 
 test('T2 an answer before its exercise and an undo before its answer', () =>
@@ -850,7 +882,7 @@ test('T2 an answer before its exercise and an undo before its answer', () =>
       ['entry-save', 1]
     ]
     for (const [kind, counted] of steps) {
-      await put(c.part(`records/late/${kind}.jsonl`), only(kind))
+      await put(c.part(`learning/words/late-${kind}.jsonl`), only(kind))
       await c.pass()
       assert.equal(c.answersCounted(), counted, `after ${kind}`)
     }
@@ -865,10 +897,11 @@ test('T2 an undo written again by the other computer still counts', () =>
     await rest(drive, a, b)
     assert.equal(b.answersCounted(), 0)
     // Every file of the first computer is gone; the second one has the records.
-    await rm(b.part(`records/${a.id}`), { recursive: true })
+    for (const file of (await b.tree()).keys())
+      if (isRecords(file) && file.endsWith(`.${a.id}.jsonl`)) await rm(path.join(b.root, file))
     await b.pass()
     const { lines } = await b.content()
-    assert.ok(lines.length > 0 && lines.every((line) => line.file.startsWith(`records/${b.id}/`)))
+    assert.ok(lines.length > 0 && lines.every((line) => line.file.endsWith(`.${b.id}.jsonl`)))
     const undo = lines.find((line) => line.kind === 'review-retraction')!
     assert.equal(undo.device, a.deviceId, 'the device of the record, not of who writes the line')
     const fresh = await rebuilt(b, 'fresh')
@@ -907,7 +940,10 @@ for (const winner of ['what came', 'what is here'] as const)
         'SELECT id, prompt_json FROM exercises'
       )
       const foreign = {
-        example: lineText(example(world, word, mine.id, '来た例文。', time)),
+        example: lineText({
+          ...example(world, word, mine.id, '来た例文。', time),
+          library: a.libraryId
+        }),
         dictionary: lineText({
           ...dictionary,
           change: world.newId(),
@@ -915,6 +951,7 @@ for (const winner of ['what came', 'what is here'] as const)
           data: { ...dictionary.data, title: '来た名' }
         }),
         exercise: lineText({
+          library: a.libraryId,
           kind: 'exercise',
           id: exercise,
           change: world.newId(),
@@ -928,6 +965,7 @@ for (const winner of ['what came', 'what is here'] as const)
         }),
         // It has seen the text this computer went on from, and a line of edits of its own.
         deletion: lineText({
+          library: a.libraryId,
           kind: 'note-deletion',
           id: note,
           change: world.newId(),
@@ -935,7 +973,7 @@ for (const winner of ['what came', 'what is here'] as const)
           data: { counts: { ...base.counts, [world.newId()]: 3 }, from: null }
         })
       }
-      await put(a.part('records/foreign/1.jsonl'), inFile(Object.values(foreign)))
+      await put(a.part('learning/words/foreign-1.jsonl'), inFile(Object.values(foreign)))
       const [key] = Object.keys(base.counts)
       const copy = copyIdOf({ ...base, counts: { [key]: 2 }, body: bodyOf('待つ本文') })
       const check = (when: string) => {
@@ -968,7 +1006,7 @@ for (const winner of ['what came', 'what is here'] as const)
       }
       assert.ok((await a.pass()).waiting > 0)
       check('in the pass that read them')
-      await rm(a.part('records/foreign'), { recursive: true })
+      await rm(a.part('learning/words/foreign-1.jsonl'))
       await a.restart()
       check('after the end of the program')
       lockWriting(a, 'EBUSY')
@@ -1016,12 +1054,12 @@ for (const how of ['on the next date', 'by a full pass'] as const)
       })
       const word = a.words.list()[0].entryId
       const at = new Date('2026-12-20T00:00:00.000Z')
-      const foreign = a.part('records/foreign/1.jsonl')
+      const foreign = a.part('learning/words/foreign-1.jsonl')
       const ids = [world.newId(), world.newId()]
       const line = (id: string, ja: string) =>
-        `${lineText(example(world, word, id, ja, world.iso()))}\n`
+        `${lineText({ ...example(world, word, id, ja, world.iso()), library: a.libraryId })}\n`
       await put(foreign, line(ids[0], '甲の例文。'), at)
-      const own = a.part(`records/${a.id}/2026-12.jsonl`)
+      const own = a.part(`learning/words/2026-12.${a.id}.jsonl`)
       await put(own, await readFile(own), at)
       await a.pass({ full: true })
       const { size } = await stat(foreign)
@@ -1077,7 +1115,7 @@ test('T2 a computer appends only to its own files and never changes a line', () 
     await rest(drive, a, b)
     for (const computer of [a, b])
       for (const { file } of computer.changed('append'))
-        assert.ok(file.startsWith(computer.place(`records/${computer.id}/`)), file)
+        assert.ok(isRecords(file) && file.endsWith(`.${computer.id}.jsonl`), file)
     const after = await readPart(a.root)
     for (const file of new Set(before.lines.map((line) => line.file)))
       assert.deepEqual(
@@ -1085,7 +1123,7 @@ test('T2 a computer appends only to its own files and never changes a line', () 
         lines(before.lines, file),
         `${file} only grows`
       )
-    const raw = await readFile(a.part(`records/${a.id}/2026-12.jsonl`), 'utf8')
+    const raw = await readFile(a.part(`learning/words/2026-12.${a.id}.jsonl`), 'utf8')
     assert.ok(raw.split('\n').filter(Boolean).every(sumIsRight))
   }))
 
@@ -1135,9 +1173,9 @@ for (const [moment, faults] of Object.entries(moments))
           const word = a.saveWord('桜')
           a.saveExample(word, '初めの例文。')
           await a.pass()
-          const own = a.part(`records/${a.id}/2026-12.jsonl`)
+          const own = a.part(`learning/words/2026-12.${a.id}.jsonl`)
           const old = await readFile(own)
-          if (locked) await put(a.part('records/foreign/locked.jsonl'), 'x\n')
+          if (locked) await put(a.part('learning/words/foreign-locked.jsonl'), 'x\n')
           const added = a.saveExample(word, '次の例文。')
           const [{ change_id: change }] = a.sql<{ change_id: string }>(
             'SELECT change_id FROM word_examples WHERE id = ?',
@@ -1186,7 +1224,7 @@ for (const [moment, faults] of Object.entries(moments))
           assert.equal(new Set(raws).size, raws.length, 'no line stands twice')
           for (const raw of old.toString('utf8').split('\n').filter(Boolean))
             assert.ok(raws.includes(raw), `what was lost beside it is there again: ${raw}`)
-          if (locked) await rm(a.part('records/foreign'), { recursive: true })
+          if (locked) await rm(a.part('learning/words/foreign-locked.jsonl'))
           await a.pass()
           await folderHoldsAll(a, 'fresh')
         }))
@@ -1197,7 +1235,7 @@ test('T1 T4 a line in the own file becomes another one of the same length just b
     const word = a.saveWord('桜')
     const mine = a.saveExample(word, '甲の例文。')
     await a.pass()
-    const own = a.part(`records/${a.id}/2026-12.jsonl`)
+    const own = a.part(`learning/words/2026-12.${a.id}.jsonl`)
     const before = await readFile(own, 'utf8')
     const line = (await a.content()).lines.find(({ id }) => id === mine)!
     const other = lineText({
@@ -1275,13 +1313,18 @@ for (const call of ['append', 'replace'] as const)
       const word = a.saveWord('桜')
       const id = a.createNote('題', '一')
       await a.pass()
-      const log = `records/${a.id}/2026-12.jsonl`
+      const log = `learning/words/2026-12.${a.id}.jsonl`
       const own = await a.currentFile(id)
       if (call === 'append') a.saveExample(word, '自分の。')
       else a.editNote(id, '自分の本文')
       const came =
         call === 'append'
-          ? inFile([lineText(example(world, word, world.newId(), '来た。', world.iso()))])
+          ? inFile([
+              lineText({
+                ...example(world, word, world.newId(), '来た。', world.iso()),
+                library: a.libraryId
+              })
+            ])
           : noteFileText(
               savedFrom(own, {
                 counts: { ...own.counts, [world.newId()]: 1 },
@@ -1333,24 +1376,39 @@ test('T2 a save while a later file is still being read: later than all that was 
     await a.pass()
     const future = ['2031-05-05T05:05:05.000Z', '2032-05-05T05:05:05.000Z']
     await put(
-      a.part('records/x/1.jsonl'),
+      a.part('learning/words/x-1.jsonl'),
       inFile([
-        lineText(example(world, word, world.newId(), '未来の。', future[0])),
-        lineText(example(world, word, world.newId(), 'もっと先の。', future[1])),
-        lineText({ ...example(world, word, known, '新しい版。', world.iso()), format: 99 })
+        lineText({
+          ...example(world, word, world.newId(), '未来の。', future[0]),
+          library: a.libraryId
+        }),
+        lineText({
+          ...example(world, word, world.newId(), 'もっと先の。', future[1]),
+          library: a.libraryId
+        }),
+        lineText({
+          library: a.libraryId,
+          ...example(world, word, known, '新しい版。', world.iso()),
+          format: 99
+        })
       ])
     )
     await put(
-      a.part('records/x/2.jsonl'),
-      inFile([lineText(example(world, word, world.newId(), '後の。', world.iso()))])
+      a.part('learning/words/x-2.jsonl'),
+      inFile([
+        lineText({
+          ...example(world, word, world.newId(), '後の。', world.iso()),
+          library: a.libraryId
+        })
+      ])
     )
     let mine = ''
     let refused = ''
     let times: string[] = []
     let read = false
     a.at = ({ when, what, file }) => {
-      if (when !== 'before' || what !== 'read' || !file.endsWith('x/2.jsonl') || mine) return
-      read = a.points.some((point) => point.when === 'after' && point.file.endsWith('x/1.jsonl'))
+      if (when !== 'before' || what !== 'read' || !file.endsWith('x-2.jsonl') || mine) return
+      read = a.points.some((point) => point.when === 'after' && point.file.endsWith('x-1.jsonl'))
       mine = a.saveExample(word, '読む間の。')
       a.editNote(note, '読む間')
       times = a
@@ -1397,12 +1455,22 @@ test('T2 a save while one long file is still being read: later than what was rea
     await a.pass()
     const future = '2031-05-05T05:05:05.000Z'
     await put(
-      a.part('records/x/1.jsonl'),
+      a.part('learning/words/x-1.jsonl'),
       inFile([
-        lineText(example(world, word, world.newId(), '未来の。', future)),
-        lineText({ ...example(world, word, known, '新しい版。', world.iso()), format: 99 }),
+        lineText({
+          ...example(world, word, world.newId(), '未来の。', future),
+          library: a.libraryId
+        }),
+        lineText({
+          library: a.libraryId,
+          ...example(world, word, known, '新しい版。', world.iso()),
+          format: 99
+        }),
         ...Array.from({ length: 700 }, (_, at) =>
-          lineText(example(world, word, world.newId(), `例文 ${at}。`, world.iso()))
+          lineText({
+            ...example(world, word, world.newId(), `例文 ${at}。`, world.iso()),
+            library: a.libraryId
+          })
         )
       ])
     )
@@ -1411,10 +1479,10 @@ test('T2 a save while one long file is still being read: later than what was rea
     let time = ''
     let read = false
     a.at = ({ when, what, file }) => {
-      if (when !== 'after' || what !== 'read' || !file.endsWith('x/1.jsonl') || mine) return
+      if (when !== 'after' || what !== 'read' || !file.endsWith('x-1.jsonl') || mine) return
       // The pass gives way for the first time within the lines of this file.
       setImmediate(() => {
-        read = a.points.at(-1)!.file.endsWith('x/1.jsonl')
+        read = a.points.at(-1)!.file.endsWith('x-1.jsonl')
         mine = a.saveExample(word, '読む間の。')
         ;[{ updated_at: time }] = a.sql<{ updated_at: string }>(
           'SELECT updated_at FROM word_examples WHERE id = ?',
@@ -1449,9 +1517,10 @@ type Meanwhile = {
   come(a: Computer, id: string, round: number): Promise<void>
   met(a: Computer, id: string, round: number, saved: string): void
 }
-const deletionsOf = (world: World, ...ids: string[]) =>
+const deletionsOf = ({ world, libraryId }: Computer, ...ids: string[]) =>
   ids.map((id) =>
     lineText({
+      library: libraryId,
       kind: 'note-deletion',
       id,
       change: world.newId(),
@@ -1472,6 +1541,7 @@ const meanwhile: Record<string, Meanwhile> = {
           await put(
             a.part(`notes/${other}/${nameOfCounts({ [other]: 1 })}`),
             noteFileText({
+              library: a.libraryId,
               id: other,
               counts: { [other]: 1 },
               savedAt: world.iso(),
@@ -1497,8 +1567,8 @@ const meanwhile: Record<string, Meanwhile> = {
     change: (a, id, text) => a.editNote(id, text),
     come: (a, id, round) =>
       put(
-        a.part(`records/x/${round}.jsonl`),
-        inFile(deletionsOf(a.world, ...ids(a.world, 150), id))
+        a.part(`learning/words/x-${round}.jsonl`),
+        inFile(deletionsOf(a, ...ids(a.world, 150), id))
       ),
     met(a, id, _round, saved) {
       assert.equal(a.catalog.details(id).kind, 'missing', 'the note is deleted')
@@ -1513,14 +1583,14 @@ const meanwhile: Record<string, Meanwhile> = {
       const line = latest((await a.content()).lines, 'dictionary', id)!
       const word = a.words.list()[0].entryId
       // Read before the own lines, so that the dictionary comes behind the many others.
-      const file = a.part('records/0/all.jsonl')
+      const file = a.part('learning/words/0-all.jsonl')
       const before = round ? await readFile(file, 'utf8') : ''
       await put(
         file,
         before +
           inFile([
             ...ids(world, 300).map((one) =>
-              lineText(example(world, word, one, '他。', world.iso()))
+              lineText({ ...example(world, word, one, '他。', world.iso()), library: a.libraryId })
             ),
             lineText({ ...line, deleted: true, change: world.newId(), time: world.iso() })
           ])
@@ -1590,9 +1660,10 @@ test('T1 T2 a text and a setting come while others wait here: compared at once, 
     await drive.deliver((changes) => changes.filter(({ to }) => to === 'a'))
     const theirs = (await b.currentFile(id)).file
     await put(
-      a.part('records/x/1.jsonl'),
+      a.part('learning/words/x-1.jsonl'),
       inFile([
         lineText({
+          library: a.libraryId,
           kind: 'review-settings',
           id: a.sql<{ id: string }>('SELECT id FROM review_settings')[0].id,
           change: world.newId(),
@@ -1610,7 +1681,7 @@ test('T1 T2 a text and a setting come while others wait here: compared at once, 
     check()
     // The drive takes both files back, and the other computer does not come again.
     await rm(a.part(theirs))
-    await rm(a.part('records/x'), { recursive: true })
+    await rm(a.part('learning/words/x-1.jsonl'))
     await a.restart()
     check()
     lockWriting(a)

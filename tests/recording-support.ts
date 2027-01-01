@@ -216,10 +216,11 @@ export async function newer(
   // An older program cannot produce these lines. Use the real checksummed envelope and
   // simulate only the unrecognised format of the future writer.
   const device = randomUUID()
-  const file = inDrive(p, root, `records/${device}/2026-12.jsonl`)
+  const file = inDrive(p, root, `learning/speaking/2026-12.${device}.jsonl`)
   await put(
     file,
     lineText({
+      library: p.db.status.libraryId,
       kind,
       device,
       id: request.requestId,

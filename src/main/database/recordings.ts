@@ -110,6 +110,11 @@ function markRemoval(
 export function recordingStore(engine: DatabaseEngine) {
   const tx = engine.transaction
   return {
+    former(name: string) {
+      return tx((db) =>
+        db.prepare('SELECT known,removed FROM recording_files WHERE name=?').get(name)
+      )
+    },
     get: (id: string) => tx((db) => details(db, id)),
     ids: () =>
       tx((db) =>

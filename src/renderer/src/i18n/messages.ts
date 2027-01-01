@@ -1173,7 +1173,46 @@ export const messages = {
     'Waiting for data from another computer.',
     '別のパソコンのデータを待っています。'
   ],
-  folderMissing: ['找不到这个文件夹。', 'This folder is missing.', 'フォルダーが見つかりません。'],
+  folderMissing: [
+    '找不到资料库。请选择现在的位置。',
+    'Library not found. Choose its current location.',
+    'ライブラリが見つかりません。現在の場所を選んでください。'
+  ],
+  folderSwitchLibrary: ['改用别的资料库', 'Use another library', '別のライブラリに切り替える'],
+  folderSelect: ['选择', 'Choose', '選択'],
+  folderOlder: [
+    '资料库要换成新的结构。请先让另一台电脑上的 Dropbox 同步完成，并在那里关闭 Lingo Craft。',
+    'The library needs a new folder structure. First let Dropbox finish syncing on the other computer and close Lingo Craft there.',
+    'ライブラリを新しい構成に変更します。先にもう一台のパソコンで Dropbox の同期が終わるのを待ち、そちらの Lingo Craft を閉じてください。'
+  ],
+  folderConvert: ['开始', 'Start', '開始'],
+  folderLater: ['以后再说', 'Later', '後で'],
+  folderPostponed: [
+    '资料库仍使用旧结构。',
+    'This library still uses the old layout.',
+    'ライブラリはまだ古い構成です。'
+  ],
+  folderRetained: [
+    '旧位置还有 {count} 个文件暂时无法删除。',
+    'The old location has {count} files that cannot yet be deleted.',
+    '元の場所にまだ削除できないファイルが {count} 件あります。'
+  ],
+  folderFormer: [
+    '旧位置还有 {count} 个文件，内容都已在新位置核对过。',
+    'Files left in the old location ({count}) have all been verified in the new location.',
+    '元の場所に残る {count} 件のファイルは、新しい場所で内容を確認済みです。'
+  ],
+  folderRelease: ['删除旧文件', 'Delete old files', '古いファイルを削除'],
+  folderReleaseHint: [
+    '如果用别的软件同步这个文件夹，请先等它同步完成。',
+    'If another app syncs this folder, wait for it to finish first.',
+    '別のソフトでこのフォルダーを同期している場合は、先に同期が終わるのを待ってください。'
+  ],
+  folderForeign: [
+    '这里还有另一个资料库的内容（{count} 个文件）。',
+    'This folder also contains data from another library ({count} files).',
+    'ここには別のライブラリの内容もあります（{count} 件）。'
+  ],
   folderOther: [
     '这个文件夹属于另一个学习库。',
     'This folder belongs to another library.',

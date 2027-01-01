@@ -83,7 +83,7 @@ test('F9 after full use over some days: no key, chat, sign-in or path of the com
       for (const file of [...(await treeOf(a)).keys()].filter((name) => name.startsWith(PART)))
         assert.match(
           file,
-          /^Lingo Craft\/(vault\.json|[\da-f-]{36}\/(notes\/[^/]+\/[^/]+\.json|records\/[^/]+\/\d{4}-\d\d\.jsonl))$/,
+          /^Lingo Craft\/(vault\.json|notes\/[^/]+\/[^/]+\.json|(?:learning\/(?:words|exercises|reading|speaking)|settings|(?:notes|images|dictionaries|files)\/index)\/\d{4}-\d\d\.[\da-f-]{36}\.jsonl)$/,
           'only what the design names lies there'
         )
       assert.equal(connected, 0, 'no connection is made')

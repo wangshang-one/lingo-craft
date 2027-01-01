@@ -6,10 +6,10 @@ import type { LibraryResult } from '../src/shared/contracts/library'
 
 // One folder (0136), decisions 1 and 13: what the tests of dictionaries share.
 
-// "Files of dictionaries lie in Lingo Craft/<library id>/dictionaries/<dictionary id>/, each
+// "Files of dictionaries lie in Lingo Craft/dictionaries/<dictionary id>/, each
 // dictionary in a folder of its own, there under their digest."
-export const dictionariesIn = (root: string, library: string) =>
-  path.join(root, 'Lingo Craft', library, 'dictionaries')
+export const dictionariesIn = (root: string, _library: string) =>
+  path.join(root, 'Lingo Craft', 'dictionaries')
 export const STORED = /^[0-9a-f]{64}\.(mdx|mdd|css)$/
 // Every file in there, as `<dictionary id>/<name>`.
 export async function storedIn(root: string, library: string): Promise<string[]> {

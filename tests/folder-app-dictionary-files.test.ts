@@ -152,7 +152,7 @@ for (const loss of ['other computer', 'one file', 'marker'] as const)
               })
               assert.ok((await other.service.purge(d.id)).ok)
               await b.sent()
-              const records = ownOf(root, lib, 'records')
+              const records = ownOf(root, lib, 'dictionaries/index')
               await copyFolder(path.join(drive, path.relative(root, records)), records)
             } finally {
               await other.stop()

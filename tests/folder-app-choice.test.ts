@@ -58,12 +58,12 @@ const STATES: Record<string, State> = {
   },
   'a whole marker': { make: (folder) => mark(folder, LIBRARY), offer: 'open' },
   'files without a marker': {
-    make: (folder) => put(partOf(folder, 'records/x/2026-12.jsonl'), '{"v":1'),
+    make: (folder) => put(partOf(folder, 'learning/words/2026-12.x.jsonl'), '{"v":1'),
     offer: 'refused',
     state: 'arriving'
   },
   'the folder of a library without the marker': {
-    make: (folder) => put(ownOf(folder, LIBRARY, 'notes/x/1.json'), '{"v":1'),
+    make: (folder) => put(partOf(folder, `${LIBRARY}/notes/x/1.json`), '{"v":1'),
     offer: 'refused',
     state: 'arriving'
   },
@@ -78,7 +78,7 @@ const STATES: Record<string, State> = {
     state: 'damaged'
   },
   'a marker of a newer program': {
-    make: (folder) => put(markerOf(folder), say({ layout: 2, library: LIBRARY, more: true })),
+    make: (folder) => put(markerOf(folder), say({ layout: 3, library: LIBRARY, more: true })),
     offer: 'refused',
     state: 'newer'
   },
@@ -134,7 +134,7 @@ for (const [what, { make, offer: kind, state }] of Object.entries(STATES))
 
 // Picking the program's own folder is another way of picking the library above it.
 const INNER_LIBRARY = randomUUID()
-const wholeMarker = say({ layout: 1, library: LIBRARY })
+const wholeMarker = say({ layout: 2, library: LIBRARY })
 const ownFolderChoices: {
   readonly description: string
   readonly pickedName?: string
@@ -167,7 +167,7 @@ const ownFolderChoices: {
   },
   {
     description: 'a newer marker',
-    marker: say({ layout: 2, library: LIBRARY }),
+    marker: say({ layout: 3, library: LIBRARY }),
     offer: { kind: 'refused', state: 'newer' },
     fromParent: true
   },
@@ -240,7 +240,12 @@ test('F2 opening the offer for Lingo Craft records the parent and creates nothin
       'done',
       say(offer)
     )
-    assert.deepEqual(await program.record(), { format: 1, root: parent, library: LIBRARY })
+    assert.deepEqual(await program.record(), {
+      format: 2,
+      root: parent,
+      library: LIBRARY,
+      former: []
+    })
     assert.deepEqual(await printOfFolder(picked), there)
     assert.deepEqual((await readdir(picked, { recursive: true })).sort(), names)
     await program.again()
@@ -292,7 +297,7 @@ const MEANWHILE = {
   },
   'files arrive without their marker': {
     first: undefined,
-    then: (folder: string) => put(partOf(folder, 'records/x/2026-12.jsonl'), '{"v":1'),
+    then: (folder: string) => put(partOf(folder, 'learning/words/2026-12.x.jsonl'), '{"v":1'),
     answers: ['start', 'wait']
   },
   'the marker names another library': {
@@ -423,11 +428,10 @@ for (const stopAt of ['marker', 'saved', 'choice', 'opened'] as Step[])
 test('F2 "Start here" makes one marker with a new library, and its database has the same id', () =>
   withLibrary(async (program, a, library) => {
     assert.match(library, UUID)
-    assert.equal(await readFile(markerOf(a), 'utf8'), say({ layout: 1, library }))
+    assert.equal(await readFile(markerOf(a), 'utf8'), say({ layout: 2, library }))
     assert.deepEqual(await program.libraries(), [library])
     const record = await program.record()
-    assert.deepEqual(Object.keys(record!), ['format', 'root', 'library'])
-    assert.deepEqual([record!.format, record!.library], [1, library])
+    assert.deepEqual(record, { format: 2, root: record?.root, library, former: [] })
     assert.equal(record!.root.toLowerCase(), a.toLowerCase())
     const status = await program.app.status()
     assert.deepEqual([status.library, status.state], [library, 'ours'])
@@ -589,7 +593,7 @@ test('F2 the first choice waits for another computer, over a restart, and only t
       assert.deepEqual(await printOfFolder(a), empty, 'waiting creates nothing')
     }
     // The drive brings the files, the marker last.
-    await put(partOf(a, 'records/x/2026-12.jsonl'), '')
+    await put(partOf(a, 'learning/words/2026-12.x.jsonl'), '')
     const early = await program.app.look(true)
     assert.equal(early?.kind === 'refused' && early.state, 'arriving', say(early))
     const library = randomUUID()
@@ -625,7 +629,7 @@ test('F2 waiting: a message when files arrive, and one when the marker comes', (
     await program.again()
     await program.clock.pass(31_000)
     for (const [what, arrive] of [
-      ['files', () => put(partOf(a, 'records/x/2026-12.jsonl'), '')],
+      ['files', () => put(partOf(a, 'learning/words/2026-12.x.jsonl'), '')],
       ['the marker', () => mark(a, randomUUID())]
     ] as const) {
       await arrive()

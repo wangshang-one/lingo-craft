@@ -110,10 +110,10 @@ async function runner() {
     const libraryRoot = path.join(root, 'trial library')
     const library = randomUUID()
     await putFiles(libraryRoot, {
-      'Lingo Craft/vault.json': JSON.stringify({ layout: 1, library })
+      'Lingo Craft/vault.json': JSON.stringify({ layout: 2, library })
     })
     await putFiles(profile, {
-      'folder.json': JSON.stringify({ format: 1, root: libraryRoot, library })
+      'folder.json': JSON.stringify({ format: 2, root: libraryRoot, library, former: [] })
     })
     const receiving = path.join(root, 'zip-seen')
     const closing = path.join(root, 'closing')

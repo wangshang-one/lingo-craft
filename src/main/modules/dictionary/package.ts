@@ -23,7 +23,7 @@ export function roleOf(name: string): DictionaryFileRole | null {
   return null
 }
 
-// The stored copy of a file: `<digest>.<role>`, inside Lingo Craft/<library>/dictionaries/<dictionary>/.
+// The stored copy of a file: `<digest>.<role>`, inside Lingo Craft/dictionaries/<dictionary>/.
 export const storedName = (file: Pick<DictionaryFile, 'digest' | 'role'>) =>
   `${file.digest}.${file.role}`
 

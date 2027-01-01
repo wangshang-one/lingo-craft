@@ -126,9 +126,12 @@ const shown = async (file: string) =>
     Object.entries(await rowsOf(file)).filter(([table]) => !table.startsWith('folder_'))
   )
 // The items that wait for the folder, each as its line or its file begins.
-const waitingIn = async (file: string) =>
+const waitingIn = async (file: string, library: string) =>
   (await query<{ item: string }>(file, 'SELECT item FROM folder_rows WHERE waiting=1')).map(
-    ({ item }) => item.slice(0, -1)
+    ({ item }) => {
+      const { v, ...fields } = JSON.parse(item)
+      return JSON.stringify({ v, library, ...fields }).slice(0, -1)
+    }
   )
 const ANOTHER = '00000000-0000-4000-a000-0000000000c2'
 // A word of A that another computer wrote down.
@@ -136,9 +139,9 @@ const foreign = ({ program, a, library }: Stage, headword: string) => {
   const entryId = '00000000-0000-4000-a000-0000000000c3'
   const time = program.clock.now().toISOString()
   const line = (kind: string, id: string, data: Record<string, unknown>) =>
-    `${lineText({ kind, id, change: randomUUID(), time, data })}\n`
+    `${lineText({ library: library, kind, id, change: randomUUID(), time, data })}\n`
   return put(
-    ownOf(a, library, `records/${ANOTHER}/2026-12.jsonl`),
+    ownOf(a, library, `learning/words/2026-12.${ANOTHER}.jsonl`),
     line('language-entry', entryId, {
       language: 'ja',
       headword,
@@ -156,21 +159,21 @@ const MOMENTS: Record<string, Moment> = {
     changes: CHANGES
   },
   'between two files, after the notes and before the records': {
-    stands: ['list', `/${PART}/(.+/)?records$`],
+    stands: ['list', `/${PART}/learning/words$`],
     changes: CHANGES
   },
   'while a file is read': {
-    stands: ['read', `/records/${ANOTHER}/`],
+    stands: ['read', `/learning/words/2026-12.${ANOTHER}`],
     changes: SAME_FILES,
     prepare: (stage) => foreign(stage, '杏'),
     adds: '杏'
   },
   'after the last name was read, before the first write': {
-    stands: ['list', '/records/[^/]+$', 'after'],
+    stands: ['list', '/learning/words$', 'after'],
     changes: CHANGES
   },
   'between two logs': {
-    stands: ['append', '/records/', 'after'],
+    stands: ['append', '/learning/words/', 'after'],
     changes: CHANGES,
     // One change waits in this month, and all others in the next one.
     async prepare({ program }) {
@@ -192,7 +195,7 @@ const MOMENTS: Record<string, Moment> = {
     }
   },
   'between a log and the text of a note': {
-    stands: ['append', '/records/', 'after'],
+    stands: ['append', '/learning/words/', 'after'],
     changes: CHANGES
   },
   'between the texts of two notes': {
@@ -201,7 +204,7 @@ const MOMENTS: Record<string, Moment> = {
     prepare: ({ program }) => program.note('A 2', 'das Zweite von A')
   },
   'before the file of a deleted note is removed': {
-    stands: ['append', '/records/', 'after'],
+    stands: ['append', '/notes/index/', 'after'],
     changes: SAME_FILES,
     alone: true,
     async prepare({ program, a, library }) {
@@ -212,7 +215,7 @@ const MOMENTS: Record<string, Moment> = {
     }
   },
   'before an old temporary file is removed': {
-    stands: ['list', '/records/[^/]+$', 'after'],
+    stands: ['list', '/learning/words$', 'after'],
     changes: SAME_FILES,
     alone: true,
     prepare: ({ program, a, library, note }) =>
@@ -251,12 +254,12 @@ for (const [moment, given] of Object.entries(MOMENTS))
         const mine = [await program.texts(), await program.headwords()]
         const file = program.databaseOf(library)
         const rows = await shown(file)
-        const waited = await waitingIn(file)
+        const waited = await waitingIn(file, library)
         const [call, pattern, when = 'before'] = given.stands
         const go = program.order([call], pattern, 'hold', when)
         const seen = program.events(call, pattern, when)
         const messages = program.messages.length
-        const writes = () => program.events('append', '/records/')
+        const writes = () => program.events('append', '/(?:learning/words|notes/index)/')
         const written = writes()
         program.app.request('focus')
         await until(`the pass comes to "${moment}"`, () => {
@@ -296,7 +299,7 @@ for (const [moment, given] of Object.entries(MOMENTS))
         assert.deepEqual([notes, other, copies], [[], early, []])
         if (!early) assert.deepEqual(await shown(file), rows, 'the library is as it was')
         // One by one, before the own folder is back: a full reading of it would mark them again.
-        const waits = new Set(await waitingIn(file))
+        const waits = new Set(await waitingIn(file, library))
         assert.deepEqual(
           unwritten.filter((item) => !waits.has(item)),
           [],

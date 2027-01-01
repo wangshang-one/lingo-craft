@@ -219,7 +219,7 @@ test('F1 a marker is put back only where it is missing', () =>
     for (const content of [
       '{"layout":1,"libr',
       '{"layout":2,"library":"x"}',
-      say({ layout: 1, library: randomUUID() })
+      say({ layout: 2, library: randomUUID() })
     ]) {
       await put(markerOf(a), content)
       assert.equal(await program.app.putBack(), false, content)
@@ -295,12 +295,12 @@ const BETWEEN: Record<string, Between> = {
   'files without a marker arrive in an empty folder': {
     offer: 'start-or-wait',
     answers: ['start', 'wait'],
-    change: (folder) => put(partOf(folder, 'records/x/2026-12.jsonl'), '{"v":1')
+    change: (folder) => put(partOf(folder, 'learning/words/2026-12.x.jsonl'), '{"v":1')
   },
   'the folder of a library arrives before its marker': {
     offer: 'start-or-wait',
     answers: ['start', 'wait'],
-    change: (folder) => put(ownOf(folder, stranger, 'notes/x/1.json'), '{"v":1')
+    change: (folder) => put(partOf(folder, `${stranger}/notes/x/1.json`), '{"v":1')
   },
   'a library of another computer arrives where the marker of a known one was lost': {
     offer: 'recover',

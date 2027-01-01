@@ -206,7 +206,7 @@ export const migrations: readonly Migration[] = [
   },
   {
     // Imported MDict dictionaries (0085). The files live in the source folder under
-    // Lingo Craft/<library>/dictionaries/<dictionary>/<digest>.<role>; this row names them and syncs.
+    // Lingo Craft/dictionaries/<dictionary>/<digest>.<role>; this row names them and syncs.
     version: 7,
     up(db) {
       db.exec(`

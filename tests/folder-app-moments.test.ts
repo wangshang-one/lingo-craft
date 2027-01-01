@@ -18,14 +18,14 @@ import {
 } from './folder-app-support'
 
 // One folder (0136), package 1b, F5: the moments of a pass. A pass is counted by its one walk
-// through the names of `records` in the folder of its library, as the disk was asked for it.
+// through the names of `learning/words` in the folder of its library, as the disk was asked for it.
 
-const FILES = '/(notes|records)/.+\\.jsonl?$'
+const FILES = '/(notes|learning/words)/.+\\.jsonl?$'
 
 for (const moment of ['focus', 'timer', 'saved-note', 'leave', 'full'] as Moment[])
   test(`F5 "${moment}" asks for one pass, which sends what waits`, () =>
     withLibrary(async (program, a) => {
-      await program.word('桜') // so that there is a folder `records` to count by
+      await program.word('桜') // so that there is a folder `learning/words` to count by
       await program.sent()
       await program.note('A', 'neu')
       const [before, messages] = [program.passes(), program.messages.length]
@@ -87,7 +87,7 @@ for (const full of [true, false])
       await program.word('桜')
       await program.sent()
       await program.pass()
-      const go = program.order(['list'], '/records$', 'hold')
+      const go = program.order(['list'], '/learning/words$', 'hold')
       const [passes, messages] = [program.passes(), program.messages.length]
       program.app.request('focus')
       await until('the pass runs', () => program.passes() === passes + 1)
@@ -175,7 +175,7 @@ test('F5 each pass has one message with the state that it found', () =>
       ['missing', () => program.move(a, away)],
       ['ours', () => program.move(away, a)],
       ['other', () => mark(a, randomUUID())],
-      ['newer', () => put(markerOf(a), '{"layout":2,"library":"x"}')],
+      ['newer', () => put(markerOf(a), JSON.stringify({ layout: 3, library }))],
       ['damaged', () => put(markerOf(a), '{"layout":1,"libr')],
       ['arriving', () => removeMarker(a)],
       ['none', () => removePart(a)],
@@ -197,6 +197,7 @@ test('F5 each pass has one message with the state that it found', () =>
     await put(
       ownOf(a, library, `notes/${id}/${nameOfCounts({ [randomUUID()]: 1 })}`),
       noteFileText({
+        library: library,
         id,
         counts: { ...(file.counts as Record<string, number>), [randomUUID()]: 1 },
         savedAt: program.clock.now().toISOString(),
@@ -226,8 +227,8 @@ test('F5 the state changes between passes, by the marker that is put back: the p
 // go only so that the test can end.
 const HANGS: Record<string, [call: 'list' | 'replace' | 'append', file: string]> = {
   'the look at the folder': ['list', '/A$'],
-  'the names of the records': ['list', '/records$'],
-  'the write of a log': ['append', '/records/'],
+  'the names of the records': ['list', '/learning/words$'],
+  'the write of a log': ['append', '/learning/words/'],
   'the write of a note': ['replace', '/notes/']
 }
 for (const [what, [call, file]] of Object.entries(HANGS))
@@ -274,6 +275,7 @@ test('F5 what a pass holds for a newer program is counted while the pass hangs f
     await put(
       ownOf(a, library, `notes/${id}/${nameOfCounts({ [randomUUID()]: 1 })}`),
       noteFileText({
+        library: library,
         id,
         format: 99,
         counts: { [randomUUID()]: 1 },
@@ -282,10 +284,10 @@ test('F5 what a pass holds for a newer program is counted while the pass hangs f
         body: bodyOf('von einem neueren Programm')
       })
     )
-    const go = program.order(['list'], '/records$', 'hold')
-    const calls = program.events('list', '/records$')
+    const go = program.order(['list'], '/learning/words$', 'hold')
+    const calls = program.events('list', '/learning/words$')
     program.app.request('focus')
-    await program.reached('list', '/records$', calls)
+    await program.reached('list', '/learning/words$', calls)
     const { held } = await program.db.call('folder.counts', null)
     assert.equal(held, 1, 'the pass has taken it in before it hangs')
     const status = await program.app.status()

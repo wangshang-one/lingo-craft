@@ -311,7 +311,8 @@ for (const replaced of [false, true])
       syncBuiltinESMExports()
       const changing = watch(app.choose(offer, 'open'))
       const expected = {
-        format: 1,
+        format: 2,
+        former: replaced ? [{ root: a, library: libraryA }] : [],
         root: replaced ? b : a,
         library: replaced ? libraryB : libraryA
       }
@@ -526,9 +527,9 @@ for (const how of ['the closing', 'a change of the folder'] as const)
 
 test('F6 after the pages have answered no new pass begins, and the running one may end', () =>
   withLibrary(async (program, a) => {
-    await program.word('桜') // so that there is a folder `records` to count by
+    await program.word('桜') // so that there is a folder `learning/words` to count by
     await program.sent()
-    const go = program.order(['list'], '/records$', 'hold')
+    const go = program.order(['list'], '/learning/words$', 'hold')
     const passes = program.passes()
     program.app.request('focus')
     await until('the pass runs', () => program.passes() === passes + 1)
@@ -560,7 +561,7 @@ test('F6 after the pages have answered no new pass begins, and the running one m
 const HANGS: Record<string, [calls: Parameters<Program['order']>[0], file: string]> = {
   'the look at the folder': [['list'], '/A$'],
   'the write of a note': [['replace'], '/notes/'],
-  'the write of a log': [['append'], '/records/']
+  'the write of a log': [['append'], '/learning/words/']
 }
 for (const [what, [calls, file]] of Object.entries(HANGS)) {
   test(`F6 a pass that hangs for ever at ${what} is left after 5 seconds, and touches nothing later`, () =>
@@ -1003,7 +1004,7 @@ for (const how of ['closing', 'a change of the folder'])
 // --- the same offer again after a save that failed ----------------------------------------------------
 
 test('R13 a new library was begun and the pages could not save: "lose it" with the same offer goes on with exactly that library', () =>
-  withLibrary(async (program, _, library) => {
+  withLibrary(async (program, a, library) => {
     const b = await program.folder('B')
     await openNote(program, '')
     program.save = async () => false
@@ -1015,7 +1016,12 @@ test('R13 a new library was begun and the pages could not save: "lose it" with t
     assert.equal(await within('It changes', program.app.choose(offer, 'start', true)), 'done')
     assert.deepEqual(await printOfFolder(b), there, 'no second marker')
     assert.equal(program.steps.filter((step) => step === 'marker').length, 1)
-    assert.deepEqual(await program.record(), { format: 1, root: b, library: begun })
+    assert.deepEqual(await program.record(), {
+      format: 2,
+      root: b,
+      library: begun,
+      former: [{ root: a, library }]
+    })
     program.save = async () => true
     await program.again()
     assert.equal(program.db.status.libraryId, begun)

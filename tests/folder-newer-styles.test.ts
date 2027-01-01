@@ -6,11 +6,12 @@ import { createFolderStore } from '../src/main/database/folder-store'
 import { createFolder } from '../src/main/folder'
 import {
   folderHoldsAll,
+  isRecords,
   lineText,
   put,
+  removeLogs,
   rest,
   sameEverywhere,
-  withSum,
   withWorld,
   type Computer,
   type World
@@ -53,8 +54,11 @@ function without(a: Computer, ...unknown: string[]) {
     store: {
       ...store,
       validate: (item, text) =>
-        during('kind' in item && unknown.includes(withSum({ ...item })) ? [item.kind] : [], () =>
-          store.validate(item, text)
+        during(
+          'kind' in item && unknown.includes(lineText({ ...item, library: a.libraryId }))
+            ? [item.kind]
+            : [],
+          () => store.validate(item, text)
         ),
       // Of these kinds nothing else is held in these tests.
       resume: (changes) => during(kinds, () => store.resume(changes)),
@@ -106,6 +110,7 @@ const versionsOf = (a: Computer, id: string) =>
 async function writtenLater(a: Computer, kind: string, id: string) {
   const line = (await a.content()).lines.find((line) => line.kind === kind && line.id === id)!
   return lineText({
+    library: a.libraryId,
     ...line,
     time: new Date(Date.parse(line.time) + 1).toISOString(),
     data: { ...line.data, later: 'more' }
@@ -130,7 +135,7 @@ async function begin(world: World, looks: number) {
 }
 async function hold(a: Computer, ...raws: string[]) {
   const batches = without(a, ...raws)
-  await put(a.part('records/x/later.jsonl'), raws.map((raw) => `${raw}\n`).join(''))
+  await put(a.part('dictionaries/index/x-later.jsonl'), raws.map((raw) => `${raw}\n`).join(''))
   await a.pass()
   assert.deepEqual(heldLines(a), [...raws].sort(), 'only what this program does not know is held')
   return batches
@@ -173,7 +178,19 @@ for (const [what, { looks, kind, act, after }] of Object.entries(CHANGES)) {
         .sort((x, y) => (x.time < y.time ? -1 : 1))
         .at(-1)!
       batches.length = 0
-      await drive.deliver()
+      const bracketed = (await b.content()).lines
+      const words = bracketed.filter(
+        ({ file }) => file.startsWith('learning/words/') && file.endsWith(`.${b.id}.jsonl`)
+      )
+      assert.ok(words.length > 1)
+      await drive.deliver((changes) => changes.filter(({ file }) => file !== a.place(line.file)))
+      // Deliver one mixed log deliberately. Layout 2 routes the regular writers
+      // separately, but the reader must still settle both kinds in one batch.
+      const own = bracketed.filter(({ file }) => file === line.file)
+      await put(
+        a.part(line.file),
+        [words[0], ...own, words.at(-1)!].map(({ raw }) => raw + '\n').join('')
+      )
       await a.pass()
       const batch = batches.find((raws) => raws.includes(line.raw))!
       const place = batch.indexOf(line.raw)
@@ -198,7 +215,7 @@ for (const [what, { looks, kind, act, after }] of Object.entries(CHANGES)) {
       await a.pass({ full: true })
       untouched('when all is read again')
       const files = await a.tree()
-      await rm(a.part('records'), { recursive: true })
+      await removeLogs(a)
       await a.pass({ full: true })
       untouched('with the files gone')
       await a.restart()
@@ -206,7 +223,7 @@ for (const [what, { looks, kind, act, after }] of Object.entries(CHANGES)) {
       await a.pass()
       untouched('after a restart')
       for (const [name, { bytes, modified }] of files)
-        if (name.includes('/records/')) await put(`${a.root}/${name}`, bytes, new Date(modified))
+        if (isRecords(name)) await put(`${a.root}/${name}`, bytes, new Date(modified))
 
       await a.restart()
       await rest(drive, a, b)

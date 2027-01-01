@@ -195,7 +195,8 @@ export function drivePhases(t: Tools): Record<string, () => Promise<void>> {
           .filter((file) => /\.(mdx|css)$/.test(String(file)))
           .map((file) => String(file))
       : []
-    const records = t.part('records')
+    const { library } = JSON.parse(readFileSync(path.join(t.root, 'folder.json'), 'utf8'))
+    const records = t.part('dictionaries/index')
     const lines = new Set(
       existsSync(records)
         ? readdirSync(records, { recursive: true })
@@ -205,7 +206,9 @@ export function drivePhases(t: Tools): Record<string, () => Promise<void>> {
     )
     const matching = data.marks.filter(({ item }) => {
       const current = String(item)
-      const line = current.slice(0, -1) + ',"sum":"' + t.sha(current).slice(0, 16) + '"}'
+      const { v, ...rest } = JSON.parse(current)
+      const bare = JSON.stringify({ v, library, ...rest })
+      const line = bare.slice(0, -1) + ',"sum":"' + t.sha(bare).slice(0, 16) + '"}'
       return data.dictionaries.includes(JSON.parse(current).id) && lines.has(line)
     })
     return {

@@ -276,7 +276,7 @@ test('registrations sync to another computer, which finds the same files by rela
         data: { ...asset.data, relativePath: '../../Windows/x.pdf' }
       })
       await put(
-        path.join(drive.root, placeOf(a.engine.status.libraryId, 'records/foreign/1.jsonl')),
+        path.join(drive.root, placeOf(a.engine.status.libraryId, 'files/index/foreign-1.jsonl')),
         bad + '\n'
       )
       const checked = await pass(b.engine)

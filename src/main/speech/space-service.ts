@@ -1,8 +1,9 @@
+import { libraryRoot } from '../folder/layout'
 import path from 'node:path'
 import { lstat, readFile, unlink, readdir } from 'node:fs/promises'
 import type { DatabaseClient, RecordingInfo } from '../database'
 import type { RecordingFile, SpeechSpaceApi } from '../../shared/contracts/speech-space'
-import { audioName, part, recordingId, removalRefused } from '../folder'
+import { audioName, recordingId, removalRefused } from '../folder'
 import { folderRead } from '../folder-read'
 import { entryOf } from '../cloud-entry'
 import { absent, digestOf } from './audio'
@@ -10,6 +11,7 @@ import { absent, digestOf } from './audio'
 export interface AudioHost {
   database: Promise<DatabaseClient | null>
   speech: (db: DatabaseClient) => string
+  former?: () => Promise<readonly string[]>
   root?: () => Promise<string | null>
   mayWrite?: () => Promise<string | null>
   requestPass?: () => void
@@ -69,7 +71,7 @@ export function createSpeechSpace(deps: AudioHost) {
     return folderRead(async (current) => {
       const root = await deps.root?.()
       if (!root || !current()) return null
-      const base = path.join(root, part, db.status.libraryId)
+      const base = libraryRoot(root)
       if (!(await lstat(root)).isDirectory() || !current()) return null
       const directory = path.join(base, 'recordings')
       const plain = await sizes(directory, (n) => !!recordingId(n), current, all)
@@ -78,7 +80,7 @@ export function createSpeechSpace(deps: AudioHost) {
         : null
       const audio =
         all && current()
-          ? await sizes(path.join(base, 'speech'), (n) => audioName.test(n), current)
+          ? await sizes(path.join(base, 'read-aloud'), (n) => audioName.test(n), current)
           : null
       return { plain, kept, audio }
     }, null)
@@ -173,7 +175,7 @@ export function createSpeechSpace(deps: AudioHost) {
         if (await waits()) return { ok: false, code: 'waiting' }
         const root = await deps.mayWrite?.()
         if (!root) return failed
-        const directory = path.join(root, part, db.status.libraryId, 'recordings')
+        const directory = path.join(libraryRoot(root), 'recordings')
         const plain = await sizes(directory, (name) => recordingId(name) === id, undefined, false)
         if (!plain) return failed
         let removed = false

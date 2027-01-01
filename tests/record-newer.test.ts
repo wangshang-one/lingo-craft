@@ -325,6 +325,7 @@ async function hold({ world, a, b }: Stage, what: readonly Held[]): Promise<void
     assert.ok(line, `${kind} ${id} was written by ${by}`)
     lines.push(
       lineText({
+        library: a.libraryId,
         kind,
         id,
         format: 99,
@@ -336,7 +337,7 @@ async function hold({ world, a, b }: Stage, what: readonly Held[]): Promise<void
       })
     )
   }
-  const log = a.part(`records/${b.id}/${world.newId()}.jsonl`)
+  const log = a.part(`learning/words/${b.id}-${world.newId()}.jsonl`)
   if (lines.length) await put(log, lines.map((line) => `${line}\n`).join(''))
   await a.pass()
   for (const held of what) {

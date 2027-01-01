@@ -7,7 +7,15 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { mkdir, readFile, readdir, rename, rm, writeFile, stat, utimes } from 'node:fs/promises'
 import { hash } from '../src/main/attachments/files'
 import { commandsOf, imagesOf, PNG } from './folder-app-images'
-import { until, ownOf, withLibrary, withTemp, query, namesIn } from './folder-app-support'
+import {
+  until,
+  ownOf,
+  withLibrary,
+  withTemp,
+  query,
+  namesIn,
+  type Program
+} from './folder-app-support'
 import { createDiskFiles, type DiskStep } from '../src/main/folder/disk'
 import { readPart, put, treeOf } from './folder-support'
 import {
@@ -23,6 +31,23 @@ import {
   png
 } from './image-fixtures'
 import { localSteps, driveSteps } from './image-process'
+
+async function imageJournal(program: Program, library: string) {
+  const [{ computer }] = await query<{ computer: string }>(
+    program.databaseOf(library),
+    'SELECT computer FROM folder_state'
+  )
+  return `index/${program.clock.now().toISOString().slice(0, 7)}.${computer}.jsonl`
+}
+
+async function imageFiles(directory: string, journal: string) {
+  const names = await namesIn(directory)
+  assert.deepEqual(
+    names.filter((name) => name.startsWith('index/')),
+    [journal]
+  )
+  return names.filter((name) => name !== journal)
+}
 
 for (const step of localSteps)
   test('I1 kill after ' + step, () =>
@@ -83,7 +108,8 @@ for (const step of driveSteps)
       await die(p, step)
       if (step === 'temporary-written') {
         const directory = path.dirname(file)
-        const names = await namesIn(directory)
+        const journal = await imageJournal(p, picture.reference.libraryId)
+        const names = await imageFiles(directory, journal)
         assert.equal(names.length, 1)
         const temp = path.join(directory, names[0])
         await whole(temp, PNG)
@@ -109,7 +135,10 @@ for (const step of driveSteps)
       await whole(file, PNG)
       if (step === 'temporary-written') {
         await p.pass('full')
-        assert.deepEqual(await namesIn(path.dirname(file)), [path.basename(file)])
+        assert.deepEqual(
+          await namesIn(path.dirname(file)),
+          [path.basename(file), await imageJournal(p, picture.reference.libraryId)].sort()
+        )
       }
       await shown(p, picture)
     })
@@ -200,7 +229,10 @@ for (const shape of ['whole', 'cut', 'wrong', 'locked', 'directory']) {
           await locked(file, async () => {
             for (let attempt = 0; attempt < 8; attempt++) {
               await refused()
-              assert.deepEqual(await namesIn(path.dirname(file)), [path.basename(file)])
+              assert.deepEqual(
+                await namesIn(path.dirname(file)),
+                [path.basename(file), await imageJournal(p, picture.reference.libraryId)].sort()
+              )
             }
             await shown(p, picture)
           })
@@ -232,8 +264,9 @@ test(
       const pic = await paste(p)
       const file = published(root, pic)
       const directory = path.dirname(file)
+      const journal = await imageJournal(p, pic.reference.libraryId)
       const temps = async () =>
-        (await namesIn(directory)).filter((name) => name !== path.basename(file))
+        (await imageFiles(directory, journal)).filter((name) => name !== path.basename(file))
       await put(file, PNG.subarray(0, 17))
       const before = p.events('thread', 'temporary removal', 'stands')
       let leftover: string | undefined
@@ -280,7 +313,9 @@ test('I7 failed cleanup never adds another temporary image and retry delivers it
     // Refuse a flush after creation and refuse the cleanup as well.
     const writes = p.events('thread', 'flushed', 'stands')
     const directory = path.dirname(file)
-    const others = async () => (await namesIn(directory)).filter((n) => n !== path.basename(file))
+    const journal = await imageJournal(p, pic.reference.libraryId)
+    const others = async () =>
+      (await imageFiles(directory, journal)).filter((n) => n !== path.basename(file))
     for (let i = 0; i < 8; i++) {
       const result = await p.pass()
       assert.equal(result.waiting, 1)
@@ -455,7 +490,10 @@ test('I11 refused, cancelled and prepared only stay private, a chosen file gives
       [answer.asset.assetId]
     )
     assert.ok(lines[0].raw.includes('旅.png'))
-    assert.deepEqual(await namesIn(ownOf(root, lib, 'images')), [hash(PNG) + '.png'])
+    assert.deepEqual(
+      await namesIn(ownOf(root, lib, 'images')),
+      [hash(PNG) + '.png', await imageJournal(p, lib)].sort()
+    )
     for (const { bytes } of (await treeOf(root)).values()) {
       const text = bytes.toString().replaceAll('\\\\', '/').replaceAll('\\', '/')
       assert.ok(!text.toLowerCase().includes(p.directory.replaceAll('\\', '/').toLowerCase()))
@@ -647,7 +685,13 @@ for (const arrival of ['directory', 'locked']) {
             assert.equal(status.waiting, 1)
             assert.deepEqual(status.skipped, [{ file, reason: 'refused' }])
             await whole(waitingFile(p, pic), PNG)
-            assert.deepEqual(await readdir(path.dirname(file)), [path.basename(file)])
+            assert.deepEqual(
+              (await readdir(path.dirname(file))).sort(),
+              [path.basename(file), 'index'].sort()
+            )
+            assert.deepEqual(await namesIn(path.join(path.dirname(file), 'index')), [
+              path.basename(await imageJournal(p, pic.reference.libraryId))
+            ])
           }
           if (arrival === 'directory') {
             await refused()
@@ -704,12 +748,18 @@ for (const fault of ['kill', 'refuse flush']) {
       }
       await whole(local, PNG)
       await whole(file, PNG)
-      assert.deepEqual(await namesIn(path.dirname(file)), [path.basename(file)])
+      assert.deepEqual(
+        await namesIn(path.dirname(file)),
+        [path.basename(file), await imageJournal(p, pic.reference.libraryId)].sort()
+      )
       if (fault === 'kill') await p.open()
       else assert.equal((await p.pass()).waiting, 0)
       await whole(file, PNG)
       assert.ok(!existsSync(local))
-      assert.deepEqual(await namesIn(path.dirname(file)), [path.basename(file)])
+      assert.deepEqual(
+        await namesIn(path.dirname(file)),
+        [path.basename(file), await imageJournal(p, pic.reference.libraryId)].sort()
+      )
     })
   )
 }
@@ -738,7 +788,10 @@ for (const { mime, ext, fixture } of imageFormats)
       assert.equal((await p.pass()).waiting, 0)
       const directory = ownOf(root, library, 'images')
       const name = hash(bytes) + '.' + ext
-      assert.deepEqual(await namesIn(directory), [name])
+      assert.deepEqual(
+        await namesIn(directory),
+        [name, await imageJournal(p, pic.reference.libraryId)].sort()
+      )
       assert.deepEqual(await readFile(path.join(directory, name)), bytes)
       assert.ok(!existsSync(waitingFile(p, pic)))
     })

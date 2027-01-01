@@ -127,14 +127,14 @@ async function recordedChoiceSurvives(root: string, entry: string) {
   const selected = path.join(root, 'replacement library')
   const restart = path.join(home, 'restart-requested')
   const library = randomUUID()
-  const recording = 'Lingo Craft/' + library + '/recordings/' + randomUUID() + '.wav'
+  const recording = 'Lingo Craft/recordings/' + randomUUID() + '.wav'
   const disposableOldVersion = path.join(program, 'app-1.8.99')
   await putFiles(previous, {
-    'Lingo Craft/vault.json': JSON.stringify({ layout: 1, library }),
+    'Lingo Craft/vault.json': JSON.stringify({ layout: 2, library }),
     [recording]: 'the old library has the only copy of this recording'
   })
   await putFiles(path.join(home, 'profile'), {
-    'folder.json': JSON.stringify({ format: 1, root: previous, library })
+    'folder.json': JSON.stringify({ format: 2, root: previous, library, former: [] })
   })
   await mkdir(selected)
   await serve(

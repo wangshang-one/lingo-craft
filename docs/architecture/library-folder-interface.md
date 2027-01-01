@@ -102,6 +102,10 @@ readonly former: readonly { readonly place: string; readonly left: number; reado
 readonly foreign: number // files of the library folder with something of another library
 ```
 
+## The choice of the folder
+
+`folder.json` has `former: { root, library }[]` (an entry of format 1 has none). `FolderApp.former()` gives the roots of the open library. Every change of root or library notes the pair that is left, each once, and drops the pair that is opened. `look(waiting?, find?)`: with `find` the pick is for the open library, which is missing, and another one gives `{ kind: 'refused', state: 'other' }`; without it another library is offered as today. The page calls it with `find` from "选择" beside "找不到资料库。" and without it from "改用别的资料库".
+
 ## Who else builds paths
 
 The dictionaries (`dictionaries/service.ts`), the recordings that are played (`speech`), the space that read-aloud takes, and the drive use `libraryRoot` and the names above. Nobody builds a path with the id of the library but the reader of former places.

@@ -222,6 +222,7 @@ export interface StartOptions {
   readonly deviceId: string
   readonly backupDirectory: string
   readonly libraryId?: string
+  readonly former?: readonly string[]
   readonly folderRoot?: string
   readonly speech?: string
   readonly images?: string
@@ -236,6 +237,7 @@ export async function startDatabase(options: StartOptions): Promise<DatabaseClie
     deviceId: options.deviceId,
     backupDirectory: options.backupDirectory,
     ...(options.libraryId ? { libraryId: options.libraryId } : {}),
+    former: options.former,
     speech: options.speech,
     ...(options.images ? { images: options.images } : {}),
     ...(options.folderRoot ? { folderRoot: options.folderRoot } : {})

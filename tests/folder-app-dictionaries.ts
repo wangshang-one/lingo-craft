@@ -24,7 +24,7 @@ export const folderOf = (mayWrite: () => Promise<string | null>, asked?: () => P
 
 // Decision 1: the files of dictionaries lie in the folder of their library, each dictionary in a
 // folder of its own.
-export const DICTIONARIES = /^Lingo Craft\/[^/]+\/dictionaries\//
+export const DICTIONARIES = /^Lingo Craft\/dictionaries\/(?!index\/)/
 export function threadHere(): DictionaryWorker {
   const opened = new Set<string>()
   return {

@@ -162,7 +162,7 @@ async function step(name: string, test: () => Promise<void>) {
 async function seed() {
   const binding = JSON.parse(await readFile(path.join(root!, 'folder.json'), 'utf8'))
   assert.equal(binding.library, library)
-  published = path.join(binding.root, 'Lingo Craft', library!)
+  published = path.join(binding.root, 'Lingo Craft')
   const device = await loadDeviceId(path.join(root!, 'device.json'))
   const engine = await openEngine({
     file: db,
@@ -206,7 +206,9 @@ async function seed() {
 
 async function pureOpening() {
   const bytes = mp3(11)
-  const file = asset('speech/' + digest('a prior spoken request') + '.' + digest(bytes) + '.mp3')
+  const file = asset(
+    'read-aloud/' + digest('a prior spoken request') + '.' + digest(bytes) + '.mp3'
+  )
   await put(file, bytes)
   await pass()
   const before = passes
@@ -358,6 +360,7 @@ async function deletionAndLabels() {
     const device = randomUUID()
     const time = new Date().toISOString()
     const raw = lineText({
+      library: library!,
       kind: 'recording-keep',
       id: completed,
       device,
@@ -365,7 +368,7 @@ async function deletionAndLabels() {
       change: randomUUID(),
       data: { kept: true }
     })
-    await put(asset('records/' + device + '/' + time.slice(0, 7) + '.jsonl'), raw + '\n')
+    await put(asset('learning/speaking/' + time.slice(0, 7) + '.' + device + '.jsonl'), raw + '\n')
     await pass()
     assert.equal((await latest()).keep, 'yes')
   }

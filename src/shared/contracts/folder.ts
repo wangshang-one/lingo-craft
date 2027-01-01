@@ -1,9 +1,11 @@
 export type Moment = 'start' | 'focus' | 'timer' | 'saved-note' | 'leave' | 'full'
 type VaultState =
-  | { kind: 'ours' | 'none' | 'arriving' | 'newer' | 'missing' | 'unreadable' }
+  | { kind: 'older' | 'ours' | 'none' | 'arriving' | 'newer' | 'missing' | 'unreadable' }
   | { kind: 'other'; libraryId: string }
 type Skip = { file: string; line?: number; reason: 'unopened' | 'newer' | 'damaged' | 'refused' }
 export interface PassReport {
+  readonly former: readonly { place: string; left: number; waiting: number }[]
+  readonly foreign: number
   state: VaultState['kind']
   waiting: number
   notes: readonly string[]
@@ -23,6 +25,9 @@ export interface DriveWaiting {
   readonly saved: boolean
 }
 export interface FolderStatus {
+  readonly former?: PassReport['former']
+  readonly foreign?: number
+  readonly report?: number
   readonly drive: DriveStatus
   readonly root: string | null
   readonly library: string | null // null with a root: the first choice waits
@@ -41,7 +46,12 @@ export type FolderMessage = Pick<PassReport, 'notes' | 'other' | 'copies'> & {
 }
 // What the folder at `path` allows.
 export type Offer =
-  | { readonly kind: 'open' | 'recover'; readonly path: string; readonly library: string } // recover: known here, its marker is lost
+  | {
+      readonly kind: 'open' | 'recover'
+      readonly path: string
+      readonly library: string
+      readonly find?: true
+    } // recover: known here, its marker is lost
   | { readonly kind: 'start-or-wait'; readonly path: string }
   | {
       readonly kind: 'refused'
@@ -53,13 +63,15 @@ export interface FolderApi {
   language(locale: import('./preferences').UiLocale): Promise<void>
   status(): Promise<FolderStatus>
   noted(upTo: number): Promise<void>
-  look(waiting?: true): Promise<Offer | null>
+  look(waiting?: true, find?: true): Promise<Offer | null>
   cancel(): Promise<boolean>
   choose(
     offer: Offer,
     answer: 'open' | 'start' | 'wait',
     lose?: true
   ): Promise<'done' | 'not-saved' | 'refused' | 'failed'>
+  convert(): Promise<'done' | 'refused' | 'failed'>
+  release(report?: number): Promise<'done' | 'refused' | 'failed'>
   putBack(): Promise<boolean>
   request(moment: 'full' | 'saved-note' | 'leave'): Promise<void>
   onChooseRequested(listener: () => void): () => void

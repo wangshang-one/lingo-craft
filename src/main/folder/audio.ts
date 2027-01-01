@@ -67,7 +67,12 @@ export function createAudioPass(
       mp3.filter((name) => audioName.test(name)).length
     )
   }
-  async function pass(skipped: Skip[], mayChange: () => Promise<boolean>, complete: boolean) {
+  async function pass(
+    skipped: Skip[],
+    mayChange: () => Promise<boolean>,
+    complete: boolean,
+    former: ReadonlySet<string> | null
+  ) {
     if (!speech || !active()) return
     const computer = store.computer()
     async function listing(dir: string) {
@@ -225,6 +230,8 @@ export function createAudioPass(
               else if (
                 info.kept &&
                 !uncertain &&
+                former !== null &&
+                !former.has(id) &&
                 (info.seen || copies.size) &&
                 (await mayChange()) &&
                 valid()
@@ -270,7 +277,7 @@ export function createAudioPass(
     }
     await recordings()
     if (!active()) return
-    const remote = path.join(base, 'speech')
+    const remote = path.join(base, 'read-aloud')
     const listed = await listing(remote)
     if (!listed) return
     const output = publisher(remote, listed, computer, files, skipped, mayChange, active)

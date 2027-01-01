@@ -1016,12 +1016,13 @@ export function picturePhases(t: Tools): Record<string, () => Promise<void>> {
       title: ''
     }
     const device = randomUUID()
-    const log = part('records', device, '2026-12.jsonl')
+    const log = part('images/index', `2026-12.${device}.jsonl`)
     const record = () => {
       mkdirSync(path.dirname(log), { recursive: true })
       writeFileSync(
         log,
         lineText({
+          library: library(),
           kind: 'managed-asset',
           id: assetId,
           device,
@@ -1048,7 +1049,15 @@ export function picturePhases(t: Tools): Record<string, () => Promise<void>> {
       mkdirSync(folder, { recursive: true })
       writeFileSync(
         path.join(folder, nameOfCounts(counts)),
-        noteFileText({ id, counts, device, title, body, savedAt: new Date().toISOString() }),
+        noteFileText({
+          library: library(),
+          id,
+          counts,
+          device,
+          title,
+          body,
+          savedAt: new Date().toISOString()
+        }),
         { flag: 'wx' }
       )
       return id

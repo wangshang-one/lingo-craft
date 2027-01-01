@@ -191,7 +191,7 @@ for (const retained of ['app-1.0.0', 'update']) {
           const library = 'c54e412c-6a36-426a-bc27-8fc946278479'
           await putFiles(program, {
             [retained + '/resources/app.asar']: 'other files in the preserved folder',
-            [part + library + '/recordings/only-copy.wav']: 'unique recording',
+            [part + 'recordings/only-copy.wav']: 'unique recording',
             'app-1.8.99/resources/app.asar': 'old application',
             'app-1.8.99/Lingo Craft.exe': 'old executable',
             ...(retained === 'update'
@@ -200,7 +200,7 @@ for (const retained of ['app-1.0.0', 'update']) {
           })
           if (marker)
             await putFiles(program, {
-              [part + 'vault.json']: JSON.stringify({ layout: 1, library })
+              [part + 'vault.json']: JSON.stringify({ layout: 2, library })
             })
           const before = await inventory(root)
           await clean(program, feed)

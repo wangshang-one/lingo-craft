@@ -6,8 +6,8 @@ import type { DatabaseEngine } from '../src/main/database/connection'
 import { createFolderStore } from '../src/main/database/folder-store'
 import { createDiskFiles, createFolder, startVault } from '../src/main/folder'
 
-// Independent databases see the same files immediately. Each pass reads the
-// whole folder, even when two saves have the same file size and timestamp.
+// Independent databases share one layout-2 root. Each pass reads the whole
+// library, even when two saves have the same file size and timestamp.
 export function sharedFolder(directory: string) {
   const root = path.join(directory, 'exchange')
   const files = createDiskFiles()

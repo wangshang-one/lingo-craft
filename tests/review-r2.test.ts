@@ -282,7 +282,7 @@ test('R2: retractions may arrive before their answers; legacy answer and setting
       await incoming.folder(b.engine)
       const foreign = path.join(
         incoming.root,
-        placeOf(b.engine.status.libraryId, 'records/foreign')
+        placeOf(b.engine.status.libraryId, 'learning/exercises')
       )
       const undo = lines.filter((line) => line.kind === 'review-retraction')
       const following = lines.filter((line) => line.kind !== 'review-retraction')
@@ -328,8 +328,11 @@ test('R2: retractions may arrive before their answers; legacy answer and setting
         }
       }
       await put(
-        path.join(drive.root, placeOf(a.engine.status.libraryId, 'records/foreign/old.jsonl')),
-        lineText(record) + '\n'
+        path.join(
+          drive.root,
+          placeOf(a.engine.status.libraryId, 'learning/exercises/foreign-old.jsonl')
+        ),
+        lineText({ ...record, library: a.engine.status.libraryId }) + '\n'
       )
       const report = await drive.pass(a.engine)
       assert.deepEqual(report.skipped, [])

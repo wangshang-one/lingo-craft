@@ -13,7 +13,6 @@ import {
   lineText,
   nameOfCounts,
   noteFileText,
-  placeOf,
   printOf,
   put,
   savedFrom,
@@ -25,11 +24,8 @@ import {
   type World
 } from './folder-support'
 
-// One folder (0136): "A library reads, writes and removes only in the folder with its own id. A
-// drive brings files one by one, so notes of another library can come before the marker that
-// names it; they lie in its own folder and are never taken in here." What lies elsewhere in
-// `Lingo Craft/` is an unknown file. (Every test of folder-*.test.ts checks at its end, too, that
-// the disk was asked for nothing but the marker and the folder of the own library.)
+// A drive can deliver files before their library's marker. The envelope protects
+// the files and the database while the directory contains both libraries.
 
 const old = new Date('2020-02-02T02:02:02.000Z')
 const printed = async (root: string) => printOf(await treeOf(root), true)
@@ -131,27 +127,24 @@ test('F1 the marker of another library comes before its files, or after them: th
     c.purgeNote(c.notes().find(({ text }) => text === '乙の本文')!.id)
     await settle(c)
     for (const { file, raw } of mine.notes)
-      assert.equal(
-        await readFile(path.join(root, placeOf(a.libraryId, file)), 'utf8'),
-        raw,
-        'A stays as it was'
-      )
+      assert.equal(await readFile(c.part(file), 'utf8'), raw, 'A stays as it was')
     // The marker of A is there again, and A goes on beside B.
     await put(
       path.join(root, PART, 'vault.json'),
-      JSON.stringify({ layout: 1, library: a.libraryId })
+      JSON.stringify({ layout: 2, library: a.libraryId })
     )
-    const there = await printed(path.join(root, placeOf(b.libraryId)))
+    const theirs = [...(await b.tree()).keys()].filter((file) => file !== b.place('vault.json'))
+    const there = await only(root, theirs)
     a.root = root
     await a.restart()
     await settle(a)
     assert.deepEqual(a.texts(), ['待つ本文', '甲の捨てた本文', '甲の本文'].sort())
-    assert.deepEqual(await printed(path.join(root, placeOf(b.libraryId))), there, 'B stays')
+    assert.deepEqual(await only(root, theirs), there, 'B stays')
     await folderHoldsAll(a, 'fresh')
   }))
 
-// Files as they lay before there was a folder for each library, and as another program could
-// put them there: whole ones, that speak of the notes of this library.
+// Files under an unrecognized tree, with valid records and exactly the name of an
+// owned note. An unrelated directory is neither a present nor a former place.
 async function direct(world: World, a: Computer, id: string): Promise<string[]> {
   const { file, sum: _, ...mine } = await lying(a, id)
   const counts = { ...mine.counts, [world.newId()]: 1 }
@@ -163,8 +156,9 @@ async function direct(world: World, a: Computer, id: string): Promise<string[]> 
     [`notes/${id}/${nameOfCounts(counts)}`]: noteFileText(
       savedFrom(mine, { counts, savedAt: time, body: bodyOf('よその続き') })
     ),
-    [`records/${a.id}/2026-12.jsonl`]: `${lineText({ ...line, kind: 'note', data: { trashed: true } })}\n`,
+    [`records/${a.id}/2026-12.jsonl`]: `${lineText({ library: a.libraryId, ...line, kind: 'note', data: { trashed: true } })}\n`,
     'records/x/2026-12.jsonl': `${lineText({
+      library: a.libraryId,
       ...line,
       kind: 'note-deletion',
       data: { counts, from: null }
@@ -174,11 +168,11 @@ async function direct(world: World, a: Computer, id: string): Promise<string[]> 
     [`.~vault.json.${world.newId()}.tmp`]: '{"layo'
   }
   for (const [name, content] of Object.entries(files))
-    await put(path.join(a.root, PART, name), content, old)
-  return Object.keys(files).map((name) => `${PART}/${name}`)
+    await put(path.join(a.root, PART, 'unrecognized', name), content, old)
+  return Object.keys(files).map((name) => `${PART}/unrecognized/${name}`)
 }
 
-test('F1 files directly in Lingo Craft/notes and Lingo Craft/records are neither read nor changed nor removed', () =>
+test('F1 files under an unrecognized tree in Lingo Craft are neither read nor changed nor removed', () =>
   withWorld(async (world) => {
     const a = await world.computer('A')
     const id = a.createNote('題', '自分の本文')
@@ -221,7 +215,9 @@ test('F1 the marker is not put back while the folder of another library lies the
     const texts = a.texts()
     await rm(a.part('vault.json'))
     for (const mine of ['with the own folder', 'with nothing of the own']) {
-      if (mine === 'with nothing of the own') await rm(a.part(), { recursive: true })
+      if (mine === 'with nothing of the own')
+        for (const file of (await a.tree()).keys())
+          if (!theirs.includes(file)) await rm(path.join(a.root, file))
       const before = await printed(a.root)
       assert.equal((await a.folder.pass()).state, 'arriving', mine)
       assert.equal(await a.folder.putVaultBack(), false, `${mine}: its marker can be on the way`)
@@ -229,7 +225,6 @@ test('F1 the marker is not put back while the folder of another library lies the
       assert.deepEqual(await printed(a.root), before, `${mine}: nothing is written`)
     }
     for (const name of theirs) await rm(path.join(a.root, name))
-    await rm(path.join(a.root, placeOf(b.libraryId)), { recursive: true, force: true })
     assert.equal(await a.folder.putVaultBack(), true, 'it has gone again')
     await settle(a)
     assert.deepEqual(a.texts(), texts)
@@ -243,7 +238,7 @@ test('F1 the marker is not put back while the empty folder of another library li
     a.createNote('甲', '甲の本文')
     await settle(a)
     const texts = a.texts()
-    const theirs = path.join(a.root, placeOf(world.newId()))
+    const theirs = path.join(a.root, PART, world.newId())
     await rm(a.part('vault.json'))
     for (const inside of ['', 'notes', 'records']) {
       await mkdir(path.join(theirs, inside), { recursive: true })

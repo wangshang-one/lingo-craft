@@ -199,7 +199,9 @@ for (const native of [false, true]) {
           const id = computer.speak('keep on the other computer', recording)
           const plain = computer.part('recordings/' + id + '.wav')
           const kept = computer.part('recordings/kept/' + id + '.' + randomUUID() + '.wav')
-          const speech = computer.part('speech/' + 'a'.repeat(64) + '.' + 'b'.repeat(64) + '.mp3')
+          const speech = computer.part(
+            'read-aloud/' + 'a'.repeat(64) + '.' + 'b'.repeat(64) + '.mp3'
+          )
           await put(plain, audio)
           await put(kept, audio)
           await put(speech, Buffer.from('MP3 fixture bytes'))
@@ -239,8 +241,8 @@ for (const native of [false, true]) {
       temporary(async (root) => {
         const library = randomUUID()
         const marker = 'Lingo Craft/vault.json'
-        const recording = 'Lingo Craft/' + library + '/recordings/' + randomUUID() + '.wav'
-        await put(path.join(root, marker), JSON.stringify({ layout: 1, library }))
+        const recording = 'Lingo Craft/recordings/' + randomUUID() + '.wav'
+        await put(path.join(root, marker), JSON.stringify({ layout: 2, library }))
         await put(path.join(root, recording), audio)
         await withListing(
           root,
@@ -304,7 +306,7 @@ test('15: a real junction is neither traversed by the scanner nor accepted in pl
     const chosen = path.join(root, 'chosen')
     const library = randomUUID()
     await put(path.join(ref, 'external.pdf'), 'outside')
-    await put(path.join(ref, 'vault.json'), JSON.stringify({ layout: 1, library }))
+    await put(path.join(ref, 'vault.json'), JSON.stringify({ layout: 2, library }))
     await mkdir(chosen)
     try {
       await symlink(
@@ -330,7 +332,7 @@ test('15: a real file symlink is not material and is refused as a vault marker',
     const chosen = path.join(root, 'chosen')
     const target = path.join(root, 'target')
     const library = randomUUID()
-    await put(target, JSON.stringify({ layout: 1, library }))
+    await put(target, JSON.stringify({ layout: 2, library }))
     await mkdir(path.join(chosen, 'Lingo Craft'), { recursive: true })
     try {
       await symlink(target, path.join(chosen, 'Linked.pdf'), 'file')
@@ -382,8 +384,8 @@ for (const code of ['ENOENT', 'EACCES'] as const) {
     temporary(async (root) => {
       const library = randomUUID()
       const marker = path.join(root, 'Lingo Craft', 'vault.json')
-      const file = path.join(root, 'Lingo Craft', library, 'recordings', randomUUID() + '.wav')
-      await put(marker, JSON.stringify({ layout: 1, library }))
+      const file = path.join(root, 'Lingo Craft', 'recordings', randomUUID() + '.wav')
+      await put(marker, JSON.stringify({ layout: 2, library }))
       await put(file, audio)
       await withListing(root, [file], false, async () => {
         const real = fs.lstatSync

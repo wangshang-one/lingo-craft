@@ -64,9 +64,9 @@ function watchedFiles(t: TestContext) {
   const root = path.join(fixture, 'chosen')
   const library = randomUUID()
   const app = path.join(root, 'Lingo Craft')
-  const records = path.join(app, library, 'records', randomUUID())
+  const records = path.join(app, 'learning', 'words')
   mkdirSync(records, { recursive: true })
-  writeFileSync(path.join(app, 'vault.json'), JSON.stringify({ layout: 1, library }))
+  writeFileSync(path.join(app, 'vault.json'), JSON.stringify({ layout: 2, library }))
   return { fixture, root, app, records, library }
 }
 
@@ -238,8 +238,7 @@ test(
     skip: process.platform !== 'win32' && 'SKIP: this fixture requires Windows subst'
   },
   async (t) => {
-    const { root, records } = watchedFiles(t)
-    const library = path.basename(path.dirname(path.dirname(records)))
+    const { root, library } = watchedFiles(t)
     const { load } = await import('koffi')
     const kernel = load('kernel32.dll')
     let occupied: number
@@ -360,13 +359,14 @@ test('8: real recursive watching sees an append, a new file and replacement in a
   const root = mkdtempSync(path.join(temp, 'lingo-drive-watch-'))
   try {
     const library = randomUUID()
-    const records = path.join(root, 'Lingo Craft', library, 'records', randomUUID())
-    const file = path.join(records, '2026-12.jsonl')
+    const records = path.join(root, 'Lingo Craft', 'learning', 'words')
+    const computer = randomUUID()
+    const file = path.join(records, `2026-12.${computer}.jsonl`)
     const staging = path.join(root, 'staging')
     mkdirSync(records, { recursive: true })
     writeFileSync(
       path.join(root, 'Lingo Craft', 'vault.json'),
-      JSON.stringify({ layout: 1, library })
+      JSON.stringify({ layout: 2, library })
     )
     writeFileSync(file, 'first')
     writeFileSync(staging, 'replacement')
@@ -374,7 +374,7 @@ test('8: real recursive watching sees an append, a new file and replacement in a
     // cannot satisfy the assertion about the next one.
     for (const change of [
       () => writeFileSync(file, ' appendix', { flag: 'a' }),
-      () => writeFileSync(path.join(records, '2026-11.jsonl'), 'new file'),
+      () => writeFileSync(path.join(records, `2026-11.${computer}.jsonl`), 'new file'),
       () => renameSync(staging, file)
     ]) {
       let changed = false
@@ -411,14 +411,20 @@ for (const method of ['native parent exchange', 'root redirected at the adapters
       t.after(() => rmSync(fixture, { recursive: true, force: true }))
       const library = randomUUID()
       const relative = path.join('Lingo Craft', 'vault.json')
+      const marker = JSON.stringify({ layout: 2, library })
+      const versions = new Map(
+        ['old', 'new', 'old 1', 'old 2', 'new pending'].map(
+          (label, index) => [label, marker + ' '.repeat(index)] as const
+        )
+      )
       const first = path.join(fixture, 'first', 'chosen')
       const second = path.join(fixture, 'second', 'chosen')
       for (const [folder, bytes] of [
         [first, 'old'],
         [second, 'new']
       ] as const) {
-        mkdirSync(path.join(folder, 'Lingo Craft', library), { recursive: true })
-        writeFileSync(path.join(folder, relative), bytes)
+        mkdirSync(path.join(folder, 'Lingo Craft'), { recursive: true })
+        writeFileSync(path.join(folder, relative), versions.get(bytes)!)
       }
       const alias = path.join(fixture, 'alias')
       const redirected = method === 'root redirected at the adapters'
@@ -485,8 +491,10 @@ for (const method of ['native parent exchange', 'root redirected at the adapters
         drive: () => ({ name: 'Fixture' }),
         ask(file) {
           const bytes = readFileSync(file, 'utf8')
-          seen.push(bytes)
-          return bytes === 'new pending' ? 'unconfirmed' : 'confirmed'
+          const version = [...versions].find(([, written]) => written === bytes)?.[0]
+          assert.ok(version)
+          seen.push(version)
+          return version === 'new pending' ? 'unconfirmed' : 'confirmed'
         }
       }
       let changes = 0
@@ -521,12 +529,12 @@ for (const method of ['native parent exchange', 'root redirected at the adapters
         await turn()
         assert.deepEqual(drive.status(), confirmed)
         assert.deepEqual(seen, ['old'])
-        writeFileSync(path.join(first, relative), 'old 1')
+        writeFileSync(path.join(first, relative), versions.get('old 1')!)
         await until(() => changes > 0)
         assert.deepEqual(drive.status(), unknown)
         const previous = exchange()
         const before = changes
-        writeFileSync(path.join(previous, relative), 'old 2')
+        writeFileSync(path.join(previous, relative), versions.get('old 2')!)
         await until(
           () => changes > before,
           'the original directory did not report its second write'
@@ -546,7 +554,7 @@ for (const method of ['native parent exchange', 'root redirected at the adapters
         assert.deepEqual(drive.status(), unknown)
         assert.equal(stops, 1)
         assert.deepEqual(await drive.settle(), unknown)
-        writeFileSync(path.join(target, relative), 'new pending')
+        writeFileSync(path.join(target, relative), versions.get('new pending')!)
         await tick(9999)
         assert.equal(starts, 1)
         await tick(1)

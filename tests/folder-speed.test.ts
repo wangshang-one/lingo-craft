@@ -21,6 +21,7 @@ test('speed: a first start with many notes and lines, and a pass with nothing ne
       await put(
         a.part(`notes/${id}/${nameOfCounts(counts)}`),
         noteFileText({
+          library: a.libraryId,
           id,
           counts,
           savedAt: world.iso(-index * 60_000),
@@ -39,6 +40,7 @@ test('speed: a first start with many notes and lines, and a pass with nothing ne
       const line =
         index % 20 === 0
           ? lineText({
+              library: a.libraryId,
               ...common,
               kind: 'language-entry',
               id: entry,
@@ -52,12 +54,14 @@ test('speed: a first start with many notes and lines, and a pass with nothing ne
             })
           : index % 20 === 1
             ? lineText({
+                library: a.libraryId,
                 ...common,
                 kind: 'entry-save',
                 id: world.newId(),
                 data: { entryId: entry, savedAt: time }
               })
             : lineText({
+                library: a.libraryId,
                 ...common,
                 kind: 'word-example',
                 id: world.newId(),
@@ -78,7 +82,7 @@ test('speed: a first start with many notes and lines, and a pass with nothing ne
       months.set(month, list)
     }
     for (const [month, list] of months)
-      await put(a.part(`records/${writer}/${month}.jsonl`), `${list.join('\n')}\n`)
+      await put(a.part(`learning/words/${month}.${writer}.jsonl`), `${list.join('\n')}\n`)
 
     const measure = async (what: string, options?: { full: boolean }) => {
       const before = performance.now()

@@ -155,7 +155,10 @@ test('S3 upgrades an existing format-14 library, preserving old unsourced attemp
         time: new Date(Date.parse(legacy.time) + 1).toISOString()
       })
       await put(
-        path.join(drive.root, placeOf(current.status.libraryId, 'records/foreign/old.jsonl')),
+        path.join(
+          drive.root,
+          placeOf(current.status.libraryId, 'learning/speaking/foreign-old.jsonl')
+        ),
         older + '\n'
       )
       const report = await drive.pass(current)

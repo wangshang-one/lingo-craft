@@ -120,7 +120,7 @@ test('A11 an incomplete list or intake, or a damaged current copy, permits no re
     p.clock.tick(DAY) // From now on the old name is due. Every attempt below is on this date.
     for (const [command, file] of [
       ['names', '/recordings$'],
-      ['read', '/records/.+[.]jsonl$']
+      ['read', '/learning/speaking/.+[.]jsonl$']
     ] as const) {
       // The real list/read runs, but a late enumeration/intake error cannot be scheduled
       // on the local volume. Refuse its answer at the actual worker disk port.
@@ -255,7 +255,7 @@ for (const change of [
           if (change === 'waiting') await put(waiting(p, id), request.audio)
           if (change === 'foreign marker') await mark(root, randomUUID())
           if (change === 'higher layout')
-            await put(markerOf(root), JSON.stringify({ layout: 2, library }))
+            await put(markerOf(root), JSON.stringify({ layout: 3, library }))
           if (change === 'unknown file') await put(unknown, request.audio)
           if (change.startsWith('newer')) {
             await newer(

@@ -53,13 +53,13 @@ test(
     const library = randomUUID()
     const directory = path.join(root, 'Lingo Craft')
     const marker = path.join(directory, 'vault.json')
-    const records = path.join(directory, library, 'records', randomUUID())
-    const file = path.join(records, '2026-12.jsonl')
+    const records = path.join(directory, 'learning', 'words')
+    const file = path.join(records, `2026-12.${randomUUID()}.jsonl`)
     const options = { encoding: 'utf8', windowsHide: true, timeout: 10_000 } as const
     let registered: Awaited<ReturnType<typeof registerTestDrive>> | undefined
     try {
       mkdirSync(records, { recursive: true })
-      writeFileSync(marker, JSON.stringify({ layout: 1, library }))
+      writeFileSync(marker, JSON.stringify({ layout: 2, library }))
       writeFileSync(file, '')
       registered = await registerTestDrive(root)
       registered.mark(marker)

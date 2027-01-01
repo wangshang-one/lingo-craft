@@ -41,13 +41,17 @@ export function createImagePass(
     return store.imageRecords(names)
   }
 
-  async function pass(skipped: Skip[], mayChange: () => Promise<boolean>) {
+  async function pass(
+    skipped: Skip[],
+    mayChange: () => Promise<boolean>,
+    former: ReadonlySet<string> | null
+  ) {
     let entries
     try {
       entries = await files.names(directory)
       // No images/ means an empty list only with its parent still readable.
       if (!entries) {
-        const parent = await files.names(base)
+        const parent = await files.list(base)
         if (!parent || parent.some((entry) => entry.name === 'images')) entries = undefined
       }
     } catch {
@@ -57,7 +61,11 @@ export function createImagePass(
     if (!(await mayChange())) return
     const listed = new Set((entries ?? []).filter((e) => e.file).map((e) => e.name))
     if (entries !== undefined)
-      store.seenImages(new Set([...listed].filter((name) => picture.test(name))), true)
+      store.seenImages(
+        new Set([...listed].filter((name) => picture.test(name))),
+        former !== null,
+        former ?? undefined
+      )
     const output = publisher(directory, listed, store.computer(), files, skipped, mayChange, active)
     const local = await waiting()
     if (!active()) return

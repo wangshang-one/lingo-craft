@@ -37,7 +37,7 @@ export interface DatabaseStatus {
 
 export interface DatabaseCommands {
   'folder.pass': {
-    input: { full: boolean }
+    input: { full: boolean; release?: boolean }
     output: import('../../shared/contracts/folder').PassReport
   }
   'folder.back': { input: null; output: boolean }
@@ -247,6 +247,7 @@ export interface WorkerOptions {
   readonly deviceId: string
   readonly backupDirectory: string
   readonly libraryId?: string
+  readonly former?: readonly string[]
   readonly folderRoot?: string
   readonly speech?: string
   readonly images?: string

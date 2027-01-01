@@ -36,16 +36,15 @@ Request a pass at start, on focus and twice a minute. Memory can save a read onl
   … the user's own PDFs, audio and folders, as they like
   Lingo Craft/                              the program's own part
     vault.json                              id of the library and number of the layout
-    <library id>/                           everything of this library
-      notes/<note id>/<line>.json           the last text of one line of edits of a note; each computer has its own line
-      images/<digest>.<ext>                 images of notes, never changed
-      records/<computer>/2026-12.jsonl      everything small, one line each, one file a month
-      dictionaries/<dictionary id>/…        MDX, MDD, CSS of this one dictionary under their digest, never changed; the record has their names
-      recordings/<id>.wav  and  recordings/kept/<id>.<change>.wav   (names: one-folder-audio.md, decision 1)
-      speech/<request>.<content>.mp3        read-aloud audio already paid for
+    notes/<note id>/<line>.json           the last text of one line of edits of a note; each computer has its own line
+    images/<digest>.<ext>                 images of notes, never changed
+    <home>/2026-12.<computer>.jsonl         one monthly log per computer in each record home
+    dictionaries/<dictionary id>/…        MDX, MDD, CSS of this one dictionary under their digest, never changed; the record has their names
+    recordings/<id>.wav  and  recordings/kept/<id>.<change>.wav   (names: one-folder-audio.md, decision 1)
+    read-aloud/<request>.<content>.mp3        read-aloud audio already paid for
 ```
 
-A library reads, writes and removes only in the folder with its own id. A drive brings files one by one, so notes of another library can come before the marker that names it; they lie in its own folder and are never taken in here. The marker says which library is in use here. The program writes only below `Lingo Craft/`, except that a PDF or audio chosen from outside is copied into the folder, as today. The search for material leaves `Lingo Craft/` out. Each computer writes only its own files of notes and its own logs. Not in the folder: the database, the settings of the computer, keys, chats, the base dictionary (made again from public data).
+In [layout 2](library-folder.md) each note file and log line identifies its library. The old id directory is a former place. The marker says which library is in use here. The program writes only below `Lingo Craft/`, except that a PDF or audio chosen from outside is copied into the folder, as today. The search for material leaves `Lingo Craft/` out. Each computer writes only its own files of notes and its own logs. Not in the folder: the database, the settings of the computer, keys, chats, the base dictionary (made again from public data).
 
 ## Records
 
@@ -53,7 +52,7 @@ A library reads, writes and removes only in the folder with its own id. A drive 
 2. The time is set in the transaction that saves the change. It is the clock, but always later than every line read and every line of this computer. The latest line wins. At equal times the greater change id wins. For an exercise, frozen as it was asked, the earliest counts. Real dates (answered, created) are fields of their own.
 3. Save the change and its own waiting mark together. A waiting change competes at once by item 2. A winner replaces the loser even if the folder is locked. Only the winning wording needs to reach the log. If a later example replaces an unsent wording, that earlier wording may never appear on another computer. Each answer and undo has its own id. End a mark on legitimate supersession or verified flush of that exact change. Append only to this computer’s monthly logs. Inspect the open file, separate a broken tail and append missing lines together.
 4. After a complete scan compare the current database with the observed files. Mark each missing change again before trying it. Use its original identity, time and counts. Read everything on request, after an update and on the first pass of each date.
-5. Every file `records/**/*.jsonl` is read, whatever its name; a line counts once. Lines may come in any order; what refers to something not there yet is not shown until it is. A line that is broken, fails its checksum or its check is skipped and reported; it never stops the rest, and nothing is deleted because of it.
+5. Every `*.jsonl` directly in a [record home](library-folder-interface.md) is read, whatever its name; a line counts once. Lines may come in any order; what refers to something not there yet is not shown until it is. A line that is broken, fails its checksum or its check is skipped and reported; it never stops the rest, and nothing is deleted because of it.
 6. Keep the latest reading position. Multiple page turns during a pass can leave several small lines. Item 2 picks the last.
 7. Earlier looks of a dictionary are kept data: filled from the lines when a database is built, and written again with their own ids and times when their line is lost, like item 4.
 
@@ -86,7 +85,7 @@ A library reads, writes and removes only in the folder with its own id. A drive 
 ## Computers, versions, setting up
 
 16. Every database that is newly made or put back by the program from a copy has a new computer id and begins new counts. So counts and files of records are never used twice, also after a lost database.
-17. The id in `vault.json` is the id of the library that ids of words and references are made from. Another folder has another database; two never mix: the files of each lie in the folder with its id.
+17. The id in `vault.json` is the id of the library that ids of words and references are made from. Each library has its own database. A change of location keeps the database for the same id.
 18. Choosing a folder without `vault.json` asks: "Set up as a new computer" or "Use existing data". The second waits until the drive has brought it and creates nothing; "Set up as a new computer" is refused when `Lingo Craft/` already holds files. When `vault.json` of a known folder is missing, ordinary passes stop there; the user is offered "Choose the folder" and "Write notes and words back", which creates the missing marker exclusively with the same id, adds only what is missing, keeps deletions and waiting changes, and says beside it that images, recordings, dictionaries and the user's own files come back only from the drive.
     A damaged marker stops all folder writes and removals. Tell the user to restore it or choose another folder. Even a confirmed recovery may create only a missing marker.
 19. Keep every newer line or note file in the database with its raw text. Hold changes to that record or note, including a deletion. Show "Please update". The hold lasts until a compatible program settles the saved inputs. Every new field raises the format number. A higher layout in the marker stops all writes and removals in the folder. Read everything again after the update.

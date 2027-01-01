@@ -77,7 +77,7 @@ test('B16 a keyless computer tries a damaged and a whole variant of the same req
       const url = played(await host.api.speak(request))
       assert.equal(host.calls.length, 1)
       const names = [audioName(url, first), audioName(url, second)].sort()
-      const destination = inDrive(b, other, 'speech')
+      const destination = inDrive(b, other, 'read-aloud')
       const bad = path.join(destination, names[0])
       const good = path.join(destination, names[1])
       const goodBytes = names[1] === audioName(url, first) ? first : second
@@ -112,7 +112,7 @@ test('B16 unreadable audio stops both paid providers; only Make it again buys', 
       const replacement = mp3(5)
       const host = speechOf(p, { fetch: async (outgoing) => voice(outgoing.url, replacement) })
       await keys(host)
-      const file = inDrive(p, root, `speech/${audioName(url, original)}`)
+      const file = inDrive(p, root, `read-aloud/${audioName(url, original)}`)
       const corrupt = mp3(4)
       await put(file, corrupt) // same length, wrong content hash
       const refused = async () => {
@@ -130,7 +130,7 @@ test('B16 unreadable audio stops both paid providers; only Make it again buys', 
         })
       }
       await put(file, corrupt)
-      const block = p.order(['replace'], '/speech/[^/]+[.]mp3$', { code: 'EIO' })
+      const block = p.order(['replace'], '/read-aloud/[^/]+[.]mp3$', { code: 'EIO' })
       try {
         assert.equal(played(await host.api.speak({ ...request, again: true })), url)
         assert.equal(host.calls.length, 1)
@@ -199,7 +199,7 @@ test('B16 an unfinished folder list cannot authorize a purchase or fallback', ()
   withLibrary(async (p, root) => {
     const host = speechOf(p, { fetch: async (outgoing) => voice(outgoing.url, mp3(6)) })
     await keys(host)
-    const directory = inDrive(p, root, 'speech')
+    const directory = inDrive(p, root, 'read-aloud')
     // Ask the real volume for its entries, then refuse the answer. The local volume does not
     // give a controllable late drive enumeration failure after yielding its entries.
     await put(path.join(directory, 'unrelated.txt'), 'inert')
@@ -286,7 +286,7 @@ test(
       withPipe(async (pipe) => {
         const host = speechOf(p, { fetch: async (outgoing) => voice(outgoing.url, mp3(10)) })
         await keys(host)
-        const directory = inDrive(p, root, 'speech')
+        const directory = inDrive(p, root, 'read-aloud')
         await disk.mkdir(directory, { recursive: true })
         // As in the image queue tests, one real Win32 read is held. Advance only the
         // application deadline, so the native call is still out when the answer arrives.
@@ -336,8 +336,8 @@ test('B16 two clicks join before lookup, even if a duplicate lookup would answer
       }
     })
     await keys(host)
-    const block = p.order(['replace'], '/speech/[^/]+[.]mp3$', { code: 'EIO' })
-    const directory = inDrive(p, root, 'speech')
+    const block = p.order(['replace'], '/read-aloud/[^/]+[.]mp3$', { code: 'EIO' })
+    const directory = inDrive(p, root, 'read-aloud')
     await disk.mkdir(directory, { recursive: true })
     // These are real enumerations. Park any second submission until after the first audio
     // lies on this computer. Neither elapsed time nor just counting service calls can prove joining.
@@ -383,19 +383,19 @@ test('B17 refused read-aloud waits, is served before a key, and arrives; space l
     const bytes = mp3(8)
     const host = speechOf(p, { fetch: async (outgoing) => voice(outgoing.url, bytes) })
     await keys(host)
-    const refusal = p.order(['replace'], '/speech/[^/]+[.]mp3$', { code: 'ENOSPC' })
+    const refusal = p.order(['replace'], '/read-aloud/[^/]+[.]mp3$', { code: 'ENOSPC' })
     const url = played(await host.api.speak(request))
     const name = audioName(url, bytes)
     const local = path.join(speechDirectory(p), 'audio', name)
-    const remote = inDrive(p, root, `speech/${name}`)
+    const remote = inDrive(p, root, `read-aloud/${name}`)
     const legacy = path.join(p.userData, 'speech', 'cache', path.basename(url))
     await put(legacy, mp3(9))
     try {
       // Real preparation and IO, with an ENOSPC answer at the worker disk port rather than
       // filling a shared volume. No automatic request or purchase may follow.
-      const failed = p.events('replace', '/speech/[^/]+[.]mp3$', 'failed')
+      const failed = p.events('replace', '/read-aloud/[^/]+[.]mp3$', 'failed')
       assert.equal((await p.pass()).waiting, 1)
-      assert.ok(p.events('replace', '/speech/[^/]+[.]mp3$', 'failed') > failed)
+      assert.ok(p.events('replace', '/read-aloud/[^/]+[.]mp3$', 'failed') > failed)
       await whole(local, bytes)
       await whole(remote, null)
       await host.api.clearCredentials('google')

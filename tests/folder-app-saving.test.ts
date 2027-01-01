@@ -73,7 +73,7 @@ const SILENT: Record<string, { readonly calls: readonly Call[]; readonly file: s
   'a read of a note': { calls: ['read'], file: '/notes/.+\\.json$' },
   'a read of the marker': { calls: ['read'], file: '/vault\\.json$' },
   'the write of a note': { calls: ['replace'], file: '/notes/' },
-  'the write of a log': { calls: ['append'], file: '/records/' }
+  'the write of a log': { calls: ['append'], file: '/learning/words/' }
 }
 for (const [what, { calls, file }] of Object.entries(SILENT))
   test(`F4 the drive never answers ${what}: saves, answers and lists go on`, () =>
@@ -106,7 +106,7 @@ for (const [what, { calls, file }] of Object.entries(SILENT))
 
 // --- many notes and long logs ----------------------------------------------------------------
 
-function manyLines(program: Program, device: string, count: number): string {
+function manyLines(program: Program, library: string, device: string, count: number): string {
   const now = program.board.time
   const entries = Array.from({ length: count / 20 }, () => randomUUID())
   const lines: string[] = []
@@ -118,6 +118,7 @@ function manyLines(program: Program, device: string, count: number): string {
     lines.push(
       index % 20 === 0
         ? lineText({
+            library,
             ...common,
             kind: 'language-entry',
             id: entryId,
@@ -130,6 +131,7 @@ function manyLines(program: Program, device: string, count: number): string {
             }
           })
         : lineText({
+            library,
             ...common,
             kind: 'word-example',
             id: randomUUID(),
@@ -157,6 +159,7 @@ async function manyNotes(program: Program, root: string, library: string) {
     await put(
       ownOf(root, library, `notes/${id}/${nameOfCounts(counts)}`),
       noteFileText({
+        library: library,
         id,
         counts,
         savedAt: new Date(program.board.time - (index + 1) * 60_000).toISOString(),
@@ -202,8 +205,8 @@ test(
       await program.close()
       await manyNotes(program, a, library)
       const device = randomUUID()
-      const log = ownOf(a, library, `records/${device}/${month(program)}.jsonl`)
-      await put(log, manyLines(program, device, LINES))
+      const log = ownOf(a, library, `learning/words/${month(program)}.${device}.jsonl`)
+      await put(log, manyLines(program, library, device, LINES))
       await program.start()
       const user = acts(program)
       const last = await during(user, firstPass(program))
@@ -235,13 +238,13 @@ for (const [lines, limit] of [
         await program.word('始め')
         await program.sent()
         await program.close()
-        const log = ownOf(a, library, `records/${computer}/${month(program)}.jsonl`)
-        await put(log, manyLines(program, computer, lines) + (await readFile(log, 'utf8')))
+        const log = ownOf(a, library, `learning/words/${month(program)}.${computer}.jsonl`)
+        await put(log, manyLines(program, library, computer, lines) + (await readFile(log, 'utf8')))
         await program.start()
         const user = acts(program, limit)
         await during(user, firstPass(program))
         // Passes that append, each with acts while it runs.
-        const own = `/${computer}/`
+        const own = '[.]' + computer + '[.]jsonl$'
         for (let round = 0; round < 2; round++) {
           const before = program.messages.length
           const appended = program.events('append', own)

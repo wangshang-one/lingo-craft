@@ -57,13 +57,34 @@ const recordingDigest = createHash('sha256').update(wav()).digest('hex')
 // computers are two real databases with one real folder each in the temporary
 // folder of the system; "the drive" moves files between the folders. Everything a
 // foreign file must look like is written here from the text of
-// docs/architecture/one-folder-interface.md, with code of its own.
+// docs/architecture/one-folder-interface.md and library-folder-interface.md, with code of its own.
 
 export const PART = 'Lingo Craft'
-// Where a file of a library lies in the folder of the user: "All paths below but that of
-// vault.json begin in Lingo Craft/<library id>/, the folder of the open library."
-export const placeOf = (library: string, file = ''): string =>
-  file === 'vault.json' ? `${PART}/${file}` : [PART, library, file].filter(Boolean).join('/')
+export const placeOf = (_library: string, file = ''): string => (file ? `${PART}/${file}` : PART)
+
+// The layout table in library-folder-interface.md, independently of the production table.
+export const homes = {
+  settings: ['review-settings'],
+  'notes/index': ['note', 'note-deletion'],
+  'images/index': ['managed-asset'],
+  'learning/words': ['language-entry', 'entry-save', 'word-example', 'excerpt', 'encounter'],
+  'learning/exercises': ['exercise', 'review-event', 'review-retraction'],
+  'learning/reading': ['reading-position'],
+  'learning/speaking': ['speaking-attempt', 'recording-keep'],
+  'dictionaries/index': ['dictionary', 'dictionary-style', 'dictionary-style-version'],
+  'files/index': ['resource', 'asset']
+} as const
+export const logFolders = Object.keys(homes)
+export const logFolderPattern = `(?:${logFolders.join('|')})`
+export const isLog = (file: string) =>
+  file.endsWith('.jsonl') && logFolders.includes(path.posix.dirname(file))
+export function journal(kind: string, month: string, computer: string) {
+  const home = Object.entries(homes).find(([, kinds]) =>
+    (kinds as readonly string[]).includes(kind)
+  )
+  assert.ok(home, `the fixture needs a home for ${kind}`)
+  return `${home[0]}/${month}.${computer}.jsonl`
+}
 const SECOND = 1000
 export const DAY = 86_400_000
 
@@ -111,9 +132,9 @@ export function uuidFrom(random: Random): string {
 // --- the files as the interface page describes them --------------------------
 
 const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex')
-const LINE_KEYS = 'v,kind,id,format,deleted,device,change,time,data,sum'
+const LINE_KEYS = 'v,library,kind,id,format,deleted,device,change,time,data,sum'
 const NOTE_KEYS =
-  'v,id,format,counts,from,savedAt,createdAt,device,revision,titleRevision,bodyRevision,title,body,sum'
+  'v,library,id,format,counts,from,savedAt,createdAt,device,revision,titleRevision,bodyRevision,title,body,sum'
 
 // "The first 16 hex digits of the SHA-256 of its UTF-8 bytes as written without
 // ,"sum":"…", for a line without the line end."
@@ -159,6 +180,7 @@ export function copyIdOf(text: Pick<NoteFile, 'id' | 'counts' | 'title' | 'body'
 
 export interface Line {
   readonly v: number
+  readonly library?: string
   readonly kind: string
   readonly id: string
   readonly format: number
@@ -174,6 +196,7 @@ export type LineInput = Pick<Line, 'kind' | 'id' | 'change' | 'time' | 'data'> &
 export const lineText = (input: LineInput): string =>
   withSum({
     v: input.v ?? 1,
+    library: input.library,
     kind: input.kind,
     id: input.id,
     format: input.format ?? 1,
@@ -186,6 +209,7 @@ export const lineText = (input: LineInput): string =>
 
 export interface NoteFile {
   readonly v: number
+  readonly library?: string
   readonly id: string
   readonly format: number
   readonly counts: Counts
@@ -206,6 +230,7 @@ export function noteFileText(input: NoteFileInput): string {
   const revision = input.revision ?? stableId(['test-revision', JSON.stringify(input)])
   return withSum({
     v: input.v ?? 1,
+    library: input.library,
     id: input.id,
     format: input.format ?? 1,
     counts: sortedCounts(input.counts),
@@ -315,7 +340,7 @@ export async function readPart(root: string, library?: string): Promise<FolderCo
   for (const [file, { bytes }] of tree) {
     if (isTemporary(file)) continue
     const text = bytes.toString('utf8')
-    if (/^records\/.+\.jsonl$/.test(file))
+    if (isLog(file))
       for (const line of bytes.toString('latin1').split('\n')) {
         if (!line) continue
         const lineBytes = Buffer.from(line, 'latin1')
@@ -325,18 +350,20 @@ export async function readPart(root: string, library?: string): Promise<FolderCo
           continue
         }
         const value = JSON.parse(raw) as Line
+        if (value.library !== of) continue
         assert.equal(Object.keys(value).join(), LINE_KEYS, `${file}: the keys of a line`)
         assert.equal(JSON.stringify(value), raw, `${file}: a line is plain JSON`)
         assert.equal(typeof value.data, 'object', `${file}: data is an object, not a string`)
         assert.equal(new Date(value.time).toISOString(), value.time, `${file}: the time of a line`)
         lines.push({ ...value, file, raw })
       }
-    else if (/^notes\/[^/]+\/[^/]+\.json$/.test(file)) {
+    else if (/^notes\/(?!index\/)[^/]+\/[^/]+\.json$/.test(file)) {
       if (!isWhole(bytes)) {
         brokenNotes.push(file)
         continue
       }
       const value = JSON.parse(text) as NoteFile
+      if (value.library !== of) continue
       const name = path.posix.basename(file)
       assert.equal(Object.keys(value).join(), NOTE_KEYS, `${file}: the keys of a note file`)
       assert.equal(
@@ -444,7 +471,7 @@ export interface Point {
   // Of a call: what it was given after the file.
   readonly given?: readonly unknown[]
 }
-const CHANGES: readonly string[] = ['append', 'writeNew', 'replace', 'remove']
+const CHANGES: readonly string[] = ['append', 'writeNew', 'replace', 'remove', 'take']
 
 export interface SeenNote {
   readonly id: string
@@ -600,7 +627,7 @@ export class Computer {
     }
     const reach = (point: Point): void | Promise<void> => {
       if (this.ended) throw new ProgramEnded()
-      if (point.when === 'step' && point.what === 'copied' && isNoteFile(point.file))
+      if (point.when === 'step' && isMovePublication(point.what) && isNoteFile(point.file))
         this.broken.push(`a copy went into the name of a note: ${point.file}`)
       this.points.push(point)
       this.watching?.()
@@ -629,7 +656,12 @@ export class Computer {
           this.broken.push(`a file was removed that no rule names: ${file}`)
         if (what === 'writeNew' && file !== `${PART}/vault.json`)
           this.broken.push(`written with writeNew, which is for the marker alone: ${file}`)
-        if (what === 'replace' && !note && !/\/images\/[a-f0-9]{64}\.(png|jpg|webp)$/.test(file))
+        if (
+          what === 'replace' &&
+          !note &&
+          file !== `${PART}/vault.json` &&
+          !/\/(images|recordings|read-aloud|dictionaries|files)\//.test(file)
+        )
           this.broken.push(`replaced, and no note file: ${file}`)
         if (note && what === 'remove') {
           const owner = this.world.names.get(path.posix.basename(file))
@@ -648,13 +680,14 @@ export class Computer {
       append: around('append', real.append),
       writeNew: around('writeNew', real.writeNew),
       replace: around('replace', (file: string, bytes: Uint8Array, may) =>
-        relative(file).includes('/images/')
+        !isNoteFile(relative(file))
           ? real.replace(file, bytes, may)
           : this.replacing(relative(file), bytes, may, (asking) =>
               real.replace(file, bytes, asking)
             )
       ),
-      remove: around('remove', real.remove)
+      remove: around('remove', real.remove),
+      take: around('take', real.take)
     } satisfies FolderFiles
   }
   private async replacing(
@@ -1611,6 +1644,8 @@ export async function vanishing(
   return went
 }
 
+export const isMovePublication = (step: string) => step === 'copied' || step === 'moved'
+
 // Faults inside the real calls of the disk: a drive that knows no links, a flush that fails
 // after the bytes were really written, a copy that ends halfway. Each function is asked at
 // every call, with the real path; what it does not name is done by the real disk. Returns
@@ -1620,6 +1655,8 @@ export async function withDiskFaults(
     readonly noLinks?: boolean
     readonly flushFails?: (file: string) => boolean
     readonly copyIsCut?: (file: string) => boolean
+    readonly afterCut?: (file: string) => void
+    readonly cutTemporary?: boolean
   },
   run: (flushed: readonly string[]) => Promise<void>
 ): Promise<void> {
@@ -1629,7 +1666,8 @@ export async function withDiskFaults(
   const flushed: string[] = []
   const named = (file: unknown) => String(file).split(path.sep).join('/')
   // Only what has its real name is a copy; the ignored one before it is written whole.
-  const cuts = (file: string) => !isTemporary(file) && !!faults.copyIsCut?.(file)
+  const cuts = (file: string) =>
+    (faults.cutTemporary || !isTemporary(file)) && !!faults.copyIsCut?.(file)
   const half = (bytes: Uint8Array) => bytes.subarray(0, Math.floor(bytes.length / 2))
   const set = (functions: object) => {
     Object.assign(fsPromises, functions)
@@ -1646,6 +1684,7 @@ export async function withDiskFaults(
     copyFile: async (...args: Parameters<typeof copyFile>) => {
       if (!cuts(named(args[1]))) return copyFile(...args)
       await writeFile(args[1], half(await readFile(args[0])), { flag: 'wx' })
+      faults.afterCut?.(named(args[1]))
       throw failed('EIO', 'the copy ended halfway')
     },
     open: async (...args: Parameters<typeof open>) => {
@@ -1665,6 +1704,7 @@ export async function withDiskFaults(
             handle,
             half(given[0] as Uint8Array)
           )
+          faults.afterCut?.(file)
           throw failed('EIO', 'the copy ended halfway')
         }
       Object.assign(handle, { sync: flush(sync), datasync: flush(datasync) })
@@ -1755,7 +1795,7 @@ export class Cloud {
     let choices: Map<string, Buffer | null>[] = [new Map()]
     for (const [file, states] of this.states) {
       // Of a log the first and the last state; its lines are only added.
-      const taken = file.startsWith('records/') ? [...new Set([states[0], states.at(-1)!])] : states
+      const taken = isLog(file) ? [...new Set([states[0], states.at(-1)!])] : states
       choices = choices.flatMap((choice) =>
         taken.map((state) => new Map([...choice, [file, state] as const]))
       )
@@ -1781,5 +1821,10 @@ export class Cloud {
 }
 let clouds = 0
 
-export const isNoteFile = (file: string) => /\/notes\/[^/]+\/[^/]+\.json$/.test(file)
-export const isRecords = (file: string) => /\/records\/.+\.jsonl$/.test(file)
+export const isNoteFile = (file: string) => /\/notes\/(?!index\/)[^/]+\/[^/]+\.json$/.test(file)
+export const isRecords = (file: string) =>
+  isLog(file.replace(new RegExp(`^.*?/${PART}/|^${PART}/`), ''))
+
+export async function removeLogs(computer: Computer) {
+  for (const home of logFolders) await rm(computer.part(home), { recursive: true, force: true })
+}

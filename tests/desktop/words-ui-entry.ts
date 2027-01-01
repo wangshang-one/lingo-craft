@@ -429,7 +429,7 @@ app
       readFileSync(path.join(target, 'folder.json'), 'utf8')
     )
     const folders = [path.join(target, 'data', 'speech', library, 'recordings')]
-    if (folder) folders.push(path.join(folder, 'Lingo Craft', library, 'recordings'))
+    if (folder) folders.push(path.join(folder, 'Lingo Craft', 'recordings'))
     // Check the waiting directory first: a pass can leave the same unkept WAV in
     // both places during transfer. A library without a folder only has the local copy.
     const names = new Set<string>()

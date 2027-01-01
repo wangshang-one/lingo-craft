@@ -233,6 +233,7 @@ test('the database thread reports waiting and held changes without writing; an i
         ['ours', 0, [], [], false]
       )
       const future = lineText({
+        library: a.client.status.libraryId,
         kind: 'dictionary',
         id: randomUUID(),
         change: randomUUID(),
@@ -241,7 +242,7 @@ test('the database thread reports waiting and held changes without writing; an i
         data: { title: 'newer' }
       })
       await put(
-        path.join(drive.root, placeOf(a.client.status.libraryId, 'records/foreign/1.jsonl')),
+        path.join(drive.root, placeOf(a.client.status.libraryId, 'notes/index/foreign-1.jsonl')),
         future + '\n'
       )
       const report = await a.pass()

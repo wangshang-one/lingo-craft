@@ -16,6 +16,7 @@ import {
   noteFileText,
   others,
   put,
+  removeLogs,
   rebuilt,
   refuseWriting,
   rest,
@@ -41,7 +42,7 @@ async function shared(world: World, title = '題', text = '初め') {
   const id = a.notes().find((note) => note.text === text)!.id
   return { a, b, drive, id }
 }
-const isRecord = ({ file }: DriveChange) => file.includes('/records/')
+const isRecord = ({ file }: DriveChange) => isRecords(file)
 const isRemoval = ({ remove }: DriveChange) => remove
 const toB = ({ to }: DriveChange) => to === 'b'
 const toA = ({ to }: DriveChange) => to === 'a'
@@ -105,7 +106,7 @@ for (const writer of ['the one that deletes it', 'the other'] as const)
           // both. The deletion was finished, so what the drive brings back stays as it is.
           for (const computer of [a, b]) {
             for (const name of back) await put(computer.part(name), file.raw)
-            await put(computer.part(`records/again/${time}.jsonl`), `${deletion[0].raw}\n`)
+            await put(computer.part(`notes/index/again-${time}.jsonl`), `${deletion[0].raw}\n`)
             computer.forget()
             await computer.pass()
             await computer.restart()
@@ -127,7 +128,7 @@ for (const writer of ['the one that deletes it', 'the other'] as const)
         await put(late.part(file.file), file.raw)
         await late.pass()
         assert.deepEqual(late.texts(), ['消す本文'], 'without the record it is a note')
-        await put(late.part('records/x/1.jsonl'), `${deletion[0].raw}\n`)
+        await put(late.part('notes/index/x-1.jsonl'), `${deletion[0].raw}\n`)
         const report = await late.pass()
         assert.deepEqual(report.notes, [id], 'the page is told')
         await gone(late, id, '消す本文')
@@ -285,7 +286,7 @@ for (const order of ['first to the one', 'first to the other'] as const)
       const fresh = await rebuilt(a, 'fresh')
       await returned(fresh, 'also for a database made anew')
       // All lines are lost: what this database knows is written again, all of it.
-      await rm(fresh.part('records'), { recursive: true })
+      await removeLogs(fresh)
       await fresh.pass()
       await rm(fresh.part(`notes/${id}`), { recursive: true, force: true })
       const last = await rebuilt(fresh, 'last')
@@ -318,7 +319,7 @@ for (const order of ['one pass', 'one after the other'] as const)
       if (order === 'one pass')
         for (const [name, both] of Object.entries({ first: lines, last: [...lines].reverse() })) {
           const computer = await rebuilt(c, name)
-          await put(computer.part('records/x/1.jsonl'), both.join(''))
+          await put(computer.part('notes/index/x-1.jsonl'), both.join(''))
           await computer.pass()
           await gone(computer, id, '同じ本文')
           assert.deepEqual(others(computer), [], 'both together had seen the joined text')
@@ -331,7 +332,7 @@ for (const order of ['one pass', 'one after the other'] as const)
         // The first record alone had not seen the joined text: a needless note is allowed
         // here, a second one or a lost other note is not.
         for (const [place, line] of lines.entries()) {
-          await put(c.part(`records/x/${place}.jsonl`), line)
+          await put(c.part(`notes/index/x-${place}.jsonl`), line)
           await c.pass()
           await gone(c, id)
           assert.ok(others(c).length <= 1)
@@ -496,7 +497,7 @@ for (const state of ['restored', 'still in the trash'] as const)
       const [deletion] = (await a.content()).lines.filter((line) => line.kind === 'note-deletion')
       await put(a.part(text.file), text.raw)
       await a.pass()
-      await put(b.part('records/x/1.jsonl'), `${deletion.raw}\n`)
+      await put(b.part('notes/index/x-1.jsonl'), `${deletion.raw}\n`)
       const report = await b.pass()
       const [saved] = others(a)
       assert.deepEqual(
@@ -554,10 +555,10 @@ test('T5 a line of a deletion for a note that is not known here is kept for late
     const a = await world.computer('A')
     const [id, computer] = [world.newId(), world.newId()]
     const line = (change: string, counts: Record<string, number>, time: string) =>
-      `${lineText({ kind: 'note-deletion', id, change, time, data: { counts, from: null } })}\n`
+      `${lineText({ library: a.libraryId, kind: 'note-deletion', id, change, time, data: { counts, from: null } })}\n`
     // The later line knows less than the earlier one.
     await put(
-      a.part('records/x/1.jsonl'),
+      a.part('notes/index/x-1.jsonl'),
       line(world.newId(), { [computer]: 3 }, world.iso(-9000)) +
         line(world.newId(), { [computer]: 1 }, world.iso(-1000))
     )
@@ -567,7 +568,14 @@ test('T5 a line of a deletion for a note that is not known here is kept for late
       const counts = { [computer]: count }
       await put(
         a.part(`notes/${id}/${nameOfCounts(counts)}`),
-        noteFileText({ id, counts, savedAt: world.iso(), title: '題', body: bodyOf(text) })
+        noteFileText({
+          library: a.libraryId,
+          id,
+          counts,
+          savedAt: world.iso(),
+          title: '題',
+          body: bodyOf(text)
+        })
       )
       await a.pass()
     }
@@ -652,7 +660,7 @@ test('T5 two texts with equal counts, one kept as a note and deleted for good: t
     await a.pass()
     // Only the deletion reaches B.
     const { lines } = await a.content()
-    const file = `records/${a.id}/2026-12.jsonl`
+    const file = `notes/index/2026-12.${a.id}.jsonl`
     assert.ok(lines.some((line) => line.kind === 'note-deletion' && line.file === file))
     await put(b.part(file), lines.map(({ raw }) => `${raw}\n`).join(''))
     for (let time = 0; time < 2; time++) {
@@ -731,6 +739,7 @@ for (const what of ['gone', 'cut', 'one of two'] as const)
       const [x, y] = [world.newId(), world.newId()]
       const deletion = (counts: Record<string, number>) =>
         lineText({
+          library: a.libraryId,
           kind: 'note-deletion',
           id,
           change: world.newId(),
@@ -760,8 +769,8 @@ for (const what of ['gone', 'cut', 'one of two'] as const)
         'the file is one of this computer'
       )
       for (const [place, line] of lines.entries())
-        await put(a.part(`records/x/${place}.jsonl`), `${line}\n`)
-      const taken = a.part('records/x/1.jsonl')
+        await put(a.part(`notes/index/x-${place}.jsonl`), `${line}\n`)
+      const taken = a.part('notes/index/x-1.jsonl')
       let met = 0
       a.at = async ({ when, what: call, file }) => {
         if (when !== 'before' || call !== 'remove' || !file.endsWith(base.name)) return
@@ -796,9 +805,12 @@ for (const later of ['the one that was deleted', 'the other one'] as const)
       })
       const deleted = text('消した本文', 0)
       const other = text('別の本文', later === 'the other one' ? 5000 : -5000)
-      const raws = [noteFileText(deleted), noteFileText(other)].sort()
+      const raws = [
+        noteFileText({ ...deleted, library: a.libraryId }),
+        noteFileText({ ...other, library: a.libraryId })
+      ].sort()
       for (const [place, raw] of raws.entries()) await put(a.part(`notes/${id}/${place}.json`), raw)
-      await put(a.part('records/x/1.jsonl'), `${derived(world, deleted)}\n`)
+      await put(a.part('notes/index/x-1.jsonl'), `${derived(a, deleted)}\n`)
       for (let time = 0; time < 3; time++) {
         assert.deepEqual((await a.pass({ full: time === 2 })).copies, [])
         assert.deepEqual(
@@ -810,8 +822,9 @@ for (const later of ['the one that was deleted', 'the other one'] as const)
       assert.deepEqual((await rebuilt(a, 'fresh')).texts(), ['別の本文'])
     }))
 // The line that deletes the note made of this text.
-const derived = (world: World, text: Parameters<typeof copyIdOf>[0]) =>
+const derived = ({ world, libraryId }: Computer, text: Parameters<typeof copyIdOf>[0]) =>
   lineText({
+    library: libraryId,
     kind: 'note-deletion',
     id: copyIdOf(text),
     change: world.newId(),
@@ -835,7 +848,7 @@ for (const deleted of ['the own text', 'the other text'] as const)
         const raw = noteFileText(other)
         await put(a.part(`notes/${id}/other.json`), raw)
         const gone = deleted === 'the own text' ? own : other
-        await put(a.part('records/x/1.jsonl'), `${derived(world, gone)}\n`)
+        await put(a.part('notes/index/x-1.jsonl'), `${derived(a, gone)}\n`)
         for (let time = 0; time < 3; time++) {
           assert.deepEqual((await a.pass()).copies, [])
           assert.deepEqual(
@@ -969,8 +982,9 @@ test('T5 L6 the own file stays while the note made from it cannot be written, th
     assert.equal((await a.pass()).waiting, 1, 'the note made of the first text waits')
     // Another computer had joined both texts and deleted the note for good.
     await put(
-      a.part('records/x/1.jsonl'),
+      a.part('notes/index/x-1.jsonl'),
       `${lineText({
+        library: a.libraryId,
         kind: 'note-deletion',
         id,
         change: world.newId(),

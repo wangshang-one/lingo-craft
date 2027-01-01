@@ -30,11 +30,13 @@ function fixture(t: TestContext, failWatch = false, deferWatch = false, realFile
     }
   })
   const library = randomUUID()
-  const records = 'Lingo Craft/' + library + '/records/' + randomUUID()
-  const file = records + '/2026-12.jsonl'
+  const records = 'Lingo Craft/learning/words'
+  const computer = randomUUID()
+  const file = records + '/2026-12.' + computer + '.jsonl'
   if (realFiles) {
     mkdirSync(path.join(root, records), { recursive: true })
     writeFileSync(path.join(root, file), 'fixture')
+    writeFileSync(path.join(root, 'Lingo Craft/vault.json'), JSON.stringify({ layout: 2, library }))
   }
   let now = 0
   const timers = new Map<() => void, number>()
@@ -113,6 +115,7 @@ function fixture(t: TestContext, failWatch = false, deferWatch = false, realFile
     root,
     library,
     records,
+    computer,
     file,
     calls,
     reports,
@@ -290,7 +293,7 @@ for (const action of ['appear', 'append', 'replace'] as const) {
         await old.reply(complete)
         assert.deepEqual(await closing, confirmed)
       }
-      const changed = action === 'appear' ? f.records + '/2026-11.jsonl' : f.file
+      const changed = action === 'appear' ? f.records + '/2026-11.' + f.computer + '.jsonl' : f.file
       if (action === 'appear') writeFileSync(path.join(f.root, changed), 'new')
       if (action === 'append') appendFileSync(path.join(f.root, changed), ' appended')
       if (action === 'replace') {
@@ -414,7 +417,7 @@ test('10, 12: settle gives the first count, polls only pending paths every two s
   assert.deepEqual(f.calls[2]!.only, [f.file])
   await f.calls[2]!.reply(finding)
   assert.equal(f.reports.length, reports)
-  const newlyPending = f.records + '/2026-11.jsonl'
+  const newlyPending = f.records + '/2026-11.' + f.computer + '.jsonl'
   writeFileSync(path.join(f.root, newlyPending), 'new')
   await f.tick(2000)
   assert.deepEqual(f.calls[3]!.only, [f.file])
@@ -434,7 +437,7 @@ test('10, 12: settle gives the first count, polls only pending paths every two s
 
 test('8: a partial retry reports the smaller count and next asks only about the remaining file', async (t) => {
   const f = fixture(t)
-  const other = f.records + '/2026-11.jsonl'
+  const other = f.records + '/2026-11.' + f.computer + '.jsonl'
   writeFileSync(path.join(f.root, other), 'second log')
   const two = { state: 'unconfirmed', name: complete.name, files: 2 }
   const one = { ...two, files: 1 }

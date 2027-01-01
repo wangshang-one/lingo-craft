@@ -518,6 +518,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
     () => folder.request('saved-note')
   )
   const attachments = createAttachments({
+    former: folder.former,
     database,
     dataDirectory: path.join(app.getPath('userData'), 'data'),
     workerFile: path.join(__dirname, 'attachment-worker.js'),
@@ -570,6 +571,8 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
   })
   // 0085: imported dictionaries keep their files in the source folder.
   const dictionaries = createDictionaryLibrary({
+    former: folder.former,
+    root: async () => (await folder.status()).root,
     database,
     library: writable,
     worker: createDictionaryWorker(path.join(__dirname, 'dictionary-worker.js')),
@@ -618,6 +621,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
   // 0088: read-aloud. Keys are encrypted by the operating system and stay here.
   const library = folder.database()?.status.libraryId
   const speech = createSpeechHost({
+    former: folder.former,
     speech: library ? path.join(app.getPath('userData'), 'data', 'speech', library) : undefined,
     root: async () => (await folder.status()).root,
     mayWrite: () => folder.mayWrite(),

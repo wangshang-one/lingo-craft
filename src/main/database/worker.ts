@@ -6,7 +6,7 @@ import type { Migration } from './migrations'
 import { backupDue } from './backup'
 import { isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { derived } from '../folder/forms'
-import { markChanged } from '../drive/windows'
+import { markChanged, windowsDrive } from '../drive/windows'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { createNoteOperations, defaultNoteBudgets } from '../use-cases/note-operations'
@@ -209,7 +209,7 @@ const handlers: Handlers = {
       typeof input.full !== 'boolean'
     )
       throw new DatabaseError('invalid_request')
-    return folder.pass({ full: input.full })
+    return folder.pass({ full: input.full, release: 'release' in input && input.release === true })
   },
   'folder.back': ({ folder }) => folder?.putVaultBack() ?? false,
   'folder.daily': ({ daily }) => daily?.() ?? null,
@@ -532,6 +532,13 @@ export async function startDatabase(
         const store = createFolderStore(engine, { newId: randomUUID, now })
         const disk = seams?.files ?? createDiskFiles(undefined, markChanged())
         const files: FolderFiles = {
+          take: guarded(
+            (file: string, may: Parameters<NonNullable<FolderFiles['take']>>[1]) =>
+              disk.take?.(file, (value) => !abandoned && may(value)) ??
+              Promise.resolve('busy' as const)
+          ),
+          carryNew: disk.carryNew && guarded(disk.carryNew),
+          appended: disk.appended,
           names: guarded(disk.names),
           list: guarded(disk.list),
           read: guarded(disk.read),
@@ -563,6 +570,8 @@ export async function startDatabase(
         }
         folder = createFolder({
           root: options.folderRoot,
+          former: options.former,
+          drive: windowsDrive(),
           speech: engine.status.formatVersion >= 20 ? options.speech : undefined,
           images: options.images,
           active: () => !abandoned,

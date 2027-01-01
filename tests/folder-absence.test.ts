@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { copyFile, rename, rm, stat } from 'node:fs/promises'
+import { copyFile, readdir, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { computerId, newComputer } from '../src/main/database/folder-store'
 import { APPLICATION_ID, migrations } from '../src/main/database/migrations'
@@ -16,6 +16,8 @@ import {
   openPlain,
   PART,
   printOf,
+  removeLogs,
+  isRecords,
   put,
   randomFrom,
   rebuilt,
@@ -99,13 +101,20 @@ const missing: Record<string, (a: Computer, note: string) => Promise<void>> = {
   'one version of a note': async (a, note) => {
     await rm(a.part((await a.currentFile(note)).file))
   },
-  'all of notes': (a) => rm(a.part('notes'), { recursive: true }),
+  'all of notes': async (a) => {
+    for (const name of await readdir(a.part('notes')))
+      if (name !== 'index') await rm(a.part(`notes/${name}`), { recursive: true })
+  },
   'a month of records': async (a) => {
     for (const file of (await a.tree()).keys())
-      if (file.endsWith('2026-12.jsonl')) await rm(path.join(a.root, file))
+      if (isRecords(file) && path.posix.basename(file).startsWith('2026-12.'))
+        await rm(path.join(a.root, file))
   },
-  'all records': (a) => rm(a.part('records'), { recursive: true }),
-  'everything but vault.json': (a) => rm(a.part(), { recursive: true }),
+  'all records': removeLogs,
+  'everything but vault.json': async (a) => {
+    for (const name of await readdir(a.part()))
+      if (name !== 'vault.json') await rm(a.part(name), { recursive: true })
+  },
   'half of a note file': async (a, note) => {
     const file = await a.currentFile(note)
     await put(a.part(file.file), Buffer.from(file.raw).subarray(0, 200))
@@ -198,10 +207,11 @@ test('T4 a file that cannot be opened holds up only the filling up', () =>
     a.editNote(note, '自分の続き')
     a.saveExample(word, '自分の例文。')
     // The locked file is a foreign one that has just come.
-    const locked = a.place('records/locked/1.jsonl')
+    const locked = a.place('learning/words/locked-1.jsonl')
     await put(
       path.join(a.root, locked),
       `${lineText({
+        library: a.libraryId,
         kind: 'review-settings',
         id: a.sql<{ id: string }>('SELECT id FROM review_settings')[0].id,
         change: world.newId(),
@@ -237,7 +247,7 @@ test('T4 lost records are written again by the pass that can open every file aga
     const own = counting((await a.content()).lines).sort()
     const { file } = await a.currentFile(note)
     lockReading(a, (other) => other === a.place(file))
-    await rm(a.part('records'), { recursive: true })
+    await removeLogs(a)
     for (let time = 0; time < 2; time++) {
       const { skipped } = await a.pass({ full: !time })
       assert.ok(skipped.some(({ reason }) => reason === 'unopened'))
@@ -285,7 +295,7 @@ test('T8 the files of the user and unknown files are the same after everything',
       'notes/mine.json',
       `${PART}/read me.txt`,
       `${PART}/.~draft.tmp`,
-      a.place(`records/${a.id}/.~draft.tmp`),
+      a.place('learning/words/.~draft.tmp'),
       a.place(`notes/${note}/.~draft.tmp`),
       a.place(`notes/${note}/.~old.json.tmp`),
       `${PART}/desktop.ini`,
@@ -293,12 +303,12 @@ test('T8 the files of the user and unknown files are the same after everything',
       a.place(`notes/${note}/picture.png`),
       a.place(`notes/${note}/mine.tmp`),
       a.place('notes/folder of mine/draft.json.bak'),
-      a.place('records/mine.txt'),
-      a.place(`records/${a.id}/2026-12.jsonl.bak`),
+      a.place('learning/words/mine.txt'),
+      a.place(`learning/words/2026-12.${a.id}.jsonl.bak`),
       a.place('images/x.png'),
       a.place('dictionaries/d/x.mdx'),
       a.place('recordings/kept/x.wav'),
-      a.place('speech/x.mp3'),
+      a.place('read-aloud/x.mp3'),
       a.place('later version/anything.json')
     ]
     const copy = a.notes().find((seen) => seen.trashed)!.id
@@ -347,8 +357,8 @@ test('T8 the files of the user and unknown files are the same after everything',
     assert.equal((await a.folder.pass()).state, 'arriving')
     await check('the marker is missing')
     assert.equal(await a.folder.putVaultBack(), true)
-    await rm(a.part('records'), { recursive: true })
-    for (const name of strangers.filter((name) => name.startsWith(a.place('records/'))))
+    await removeLogs(a)
+    for (const name of strangers.filter((name) => name.startsWith(a.place('learning/words/'))))
       await put(path.join(a.root, name), `mine: ${name}`, old)
     await a.pass()
     await check('written back')
@@ -400,7 +410,10 @@ test('T9 the newest 20 earlier looks, in their order, whatever order the lines c
       const order = shuffled(randomFrom(run), lines)
       for (let step = 0; step < 5; step++) {
         const part = order.filter((_, index) => index % 5 === step)
-        await put(c.part(`records/x/${step}.jsonl`), part.map((line) => `${line.raw}\n`).join(''))
+        await put(
+          c.part(`learning/words/x-${step}.jsonl`),
+          part.map((line) => `${line.raw}\n`).join('')
+        )
         await c.pass()
       }
       assert.deepEqual(earlier(c), wanted, `run ${run}`)
@@ -475,14 +488,14 @@ test('T9 a copy of the database put back: a new computer id, new counts, a new f
     await a.restart()
     assert.equal(a.id, second, 'it lasts')
 
-    const file = `records/${first}/2026-12.jsonl`
+    const file = `learning/words/2026-12.${first}.jsonl`
     const before = printOf(await a.tree())
     a.editNote(note, '一から書き直した')
     a.saveExample(word, '戻した後の例文。')
     await a.pass()
     const after = printOf(await a.tree())
     assert.equal(after[a.place(file)], before[a.place(file)], 'the old file stays')
-    assert.ok(after[a.place(`records/${second}/2026-12.jsonl`)], 'a file of its own')
+    assert.ok(after[a.place(`learning/words/2026-12.${second}.jsonl`)], 'a file of its own')
     assert.deepEqual(
       a.texts(),
       ['一から書き直した', '二'].sort(),
@@ -573,6 +586,7 @@ test('T4 a file vanishes between the names and the look: the others of its direc
     await a.pass()
     const line = (ja: string) =>
       `${lineText({
+        library: a.libraryId,
         kind: 'word-example',
         id: world.newId(),
         change: world.newId(),
@@ -583,12 +597,12 @@ test('T4 a file vanishes between the names and the look: the others of its direc
       ({ kind }) => kind === 'word-example'
     )
     // The first of two foreign files goes, and one beside the own file.
-    await put(a.part('records/foreign/1.jsonl'), line('消える例文。'))
-    await put(a.part('records/foreign/2.jsonl'), line('届いた例文。'))
-    await put(a.part(`records/${a.id}/2025-01.jsonl`), line('これも消える例文。'))
+    await put(a.part('learning/words/foreign-1.jsonl'), line('消える例文。'))
+    await put(a.part('learning/words/foreign-2.jsonl'), line('届いた例文。'))
+    await put(a.part(`learning/words/2025-01.${a.id}.jsonl`), line('これも消える例文。'))
     a.forget()
     const went = await vanishing(
-      (file) => /(foreign.1|2025-01)\.jsonl$/.test(file),
+      (file) => /(foreign.1|2025-01\.[^.]+)\.jsonl$/.test(file),
       () => a.pass()
     )
     assert.equal(went.length, 2, 'the case is met')
@@ -605,7 +619,7 @@ test('T4 one file cannot be opened from the start on: a second pass reads no unc
     b.saveExample(word, '届いた例文。')
     await b.pass()
     await drive.deliver((changes) => changes.filter(({ to }) => to === 'a'))
-    const locked = a.place(`records/${b.id}/2026-12.jsonl`)
+    const locked = a.place(`learning/words/2026-12.${b.id}.jsonl`)
     const lock = () => lockReading(a, (file) => file === locked)
     await a.restart()
     lock()
@@ -635,15 +649,17 @@ test('T4 the full reading of a new date meets one file that cannot be opened: ev
   withWorld(async (world) => {
     const { a, b } = await full(world)
     // A damaged file that can be read is read once too.
-    await put(a.part('records/x/damaged.jsonl'), 'damaged\n')
+    await put(a.part('learning/words/x-damaged.jsonl'), 'damaged\n')
     await a.pass()
     await a.pass()
     const lost = await a.currentFile(a.notes().find(({ trashed }) => trashed)!.id)
     world.tick(DAY)
     await rm(a.part(lost.file))
-    const locked = a.place(`records/${b.id}/2026-12.jsonl`)
+    const locked = a.place(`learning/exercises/2026-12.${b.id}.jsonl`)
+    assert.ok((await a.tree()).has(locked), 'the lock targets an existing journal of B')
     const files = [...(await a.tree()).keys()].filter(
-      (file) => /\/(notes|records)\/.+\.jsonl?$/.test(file) && file !== locked
+      (file) =>
+        ((file.includes('/notes/') && file.endsWith('.json')) || isRecords(file)) && file !== locked
     )
     assert.ok(files.length >= 3, 'the case holds several files')
     lockReading(a, (file) => file === locked)

@@ -15,6 +15,7 @@ import {
 import {
   bodyOf,
   folderHoldsAll,
+  isMovePublication,
   isNoteFile,
   isOwnTemporary,
   isRecords,
@@ -69,8 +70,10 @@ for (const links of [true, false])
   test(`T1 disk: a file that must be new is written, flushed, only then gets its name, and is flushed and looked at again${links ? '' : ', on a drive without links'}`, () =>
     withWorld(async ({ directory }) => {
       const target = path.join(directory, 'notes', 'n1', 'one.json')
-      const seen: { step: DiskStep; there: boolean }[] = []
-      const files = createDiskFiles((step) => seen.push({ step, there: existsSync(target) }))
+      const seen: { step: string; there: boolean }[] = []
+      const files = createDiskFiles((step) =>
+        seen.push({ step: isMovePublication(step) ? 'moved' : step, there: existsSync(target) })
+      )
       await withDiskFaults({ noLinks: !links }, async (flushed) => {
         await files.writeNew(target, bytes('全文 1'))
         assert.deepEqual(
@@ -78,7 +81,7 @@ for (const links of [true, false])
           [
             { step: 'temporary-written', there: false },
             { step: 'flushed', there: false },
-            { step: links ? 'renamed' : 'copied', there: true },
+            { step: links ? 'renamed' : 'moved', there: true },
             { step: 'destination-flushed', there: true },
             { step: 'verified', there: true }
           ],
@@ -113,13 +116,13 @@ test('T1 disk: the end at each step of writing leaves the whole file or none und
   withWorld(async ({ directory }) => {
     for (const links of [true, false])
       await withDiskFaults({ noLinks: !links }, async () => {
-        const named = [links ? 'renamed' : 'copied', 'destination-flushed', 'verified'] as const
+        const named = [links ? 'renamed' : 'moved', 'destination-flushed', 'verified'] as const
         for (const last of ['temporary-written', 'flushed', ...named] as const) {
           const what = `${last}${links ? '' : ', no links'}`
           const target = path.join(directory, what, 'one.json')
           let reached = 0
           const stopping = createDiskFiles((step) => {
-            if (step !== last) return
+            if ((isMovePublication(step) ? 'moved' : step) !== last) return
             reached++
             throw new ProgramEnded()
           })
@@ -329,7 +332,7 @@ test(
       try {
         await assert.rejects(files.replace(target, bytes('newer'), anything), { code: 'EPERM' })
         assert.equal(await text(target), 'the older text')
-        assert.ok(!seen.includes('copied') && !seen.includes('renamed'), seen.join())
+        assert.ok(!seen.some((step) => isMovePublication(step) || step === 'renamed'), seen.join())
       } finally {
         await reader.close()
       }
@@ -534,7 +537,7 @@ test('T10 the state of a folder is told apart', () =>
     assert.deepEqual(await state(), { kind: 'arriving' }, 'any other name is an unknown file')
     await rm(path.join(root, PART, '.~draft.tmp'))
 
-    const whole = '{"layout":1,"library":"mine"}'
+    const whole = '{"layout":2,"library":"mine"}'
     for (let length = 0; length < whole.length; length++) {
       await put(marker, whole.slice(0, length))
       assert.deepEqual(await state(), { kind: 'arriving' }, `cut after ${length} bytes`)
@@ -549,10 +552,10 @@ test('T10 the state of a folder is told apart', () =>
 
     await put(marker, whole)
     assert.deepEqual(await state(), { kind: 'ours' })
-    await put(marker, '{"layout":1,"library":"another"}')
+    await put(marker, '{"layout":2,"library":"another"}')
     assert.deepEqual(await state(), { kind: 'other', libraryId: 'another' })
     for (const library of ['mine', 'another']) {
-      await put(marker, JSON.stringify({ layout: 2, library }))
+      await put(marker, JSON.stringify({ layout: 3, library }))
       assert.deepEqual(await state(), { kind: 'newer' }, `the layout comes first: ${library}`)
     }
     await put(marker, whole)
@@ -626,7 +629,7 @@ test('T10 "Start here" writes the marker, only into a part where nothing lies', 
     assert.deepEqual(await readdir(world.directory), [], 'and is not made')
     await put(path.join(root, 'book.pdf'), 'a book')
     assert.equal(await startVault(files, root, 'mine'), true)
-    assert.equal(await text(path.join(root, PART, 'vault.json')), '{"layout":1,"library":"mine"}')
+    assert.equal(await text(path.join(root, PART, 'vault.json')), '{"layout":2,"library":"mine"}')
     const before = printOf(await treeOf(root), true)
     assert.equal(await startVault(files, root, 'another'), false, 'a started folder')
     assert.deepEqual(printOf(await treeOf(root), true), before)
@@ -707,7 +710,7 @@ for (const rest of ['nothing', 'only images'] as const)
       const report = await a.pass()
       assert.equal(report.waiting, 0)
       const content = await a.content()
-      assert.deepEqual(content.vault, { layout: 1, library: a.libraryId }, 'the same library')
+      assert.deepEqual(content.vault, { layout: 2, library: a.libraryId }, 'the same library')
       assert.deepEqual(a.look(), shown)
       await folderHoldsAll(a, 'fresh')
       const again = new Set(content.lines.map((line) => line.raw))
@@ -748,7 +751,7 @@ test('T10 nothing is written back into a folder that is not this library’s', (
 
     const marker = a.part('vault.json')
     const mine = await text(marker)
-    await put(marker, '{"layout":1,"library":"another"}')
+    await put(marker, '{"layout":2,"library":"another"}')
     let before = await state(a.root)
     assert.equal(await a.folder.putVaultBack(), false, 'the folder of another library')
     assert.equal((await a.folder.pass()).state, 'other')
@@ -774,10 +777,10 @@ test('T10 nothing is written back into a folder that is not this library’s', (
   }))
 
 const theirs: Record<string, (library: string) => string> = {
-  'of another library': () => '{"layout":1,"library":"another"}',
-  'of this library': (library) => JSON.stringify({ layout: 1, library }),
-  'of a higher layout of this library': (library) => JSON.stringify({ layout: 2, library }),
-  'that is damaged': (library) => JSON.stringify({ layout: 1, library }).slice(0, 20)
+  'of another library': () => '{"layout":2,"library":"another"}',
+  'of this library': (library) => JSON.stringify({ layout: 2, library }),
+  'of a higher layout of this library': (library) => JSON.stringify({ layout: 3, library }),
+  'that is damaged': (library) => JSON.stringify({ layout: 2, library }).slice(0, 20)
 }
 for (const [what, marker] of Object.entries(theirs))
   for (const moment of ['before the writing', 'when only the name is missing'] as const)
@@ -892,24 +895,47 @@ for (const links of [true, false])
       })
     }))
 
-test('T1 T10 the exclusive copy of the marker is cut halfway: nothing is started, and what lies there is never touched', () =>
-  withWorld(async (world) => {
-    const root = path.join(world.directory, 'new')
-    await mkdir(root)
-    const marker = path.join(root, PART, 'vault.json')
-    const files = createDiskFiles()
-    const cut = { noLinks: true, copyIsCut: (file: string) => file.endsWith('/vault.json') }
-    await withDiskFaults(cut, async () => {
-      assert.notEqual(await startVault(files, root, 'mine').catch(() => false), true)
-    })
-    const whole = '{"layout":1,"library":"mine"}'
-    const half = whole.slice(0, Math.floor(whole.length / 2))
-    assert.equal(await text(marker), half, 'the case is met')
-    const before = printOf(await treeOf(root), true)
-    assert.deepEqual(await inspectVault(files, root, 'mine'), { kind: 'arriving' })
-    assert.equal(await startVault(files, root, 'mine'), false)
-    assert.deepEqual(printOf(await treeOf(root), true), before)
-  }))
+for (const links of [true, false])
+  for (const end of ['temporary-written', 'flushed', 'published'] as const)
+    test(`T1 T10 the program ends at "${end}" while the first marker is written${links ? '' : ', on a drive without links'}: it lies there whole or not at all, and the next start goes on`, () =>
+      withWorld(async (world) => {
+        const root = path.join(world.directory, 'new')
+        await mkdir(root)
+        const library = '00000000-0000-4000-a000-000000000001'
+        const marker = path.join(root, PART, 'vault.json')
+        const whole = JSON.stringify({ layout: 2, library })
+        const reached: string[] = []
+        // A copy to the real name would leave half of the marker there.
+        const faults = {
+          noLinks: !links,
+          copyIsCut: (file: string) => file.endsWith('/vault.json')
+        }
+        await withDiskFaults(faults, async () => {
+          const ending = createDiskFiles((step) => {
+            reached.push(isMovePublication(step) ? 'moved' : step)
+            if (
+              step === end ||
+              (end === 'published' && (step === 'renamed' || isMovePublication(step)))
+            )
+              throw new ProgramEnded()
+          })
+          assert.equal(await startVault(ending, root, library).catch(() => false), false)
+          const published = end === 'published'
+          assert.equal(
+            reached.at(-1),
+            published ? (links ? 'renamed' : 'moved') : end,
+            'the case is met'
+          )
+          assert.equal(existsSync(marker), published)
+          if (published) assert.equal(await text(marker), whole)
+          const files = createDiskFiles()
+          const before = await inspectVault(files, root, library)
+          assert.deepEqual(before, { kind: published ? 'ours' : 'none' })
+          assert.equal(await startVault(files, root, library), !published)
+          assert.equal(await text(marker), whole)
+          assert.deepEqual(await inspectVault(files, root, library), { kind: 'ours' })
+        })
+      }))
 
 // The helpers of these tests write foreign files; a mistake there would let a wrong
 // format pass on both sides. So one line and one note file are compared with what
@@ -918,6 +944,7 @@ test('the format of the files is the one the page describes', () =>
   withWorld(async (world) => {
     assert.equal(
       lineText({
+        library: '00000000-0000-4000-a000-000000000001',
         kind: 'entry-save',
         id: 'i',
         device: 'd',
@@ -926,7 +953,7 @@ test('the format of the files is the one the page describes', () =>
         data: { entryId: 'e', savedAt: 's' }
       }),
       // Sum made once with `printf '%s' '{…}' | sha256sum`.
-      '{"v":1,"kind":"entry-save","id":"i","format":1,"deleted":false,"device":"d","change":"c","time":"2026-12-27T14:00:00.000Z","data":{"entryId":"e","savedAt":"s"},"sum":"e0069e2e74a496f0"}'
+      '{"v":1,"library":"00000000-0000-4000-a000-000000000001","kind":"entry-save","id":"i","format":1,"deleted":false,"device":"d","change":"c","time":"2026-12-27T14:00:00.000Z","data":{"entryId":"e","savedAt":"s"},"sum":"a91c4292cf1424fa"}'
     )
 
     const a = await world.computer('A')
@@ -948,6 +975,7 @@ test('the format of the files is the one the page describes', () =>
     assert.equal(
       line.raw,
       lineText({
+        library: a.libraryId,
         kind: 'word-example',
         id: example,
         device: a.deviceId,
@@ -965,7 +993,7 @@ test('the format of the files is the one the page describes', () =>
         }
       })
     )
-    assert.equal(line.file, `records/${a.id}/2026-12.jsonl`)
+    assert.equal(line.file, `learning/words/2026-12.${a.id}.jsonl`)
     const own = await readFile(a.part(line.file), 'utf8')
     assert.ok(own.endsWith('}\n') && !own.includes('\r'), 'one line each, with a line end')
 
@@ -1004,7 +1032,7 @@ test('the format of the files is the one the page describes', () =>
     assert.deepEqual([file.v, file.format, file.device], [1, 1, a.deviceId])
     assert.deepEqual([file.title, file.body], ['題', bodyOf('本文 2')])
     const seen = await readPart(a.root)
-    assert.deepEqual(seen.vault, { layout: 1, library: a.libraryId })
+    assert.deepEqual(seen.vault, { layout: 2, library: a.libraryId })
   }))
 
 test('T10 a file vanishes while the folder is looked at: another file is there, so nothing is started', () =>
@@ -1065,7 +1093,7 @@ for (const restart of [false, true])
       const a = await world.computer('A')
       a.saveWord('桜')
       await a.pass()
-      const own = a.part(`records/${a.id}/2026-12.jsonl`)
+      const own = a.part(`learning/words/2026-12.${a.id}.jsonl`)
       a.saveWord('梅')
       let failing = true
       await withDiskFaults(

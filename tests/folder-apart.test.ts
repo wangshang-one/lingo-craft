@@ -8,6 +8,7 @@ import {
   folderHoldsAll,
   gone,
   holdsAlone,
+  isRecords,
   nameOfCounts,
   noteFileText,
   printOf,
@@ -49,7 +50,7 @@ async function settledOnA(world: World) {
 }
 const file = (id: string) => (change: DriveChange) =>
   !change.remove && change.file.includes(`/notes/${id}/`)
-const record = ({ file }: DriveChange) => file.includes('/records/')
+const record = ({ file }: DriveChange) => isRecords(file)
 // The page of a note stays open while things arrive.
 function openPage(on: Computer, id: string) {
   const { bodyRevision } = on.noteNow(id).note

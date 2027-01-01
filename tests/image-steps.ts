@@ -86,7 +86,7 @@ export function imageDisk(
   kind: 'image' | 'recording' = 'image',
   unlinkRecording?: (file: string, remove: () => Promise<void>) => Promise<void>
 ) {
-  const target = kind === 'image' ? /[/\\]images[/\\]/ : /[/\\]recordings[/\\]/
+  const target = kind === 'image' ? /[/\\]images[/\\](?!index[/\\])/ : /[/\\]recordings[/\\]/
   const waiting = (file: string) =>
     kind === 'image' ? local(file) : target.test(file) && !/[/\\]Lingo Craft[/\\]/.test(file)
   const gate = getEnvironmentData('image gate') as unknown as SharedArrayBuffer | undefined

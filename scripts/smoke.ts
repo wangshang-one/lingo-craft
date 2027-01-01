@@ -29,6 +29,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import os from 'node:os'
 import type { AddressInfo } from 'node:net'
 import { verifyPreview } from '../tests/desktop/folder-preview'
+import { verifyFolderLibrary } from '../tests/desktop/run-folder-library'
 import { endChild, endOwn, ownBelow } from '../tests/desktop/own-processes'
 import { defaultDesktopJobs, runDesktopSuite, selectDesktopGroups } from './desktop-suite'
 import {
@@ -103,7 +104,7 @@ async function chosen(data: string, root: string, library: string = randomUUID()
   await mkdir(path.join(root, 'Lingo Craft'), { recursive: true })
   await writeFile(
     path.join(root, 'Lingo Craft', 'vault.json'),
-    JSON.stringify({ layout: 1, library })
+    JSON.stringify({ layout: 2, library })
   )
   await writeFile(path.join(data, 'folder.json'), JSON.stringify({ format: 1, root, library }))
   return library
@@ -118,7 +119,7 @@ function recordingBytes(data: string, root: string, library: string, id: string)
   const name = `${id}.wav`
   const files = [
     path.join(data, 'data', 'speech', library, 'recordings', name),
-    path.join(root, 'Lingo Craft', library, 'recordings', name)
+    path.join(root, 'Lingo Craft', 'recordings', name)
   ]
   return Math.max(
     ...files.map((file) => {
@@ -127,13 +128,30 @@ function recordingBytes(data: string, root: string, library: string, id: string)
     })
   )
 }
-// Decision 1: and so do its dictionaries, in the folder of the user, each in a folder of its own.
-// Every file there as `<dictionary id>/<name>`, with its bytes.
-async function dictionariesOf(data: string): Promise<Record<string, string>> {
+// The local writer's dictionary logs, named by the months of its records.
+function dictionaryJournals(db: DatabaseSync): string[] {
+  const { computer } = db.prepare('SELECT computer FROM folder_state').get()!
+  return db
+    .prepare('SELECT DISTINCT substr(updated_at, 1, 7) AS month FROM dictionaries')
+    .all()
+    .map(({ month }) => `index/${month}.${computer}.jsonl`)
+}
+
+// Check the index separately, and read every other file for the package checks.
+async function dictionariesOf(data: string, journals: string[]): Promise<Record<string, string>> {
   const { root, library } = JSON.parse(readFileSync(path.join(data, 'folder.json'), 'utf8'))
+  const names = await storedIn(root, library)
+  const expected = new Set(journals)
+  assert.deepEqual(
+    names.filter((file) => file.startsWith('index/')),
+    [...expected].sort(),
+    'dictionary index files'
+  )
   const files: Record<string, string> = {}
-  for (const file of await storedIn(root, library))
-    files[file] = await readFile(path.join(dictionariesIn(root, library), file), 'base64')
+  for (const file of names) {
+    if (!expected.has(file))
+      files[file] = await readFile(path.join(dictionariesIn(root, library), file), 'base64')
+  }
   return files
 }
 
@@ -178,6 +196,7 @@ const desktopGroups: Record<
   'folder-windows-end': { seconds: 111, verify: (runtime) => verifyFolderWindowsEnd(runtime) },
   'folder-drive': { seconds: 163, verify: verifyFolderDrive },
   'folder-preview': { seconds: 60, verify: () => verifyPreview(wrong) },
+  'folder-library': { seconds: 14, verify: () => verifyFolderLibrary() },
   ...Object.fromEntries(
     folderPageParts.map(([part, seconds]) => [
       `folder-pages-${part}`,
@@ -1012,17 +1031,7 @@ async function verifyFolderWindowsEnd(runtime: string, drivePictures?: string): 
           } finally {
             db.close()
           }
-          const library = JSON.parse(
-            await readFile(path.join(base, 'profile', 'folder.json'), 'utf8')
-          ).library
-          const packageDirectory = path.join(
-            base,
-            'library',
-            'Lingo Craft',
-            library,
-            'dictionaries',
-            id
-          )
+          const packageDirectory = path.join(base, 'library', 'Lingo Craft', 'dictionaries', id)
           assert.deepEqual(
             (await readdir(packageDirectory)).map((file) => path.extname(file)),
             ['.mdx']
@@ -1075,7 +1084,7 @@ async function verifyFolderWindowsEnd(runtime: string, drivePictures?: string): 
         )
         for (const id of [noteId, library]) assert.match(id, /^[a-f0-9-]{36}$/)
         const root = path.join(base, 'library')
-        const directory = path.join(root, 'Lingo Craft', library, 'notes', noteId)
+        const directory = path.join(root, 'Lingo Craft', 'notes', noteId)
         assert.equal(await readFile(directory, 'utf8'), 'file blocking the note directory')
         await rm(directory)
         await rename(path.join(root, 'previous-note-directory'), directory)
@@ -1096,9 +1105,10 @@ async function verifyFolderWindowsEnd(runtime: string, drivePictures?: string): 
         async (base) => {
           const root = path.join(base, 'library')
           const data = path.join(base, 'profile')
-          const { library } = JSON.parse(await readFile(path.join(data, 'folder.json'), 'utf8'))
-          const records = path.join(root, 'Lingo Craft', library, 'records', randomUUID())
-          const logs = [path.join(records, '2026-11.jsonl'), path.join(records, '2026-12.jsonl')]
+          const records = path.join(root, 'Lingo Craft', 'learning', 'words')
+          const logs = ['2026-11', '2026-12'].map((month) =>
+            path.join(records, `${month}.${randomUUID()}.jsonl`)
+          )
           const drive = await registerTestDrive(root)
           try {
             await mkdir(records, { recursive: true })
@@ -1280,9 +1290,7 @@ async function verifyFolderWindowsEnd(runtime: string, drivePictures?: string): 
           await ordinaryExit(run, 'seed')
         })
         assert.ok(ids)
-        const library = JSON.parse(await readFile(path.join(data, 'folder.json'), 'utf8'))
-          .library as string
-        const texts = path.join(folder, 'Lingo Craft', library, 'notes')
+        const texts = path.join(folder, 'Lingo Craft', 'notes')
         const seed = path.join(base, 'seed-copy')
         await cp(data, path.join(seed, 'profile'), { recursive: true })
         await cp(folder, path.join(seed, 'library'), { recursive: true })
@@ -2073,7 +2081,7 @@ async function verifyFolder(runtime: string): Promise<void> {
     const oldDictionaries = path.join(shared, '.lingo-craft', 'dictionaries')
     await writeFile(path.join(oldDictionaries, `${'0a'.repeat(32)}.mdx`), '以前导入的词典')
     const vault = path.join(hanging, 'Lingo Craft', 'vault.json')
-    await writeFile(vault, JSON.stringify({ layout: 1, library: oldId }))
+    await writeFile(vault, JSON.stringify({ layout: 2, library: oldId }))
     await stage.material()
 
     await run(a, 'old')
@@ -2168,13 +2176,7 @@ async function verifyFolder(runtime: string): Promise<void> {
             'objects',
             revision + '.' + assetId
           )
-          const published = path.join(
-            source,
-            'Lingo Craft',
-            imageLibrary,
-            'images',
-            revision + '.png'
-          )
+          const published = path.join(source, 'Lingo Craft', 'images', revision + '.png')
           if (title === 'Waiting picture')
             assert.ok(existsSync(local), 'the waiting copy is still on this computer')
           const bytes = readFileSync(existsSync(local) ? local : published)
@@ -2984,7 +2986,8 @@ async function verifyDictionary(runtime: string, root: string): Promise<void> {
     [],
     'no other renderer errors or warnings'
   )
-  const stored = await dictionariesOf(data)
+  let stored: Record<string, string>
+  let journals: string[]
   const library = new DatabaseSync(databaseOf(data), { readOnly: true })
   try {
     const rows = library.prepare('SELECT id, title, dirty FROM dictionaries').all()
@@ -2992,6 +2995,8 @@ async function verifyDictionary(runtime: string, root: string): Promise<void> {
       rows.map((row) => [row.title, row.dirty]),
       [['Lingo Craft synthetic fixture', 1]]
     )
+    journals = dictionaryJournals(library)
+    stored = await dictionariesOf(data, journals)
     const names = Object.keys(stored)
     assert.equal(names.length, 3, `stored files: ${names}`)
     for (const file of names) {
@@ -3024,17 +3029,17 @@ async function verifyDictionary(runtime: string, root: string): Promise<void> {
     [],
     'no renderer errors or warnings while organizing'
   )
-  // The files of the second are gone; those of the first stay as they were, with the same CSS.
-  const kept = await dictionariesOf(data)
-  assert.deepEqual(Object.keys(kept), Object.keys(stored), 'files after deletion')
-  assert.ok(
-    Object.keys(stored).every((file) => kept[file] === stored[file]),
-    'byte for byte'
-  )
   const organized = new DatabaseSync(databaseOf(data), {
     readOnly: true
   })
   try {
+    // The files of the second are gone; those of the first stay as they were, with the same CSS.
+    const kept = await dictionariesOf(data, [...journals, ...dictionaryJournals(organized)])
+    assert.deepEqual(Object.keys(kept), Object.keys(stored), 'files after deletion')
+    assert.ok(
+      Object.keys(stored).every((file) => kept[file] === stored[file]),
+      'byte for byte'
+    )
     const rows = organized
       .prepare(
         'SELECT title, enabled, trashed_at, deleted, dirty, format_version FROM dictionaries ORDER BY position'

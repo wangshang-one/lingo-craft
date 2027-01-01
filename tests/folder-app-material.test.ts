@@ -71,7 +71,7 @@ test('F1 a dictionary is deleted after the folder was exchanged: the other libra
     await mark(a, library)
     await quietly(() => service.resume())
     await service.purge(id)
-    assert.deepEqual(await files(a), [`Lingo Craft/${OTHER}/${HALF}`])
+    assert.deepEqual(await files(a), [`Lingo Craft/${HALF}`])
   }))
 
 test('F1 a dictionary is imported after the folder was exchanged: nothing is written', () =>
@@ -180,16 +180,18 @@ async function sameInBoth(program: Program, a: string, library: string, moments?
     const name = createHash('sha256').update(bytes).digest('hex') + path.extname(source)
     names.push(name)
     for (const place of [
-      ownOf(a, OTHER, `dictionaries/${theirs}`),
+      path.join(a, 'Lingo Craft', OTHER, 'dictionaries', theirs),
       path.join(a, '.lingo-craft/dictionaries')
     ])
       await put(path.join(place, name), bytes)
   }
   await program.guard(a)
-  const own = `Lingo Craft/${library}/`
+  const own = 'Lingo Craft/'
   const print = async (mine: boolean) =>
     Object.fromEntries(
-      Object.entries(await printOfFolder(a)).filter(([file]) => file.startsWith(own) === mine)
+      Object.entries(await printOfFolder(a)).filter(
+        ([file]) => file.startsWith(`${own}dictionaries/`) === mine
+      )
     )
   const others = await print(false)
   return {
@@ -255,7 +257,7 @@ test('R5 an import that fails after its files were copied takes back only these'
     assert.equal(result.ok, false)
     await both.othersAreThere()
     assert.equal(copied!.length, 2, 'it had copied both')
-    const id = copied![0].split('/')[3]
+    const id = copied![0].split('/')[2]
     assert.deepEqual(copied!.sort(), both.names(id), 'into a folder of its own in that of A')
     assert.deepEqual(await both.mine(), [], 'and has taken them back')
   }))
@@ -392,7 +394,7 @@ const STATES = [
   ['the marker of another library', (a: string) => mark(a, OTHER), 'other'],
   [
     'a marker of a newer layout that names another library',
-    (a: string) => put(markerOf(a), JSON.stringify({ layout: 2, library: OTHER })),
+    (a: string) => put(markerOf(a), JSON.stringify({ layout: 3, library: OTHER })),
     'other'
   ],
   ['no marker', (a: string) => removeMarker(a), 'missing'],
@@ -605,11 +607,11 @@ test(
       try {
         const after = await service.refresh()
         await assert.rejects(readdir(a), 'the case is met')
-        assert.equal(JSON.parse(await readFile(markerOf(a), 'utf8')).layout, 1, 'the case is met')
+        assert.equal(JSON.parse(await readFile(markerOf(a), 'utf8')).layout, 2, 'the case is met')
         assert.equal(await program.app.whose(), 'unknown')
         assert.deepEqual([after.ok, !after.ok && after.code], [false, 'read-failed'])
         assert.deepEqual(await service.known(), first)
-        await writeFile(markerOf(a), JSON.stringify({ layout: 1, library: OTHER }))
+        await writeFile(markerOf(a), JSON.stringify({ layout: 2, library: OTHER }))
         assert.equal(await program.app.whose(), 'other', 'the marker of another library counts')
       } finally {
         rights('/remove:d', `*${sid}`)
@@ -675,7 +677,7 @@ for (const [what, library, reads] of [
       const read = async () => (await reader.serve(new Request(`lingo-asset://asset/${id}`))).status
       assert.equal((await reader.open(id)).ok, true, 'it is opened before')
       assert.equal(await read(), 200, 'and read')
-      await put(markerOf(a), JSON.stringify({ layout: 2, library: library(own) }))
+      await put(markerOf(a), JSON.stringify({ layout: 3, library: library(own) }))
       const there = await printOfFolder(a)
       const opened = await reader.open(id)
       if (reads) assert.equal(opened.ok, true, say(opened))

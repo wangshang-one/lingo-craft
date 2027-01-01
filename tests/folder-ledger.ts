@@ -13,6 +13,7 @@ import {
   isOwnTemporary,
   isTemporary,
   PART,
+  logFolderPattern,
   ProgramEnded,
   put,
   sumIsRight,
@@ -89,8 +90,8 @@ export interface Plan {
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 const contentOf = (title: string, text: string) => `${title}\n${text}`
 const showing = (content: string) => content.replace('\n', ' / ')
-const NOTE = /^Lingo Craft\/[^/]+\/notes\/([^/]+)\/[^/]+\.json$/
-const LOG = /^Lingo Craft\/[^/]+\/records\/.+\.jsonl$/
+const NOTE = /^Lingo Craft\/notes\/(?!index\/)([^/]+)\/[^/]+\.json$/
+const LOG = new RegExp(`^${PART}/${logFolderPattern}/[^/]+[.]jsonl$`)
 const MARKER = `${PART}/vault.json`
 const CLOSE = 10 // milliseconds: one act may take several transactions, each with its own
 
@@ -755,7 +756,7 @@ export class Ledger {
   // beforehand when they change something, so every difference is the program's.
   private async compare(side: Side, still = false) {
     const { computer, name, tree: before } = side
-    const own = computer.place(`records/${side.id}/`)
+    const own = new RegExp(`^${PART}/${logFolderPattern}/[0-9]{4}-[0-9]{2}[.]${side.id}[.]jsonl$`)
     const after = treeNow(computer.root)
     for (const [file, was] of before) {
       const is = after.get(file)
@@ -764,7 +765,7 @@ export class Ledger {
       if (!is) {
         if (still || !side.removable.has(file)) this.wrong(`${name} removed ${what}: ${file}`)
       } else if (!is.bytes.equals(was.bytes)) {
-        const grown = file.startsWith(own) && is.bytes.subarray(0, was.bytes.length)
+        const grown = own.test(file) && is.bytes.subarray(0, was.bytes.length)
         const landed = side.landed.get(file)?.has(is.bytes.toString('utf8'))
         if ((!landed && !(grown && grown.equals(was.bytes))) || still)
           this.wrong(`${name} changed ${what}: ${file}`)
@@ -791,7 +792,7 @@ export class Ledger {
           if (step && !more.length && Date.parse(note.savedAt) <= step.floor)
             this.wrong(`${name}: ${showing(note.content)} is not later than what was there`)
         }
-      } else if (file.startsWith(own))
+      } else if (own.test(file))
         for (const { raw: one, line } of wholeLines(raw)) {
           if (this.lines.has(one)) continue
           this.lines.add(one)

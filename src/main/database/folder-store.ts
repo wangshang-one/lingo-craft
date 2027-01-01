@@ -601,7 +601,7 @@ export function createFolderStore(
         const item = decode(String(row.raw)) as Item
         if ('counts' in item) {
           if (incompatible(db, copyOf(item))) return
-          if (!observed.some((file) => signed(file) === row.raw)) files.push(item)
+          if (!observed.some((file) => signed(file) === signed(item))) files.push(item)
         } else if (item.kind === DELETE) removals.push(item)
         else trash.push(item)
       }
@@ -723,7 +723,7 @@ export function createFolderStore(
 
   // The last finding stays on its row when the image returns. This keeps
   // the high water mark even when all the notices have been acknowledged.
-  function seenImages(names: ReadonlySet<string>, complete: boolean) {
+  function seenImages(names: ReadonlySet<string>, complete: boolean, former?: ReadonlySet<string>) {
     engine.transaction((db) => {
       if (complete) {
         const rows = db
@@ -731,7 +731,9 @@ export function createFolderStore(
           .all()
         let last = Number(db.prepare('SELECT max(finding) AS n FROM folder_images').get()!.n)
         const lost = db.prepare("UPDATE folder_images SET state='gone',finding=? WHERE name=?")
-        for (const row of rows) if (!names.has(String(row.name))) lost.run(++last, row.name)
+        for (const row of rows)
+          if (!names.has(String(row.name)) && !former?.has(String(row.name)))
+            lost.run(++last, row.name)
       }
       const seen = db.prepare(
         "INSERT INTO folder_images(name,state) VALUES (?,'there') ON CONFLICT(name) DO UPDATE SET state='there' WHERE state!='there'"
@@ -740,6 +742,35 @@ export function createFolderStore(
     })
   }
   return {
+    disputed(id: string) {
+      return engine.transaction(
+        (db) =>
+          !!sql(db, "SELECT 1 FROM folder_rows WHERE kind='note-file' AND id=? AND disputed=1").get(
+            id
+          )
+      )
+    },
+    settled(kind: string, id: string) {
+      return engine.transaction(
+        (db) =>
+          !(kind === 'note' ? familyHeld(db, id) : blockedIn(db, kind, id)) &&
+          !sql(db, 'SELECT 1 FROM folder_inputs WHERE kind=? AND (id=? OR parent=?)').get(
+            kind,
+            id,
+            id
+          )
+      )
+    },
+    current(item: Item) {
+      return engine.transaction(
+        (db) =>
+          !!sql(db, 'SELECT 1 FROM folder_rows WHERE kind=? AND id=? AND item=? AND waiting=0').get(
+            'counts' in item ? TEXT : item.kind,
+            item.id,
+            JSON.stringify(item)
+          )
+      )
+    },
     recordings: recordingStore(engine),
     imageRecords,
     seenImages,

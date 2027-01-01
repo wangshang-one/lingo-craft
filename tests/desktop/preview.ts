@@ -91,11 +91,11 @@ async function run(): Promise<void> {
   await mkdir(path.join(fixture, 'Lingo Craft'))
   await writeFile(
     path.join(fixture, 'Lingo Craft', 'vault.json'),
-    JSON.stringify({ layout: 1, library })
+    JSON.stringify({ layout: 2, library })
   )
   await writeFile(
     path.join(userData, 'folder.json'),
-    JSON.stringify({ format: 1, root: fixture, library })
+    JSON.stringify({ format: 2, root: fixture, library, former: [] })
   )
   // Instrument only this disposable source copy, including hidden windows and userData.
   const entry = path.join(project, 'src/main/index.ts')

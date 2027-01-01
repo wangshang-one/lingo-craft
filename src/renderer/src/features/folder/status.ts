@@ -3,7 +3,9 @@ import type { DriveStatus, FolderStatus } from '../../../../shared/contracts/fol
 export function statusLine(status: FolderStatus, long: boolean) {
   if (!status.root) return 'folderNone'
   if (!status.library) return 'folderWaiting'
-  if (status.state === 'missing' || status.state === 'none') return 'folderMissing'
+  if (status.state === 'older') return 'folderOlder'
+  if (status.state === 'arriving' || status.state === 'missing' || status.state === 'none')
+    return 'folderMissing'
   if (status.state === 'other') return 'folderOther'
   if (status.state === 'newer' || status.held) return 'folderNewer'
   if (status.state === 'damaged') return 'folderDamaged'
@@ -11,8 +13,7 @@ export function statusLine(status: FolderStatus, long: boolean) {
   if (status.waiting === null) return 'folderUnknown'
   if (status.waiting) return status.waiting === 1 ? 'folderOne' : 'folderPending'
   if (status.running && long) return status.checkedAt ? 'folderLong' : 'folderFirstLong'
-  if (status.failed || status.skipped.length || status.state === 'arriving')
-    return 'folderIncomplete'
+  if (status.failed || status.skipped.length) return 'folderIncomplete'
   return status.checkedAt ? 'folderChecked' : 'folderChecking'
 }
 

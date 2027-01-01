@@ -623,9 +623,9 @@ export class Program {
 
   // --- the choice ---
 
-  async look(folder: string | null): Promise<Offer | null> {
+  async look(folder: string | null, find?: true): Promise<Offer | null> {
     this.picked = folder
-    return within('The look at a folder ends', this.app.look())
+    return within('The look at a folder ends', this.app.look(undefined, find))
   }
   async offered(folder: string, kind: Offer['kind']): Promise<Offer> {
     const offer = await this.look(folder)
@@ -681,7 +681,12 @@ export class Program {
   get recordFile() {
     return path.join(this.userData, 'folder.json')
   }
-  async record(): Promise<{ format: number; root: string; library: string | null } | null> {
+  async record(): Promise<{
+    format: number
+    root: string
+    library: string | null
+    former?: { root: string; library: string }[]
+  } | null> {
     try {
       return JSON.parse(await readFile(this.recordFile, 'utf8'))
     } catch (error) {
@@ -779,7 +784,7 @@ export class Program {
   }
   // Each pass goes once through the names of `records`, whatever else is looked at.
   passes() {
-    return this.events('list', `/${PART}/(.+/)?records$`)
+    return this.events('list', `/${PART}/learning/words$`)
   }
 
   // --- what the user does, by the commands of the app ---
@@ -902,8 +907,8 @@ export class Program {
 
   // --- the end of a test ---
 
-  // What the threads asked the disk for elsewhere: "A library reads, writes and removes only in
-  // the folder with its own id." The marker and the way to it are for all.
+  // Live trees are directly under Lingo Craft. The matching layout-1 directory is
+  // a former input. Unknown entries must not be opened or changed.
   private elsewhere(): string[] {
     let library = ''
     return this.board
@@ -923,9 +928,15 @@ export class Program {
               .split(path.sep)
               .join('/')
           )
-        return within
-          ? within !== 'vault.json' && !`${within}/`.startsWith(`${library}/`)
-          : what !== 'list'
+        if (!within) return what !== 'list' && what !== 'names'
+        if (
+          /^(?:vault\.json$|\.~vault\.json\.|(?:settings|notes|images|learning|dictionaries|recordings|read-aloud|files)(?:\/|$))/.test(
+            within
+          )
+        )
+          return false
+        const legacy = within === library || within.startsWith(`${library}/`)
+        return !(legacy && ['read', 'list', 'names', 'take'].includes(what))
       })
       .map(({ what, file }) => `${what} ${file}`)
   }
@@ -1014,11 +1025,11 @@ export const ownOf = (root: string, library: string, file = '') =>
   path.join(root, placeOf(library, file))
 export const markerOf = (root: string) => partOf(root, 'vault.json')
 export const mark = (root: string, library: string) =>
-  put(markerOf(root), JSON.stringify({ layout: 1, library }))
+  put(markerOf(root), JSON.stringify({ layout: 2, library }))
 export async function libraryIn(root: string): Promise<string | null> {
   if (!existsSync(markerOf(root))) return null
   const marker = JSON.parse(await readFile(markerOf(root), 'utf8'))
-  assert.equal(marker.layout, 1)
+  assert.equal(marker.layout, 2)
   return marker.library
 }
 export const printOfFolder = async (root: string) => printOf(await treeOf(root), true)

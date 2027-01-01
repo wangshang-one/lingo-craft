@@ -53,10 +53,10 @@ for (const when of ['first', 'later', 'during'] as const)
       const pictures = []
       for (const input of inputs) pictures.push(await paste(p, input))
       const original = await readFile(markerOf(root))
-      const theirs = ownOf(root, other, 'images/other.png')
+      const theirs = path.join(root, 'Lingo Craft', other, 'images', 'other.png')
       await put(theirs, PNG)
       const previous = p.events('replace', writing)
-      const logs = '/records/.*[.]jsonl$'
+      const logs = '/images/index/.*[.]jsonl$'
       const appended = p.events('append', logs, 'after')
       const release =
         when === 'first'
@@ -95,7 +95,7 @@ for (const when of ['first', 'later', 'during'] as const)
         if (existsSync(file)) await whole(file, inputs[index])
         else await whole(local, inputs[index])
       }
-      assert.equal((await namesIn(ownOf(root, other))).length, 1)
+      assert.equal((await namesIn(path.join(root, 'Lingo Craft', other))).length, 1)
       await whole(theirs, PNG)
       await writeFile(markerOf(root), original)
       await p.sent()
@@ -109,6 +109,7 @@ test('I4 a newer record holds its image but not the next one', () =>
   withLibrary(async (p, root, lib) => {
     const pic = await paste(p)
     const newer = lineText({
+      library: lib,
       kind: 'managed-asset',
       id: pic.asset.assetId,
       format: 99,
@@ -116,7 +117,7 @@ test('I4 a newer record holds its image but not the next one', () =>
       time: p.clock.now().toISOString(),
       data: {}
     })
-    await put(ownOf(root, lib, 'records/other/2026-12.jsonl'), newer + '\n')
+    await put(ownOf(root, lib, 'images/index/2026-12.other.jsonl'), newer + '\n')
     const second = await paste(p, png(2))
     for (const restart of [false, true]) {
       const result = restart ? await p.restart().then(() => p.app.status()) : await p.pass()
@@ -290,6 +291,7 @@ test('I4 same digest twice, only the second record is held', () =>
     const first = await paste(p)
     const other = await paste(p)
     const future = lineText({
+      library: lib,
       kind: 'managed-asset',
       id: other.asset.assetId,
       format: 42,
@@ -297,7 +299,7 @@ test('I4 same digest twice, only the second record is held', () =>
       time: p.clock.now().toISOString(),
       data: {}
     })
-    await put(ownOf(root, lib, 'records/other/2026-12.jsonl'), future + '\n')
+    await put(ownOf(root, lib, 'images/index/2026-12.other.jsonl'), future + '\n')
     const held = await p.pass()
     await whole(published(root, first), PNG)
     assert.equal(held.held, 1)
@@ -319,6 +321,7 @@ test('I4 the old shared object stays until the last hold ends', () =>
     if (!existsSync(legacy)) await rename(waitingFile(p, first), legacy)
     if (existsSync(waitingFile(p, other))) await rm(waitingFile(p, other))
     const future = lineText({
+      library: lib,
       kind: 'managed-asset',
       id: other.asset.assetId,
       format: 42,
@@ -326,7 +329,7 @@ test('I4 the old shared object stays until the last hold ends', () =>
       time: p.clock.now().toISOString(),
       data: {}
     })
-    const log = ownOf(root, lib, 'records/other/2026-12.jsonl')
+    const log = ownOf(root, lib, 'images/index/2026-12.other.jsonl')
     await put(log, future + '\n')
     const status = await p.pass()
     assert.equal(status.held, 1)

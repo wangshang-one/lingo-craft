@@ -59,8 +59,8 @@ test('A5 unusable markers before and during bringing, keeping and taking back', 
     const invalidMarkers = [
       null,
       '{"layout":',
-      JSON.stringify({ layout: 1, library: randomUUID() }),
-      JSON.stringify({ layout: 2, library: lib })
+      JSON.stringify({ layout: 2, library: randomUUID() }),
+      JSON.stringify({ layout: 3, library: lib })
     ]
     const setMarker = (marker: string | null) =>
       marker === null ? rm(markerOf(root), { force: true }) : put(markerOf(root), marker)
@@ -151,12 +151,22 @@ test('A5 delivered Keep must have both a well-formed attempt id and change id', 
     const id = request.requestId
     const device = randomUUID()
     const time = p.clock.now().toISOString()
-    const journal = inDrive(p, root, `records/${device}/${time.slice(0, 7)}.jsonl`)
+    const journal = inDrive(p, root, `learning/speaking/${time.slice(0, 7)}.${device}.jsonl`)
     const envelope = { kind: 'recording-keep', device, time, data: { kept: true } }
     // A different writer could emit these envelopes. The checksums are real, only the ids
     // are malformed. Deliver them separately so a rejection cannot hide the other line.
-    const badId = lineText({ ...envelope, id: 'invalid-attempt-id', change: randomUUID() })
-    const badChange = lineText({ ...envelope, id, change: 'invalid-change-id' })
+    const badId = lineText({
+      library: p.db.status.libraryId,
+      ...envelope,
+      id: 'invalid-attempt-id',
+      change: randomUUID()
+    })
+    const badChange = lineText({
+      library: p.db.status.libraryId,
+      ...envelope,
+      id,
+      change: 'invalid-change-id'
+    })
     await put(journal, badId + '\n')
     await p.pass()
     await assertNoWish()
@@ -164,7 +174,10 @@ test('A5 delivered Keep must have both a well-formed attempt id and change id', 
     await p.pass('full')
     await assertNoWish()
     const change = randomUUID()
-    await put(journal, `${badId}\n${badChange}\n${lineText({ ...envelope, id, change })}\n`)
+    await put(
+      journal,
+      `${badId}\n${badChange}\n${lineText({ library: p.db.status.libraryId, ...envelope, id, change })}\n`
+    )
     await p.pass('full')
     assert.equal((await view(speech, request)).keepChange, change)
     await whole(inDrive(p, root, placement(id, change, true)), request.audio)

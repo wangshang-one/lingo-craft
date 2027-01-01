@@ -936,7 +936,7 @@ test('T3 the file of a text that was set aside stays, though the version here ha
     const { id } = own
     const name = `notes/${id}/${nameOfCounts(own.counts)}`
     const text = (body: string, offset: number) =>
-      noteFileText({ ...own, body: bodyOf(body), savedAt: world.iso(offset) })
+      noteFileText({ library: a.libraryId, ...own, body: bodyOf(body), savedAt: world.iso(offset) })
     await put(a.part(name), text('自分の本文', 0))
     await a.pass()
     const second = text('別の本文', -60_000)
@@ -1030,14 +1030,20 @@ for (const source of [
           title: '題',
           body: bodyOf('初め')
         }
-        await put(a.part(`notes/${source}/${nameOfCounts(base.counts)}`), noteFileText(base))
+        await put(
+          a.part(`notes/${source}/${nameOfCounts(base.counts)}`),
+          noteFileText({ ...base, library: a.libraryId })
+        )
         await a.pass()
         lockWriting(a)
         // The other text is the earlier one, so both notes have to be written here.
         const counts = { ...base.counts, [world.newId()]: 1 }
         const theirs = { ...base, counts, savedAt: world.iso(500), body: bodyOf('乙') }
         const copy = copyIdOf(theirs)
-        await put(a.part(`notes/${source}/${nameOfCounts(counts)}`), noteFileText(theirs))
+        await put(
+          a.part(`notes/${source}/${nameOfCounts(counts)}`),
+          noteFileText({ ...theirs, library: a.libraryId })
+        )
         const half = (from: number) => Array.from({ length: 75 }, (_, index) => from + index)
         const many = half(0).map((at) => a.createNote(`題 ${at}`, `本文 ${at}`))
         a.editNote(source, '甲')
@@ -1267,8 +1273,9 @@ test('T3 equal counts with the deletion of a note made of another text; an edit 
     // A note made of another text with these very counts was deleted for good.
     const unknown = { ...own, body: bodyOf('知らない本文') }
     await put(
-      a.part('records/x/1.jsonl'),
+      a.part('notes/index/x-1.jsonl'),
       `${lineText({
+        library: a.libraryId,
         kind: 'note-deletion',
         id: copyIdOf(unknown),
         change: world.newId(),

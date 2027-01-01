@@ -17,6 +17,7 @@ import fsPromises from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
 import type { Tools } from './folder-entry'
+import { homeOf, logFile } from '../../src/main/folder/layout'
 import { writeFileSync } from './ui'
 import {
   AGAIN,
@@ -143,12 +144,16 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
     device: string = randomUUID()
   ) {
     const time = new Date().toISOString()
-    const { sum: _sum, ...now } = { v: 1, format: 1, deleted: false, data: {}, ...line } as Record<
-      string,
-      unknown
-    >
+    const { sum: _sum, ...now } = {
+      v: 1,
+      format: 1,
+      deleted: false,
+      data: {},
+      library: choice().library,
+      ...line
+    } as Record<string, unknown>
     const bare = JSON.stringify({ ...now, device, change: randomUUID(), time })
-    const log = part('records', device, `${time.slice(0, 7)}.jsonl`)
+    const log = part(logFile(line.kind, time, device)!)
     mkdirSync(path.dirname(log), { recursive: true })
     appendFileSync(log, `${bare.slice(0, -1)},"sum":"${sha(bare).slice(0, 16)}"}\n`)
   }
@@ -156,7 +161,7 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
     foreignLine({ kind, id, format: 99, data: { written: 'by a newer program' } })
   // The records of this file as they lie in the folder.
   function linesOf(kind: string, name: string) {
-    const records = part('records')
+    const records = part(homeOf(kind)!)
     return readdirSync(records, { recursive: true, encoding: 'utf8' })
       .filter((name) => name.endsWith('.jsonl'))
       .flatMap((name) => readFileSync(path.join(records, name), 'utf8').split('\n'))
@@ -736,7 +741,7 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
     const { root: selected, library } = choice()
     const name = `${id}.wav`
     const files = [path.join(waitingRecordings(library), name)]
-    if (selected) files.push(path.join(selected, 'Lingo Craft', library, 'recordings', name))
+    if (selected) files.push(path.join(selected, 'Lingo Craft', 'recordings', name))
     // These attempts have no Keep change. With no selected folder they can only wait locally.
     return Math.max(
       ...files.map((file) => {
@@ -4498,7 +4503,7 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
         )
       })
       await test('C7: the damaged lines of one file count as one file', async () => {
-        const log = part('records', randomUUID(), '2026-12.jsonl')
+        const log = part('learning/words', `2026-12.${randomUUID()}.jsonl`)
         const note = part('notes', await t.idOf('另一条'), 'damaged.json')
         mkdirSync(path.dirname(log), { recursive: true })
         writeFileSync(log, '{"v":1,"kind":"rev\n{"v":1,"kind":\n{"v":1,\n')
@@ -5268,7 +5273,7 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
       const marker = path.join(folder, 'Lingo Craft', 'vault.json')
       const own = readFileSync(marker)
       const other = () =>
-        writeFileSync(marker, JSON.stringify({ layout: 1, library: randomUUID() }))
+        writeFileSync(marker, JSON.stringify({ layout: 2, library: randomUUID() }))
       const book = path.basename(pdf)
       const listed = async () => (await text('main')).includes(book)
       const refused = async (when: string) => {
@@ -5695,7 +5700,7 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
         })
         await test('V4: while the marker names another library it is not opened, and its place stays', async () => {
           await list()
-          writeFileSync(marker, JSON.stringify({ layout: 1, library: randomUUID() }))
+          writeFileSync(marker, JSON.stringify({ layout: 2, library: randomUUID() }))
           assert.equal((await opened()).ok, false, 'the program does not open it')
           if (await has(opens)) await press(opens)
           await delay(1500)
@@ -5716,7 +5721,7 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
           assert.deepEqual(await read(), { status: 200, begins: '%PDF-1.7' })
           assert.deepEqual(await read(part), { status: 206, begins: '%PDF-1.7' })
           try {
-            writeFileSync(marker, JSON.stringify({ layout: 1, library: randomUUID() }))
+            writeFileSync(marker, JSON.stringify({ layout: 2, library: randomUUID() }))
             writeFileSync(file, Buffer.from('anderes Buch'.repeat(200)))
             for (const range of [undefined, part, 'bytes=-8']) {
               const { status, begins } = await read(range)
@@ -5731,7 +5736,7 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
         })
         const { library } = JSON.parse(own.toString())
         const ofNewer = (named: unknown) => () =>
-          writeFileSync(marker, JSON.stringify({ layout: 2, library: named }))
+          writeFileSync(marker, JSON.stringify({ layout: 3, library: named }))
         // Q7: "also one of a layout that this program is too old for".
         await test('Q7: while a marker of a newer layout names another library it is not opened or read, and its place stays', async () => {
           writeFileSync(marker, own)
@@ -5845,7 +5850,7 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
         })
         await test('V4: that marker is of another library when the program looks again: it is not opened', async () => {
           rmSync(marker, { recursive: true })
-          writeFileSync(marker, JSON.stringify({ layout: 1, library: randomUUID() }))
+          writeFileSync(marker, JSON.stringify({ layout: 2, library: randomUUID() }))
           assert.equal((await js(`window.reader.open(${JSON.stringify(id)})`)).ok, false)
         })
       } finally {

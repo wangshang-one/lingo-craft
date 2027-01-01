@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { lstatSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -142,5 +143,133 @@ export function markChanged(load: () => Koffi = loadKoffi) {
     } catch (error) {
       console.error('Windows was not told of an append', error)
     }
+  }
+}
+
+// The handle denies both writing and replacement until the decision takes effect.
+function fileCalls() {
+  const kernel = loadKoffi().load('kernel32.dll')
+  return {
+    open: kernel.func(
+      'intptr_t __stdcall CreateFileW(str16, uint32_t, uint32_t, void *, uint32_t, uint32_t, void *)'
+    ),
+    close: kernel.func('bool __stdcall CloseHandle(intptr_t)'),
+    read: kernel.func(
+      'bool __stdcall ReadFile(intptr_t, _Out_ uint8_t *, uint32_t, _Out_ uint32_t *, void *)'
+    ),
+    info: kernel.func('bool __stdcall GetFileInformationByHandle(intptr_t, _Out_ uint8_t *)'),
+    move: kernel.func('bool __stdcall MoveFileExW(str16, str16, uint32_t)'),
+    noAccessTime: kernel.func('bool __stdcall SetFileTime(intptr_t, void *, uint8_t *, void *)'),
+    dispose: kernel.func(
+      'bool __stdcall SetFileInformationByHandle(intptr_t, int, uint8_t *, uint32_t)'
+    )
+  }
+}
+let nativeFiles: ReturnType<typeof fileCalls> | undefined
+// Source and destination are siblings. No replacement or copy fallback.
+export function moveNew(source: string, target: string) {
+  if (process.platform !== 'win32') return false
+  const calls = (nativeFiles ??= fileCalls())
+  return calls.move(path.toNamespacedPath(source), path.toNamespacedPath(target), 0)
+}
+// Keep a compared destination stable until the source handle has closed.
+// GENERIC_READ, FILE_SHARE_READ, OPEN_REPARSE_POINT, as for takeFile below.
+export function holdProof(file: string): (() => void) | null {
+  if (process.platform !== 'win32') return null
+  const calls = (nativeFiles ??= fileCalls())
+  const handle = calls.open(
+    path.toNamespacedPath(file),
+    0x80000000,
+    1,
+    null,
+    OPEN_EXISTING,
+    0x00200000,
+    null
+  )
+  if (Number(handle) === -1) return null
+  return () => {
+    calls.close(handle)
+  }
+}
+export async function takeFile(
+  file: string,
+  may: (bytes: Uint8Array | { readonly sha256: string; readonly size: number }) => boolean
+): Promise<'removed' | 'kept' | 'busy' | 'gone'> {
+  if (process.platform !== 'win32') return 'busy'
+  try {
+    if (!lstatSync(file).isFile()) return 'busy'
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'gone' : 'busy'
+  }
+  try {
+    nativeFiles ??= fileCalls()
+  } catch {
+    return 'busy'
+  }
+  const calls = nativeFiles
+  // GENERIC_READ | DELETE, FILE_SHARE_READ, OPEN_REPARSE_POINT.
+  const handle = calls.open(
+    path.toNamespacedPath(file),
+    0x80010000,
+    1,
+    null,
+    OPEN_EXISTING,
+    0x00200000,
+    null
+  )
+  if (Number(handle) === -1) return 'busy'
+  try {
+    const info = Buffer.alloc(52)
+    if (!calls.info(handle, info) || info.readUInt32LE(0) & 0x10 || !lstatSync(file).isFile())
+      return 'busy'
+    const size = info.readUInt32LE(32) * 2 ** 32 + info.readUInt32LE(36)
+    if (!Number.isSafeInteger(size)) return 'busy'
+    const large = size > 64 * 1024 * 1024
+    const buffer = Buffer.alloc(large ? 1024 * 1024 : size)
+    const hash = createHash('sha256')
+    let offset = 0
+    while (offset < size) {
+      const count = [0]
+      const chunk = large ? buffer : buffer.subarray(offset)
+      if (
+        !calls.read(handle, chunk, Math.min(chunk.length, size - offset), count, null) ||
+        !count[0]
+      )
+        return 'busy'
+      if (large) hash.update(chunk.subarray(0, count[0]))
+      offset += count[0]
+    }
+    if (!may(large ? { sha256: hash.digest('hex'), size } : buffer)) return 'kept'
+    // FileDispositionInfo
+    return calls.dispose(handle, 4, Buffer.from([1]), 1) ? 'removed' : 'busy'
+  } finally {
+    calls.close(handle)
+  }
+}
+
+// Suppress automatic last-access updates on this handle only. Never restore
+// timestamps by path, which would change the metadata of a replacement.
+export function readMarker(file: string) {
+  const calls = (nativeFiles ??= fileCalls())
+  const handle = calls.open(
+    path.toNamespacedPath(file),
+    0x80000100,
+    SHARE_ALL,
+    null,
+    OPEN_EXISTING,
+    0x00200000,
+    null
+  )
+  if (Number(handle) === -1) throw Error('Marker unavailable')
+  try {
+    if (!calls.noAccessTime(handle, null, Buffer.alloc(8, 255), null))
+      throw Error('Cannot suppress access time')
+    const buffer = Buffer.alloc(4096)
+    const count = [0]
+    if (!calls.read(handle, buffer, buffer.length, count, null) || count[0] === buffer.length)
+      throw Error('Incomplete marker')
+    return buffer.subarray(0, count[0]).toString()
+  } finally {
+    calls.close(handle)
   }
 }

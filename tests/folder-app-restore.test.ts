@@ -52,12 +52,13 @@ async function withCopy(run: (copy: Copy) => Promise<void>): Promise<void> {
     const held = world.newId()
     const [time, change, word] = [world.iso(), world.newId(), world.newId()]
     await put(
-      a.part('records/newer/2026-12.jsonl'),
-      `${lineText({ kind: 'language-entry', id: word, format: 99, change, time, data: { x: 1 } })}\n`
+      a.part('learning/words/2026-12.newer.jsonl'),
+      `${lineText({ library: a.libraryId, kind: 'language-entry', id: word, format: 99, change, time, data: { x: 1 } })}\n`
     )
     await put(
       a.part(`notes/${held}/${world.newId()}.json`),
       noteFileText({
+        library: a.libraryId,
         id: held,
         format: 99,
         counts: { [world.newId()]: 1 },
@@ -376,7 +377,7 @@ for (const [what, { run, task, used, files }] of Object.entries(UNDER_WAY))
     test(`F7 a copy made during ${what}, is put back ${first} the last record of the old computer has come`, () =>
       withLibrary(async (program, a, library) => {
         let directory = ''
-        const records = ownOf(a, library, 'records')
+        const records = ownOf(a, library, 'dictionaries/index')
         const made: { records?: Tree } = {}
         const copy = async () => {
           assert.equal(made.records, undefined, 'one copy is made')
