@@ -36,7 +36,7 @@ The reader takes logs (`*.jsonl`) from every folder of `LOG_FOLDERS`, directly i
 
 The member `library` comes directly after `v`, in lines and in note files; `v` stays 1. The sum covers it. `signed(item, library)` writes it, `decode(raw)` gives it back beside the item; the database keeps items without it, so a change of its tables is not needed for it. Comparing with what is present uses the written form.
 
-An input of the library whose `library` is missing or another one is **foreign**: not validated, not taken in, no clock learned from it, no name of it used, its file never written, repaired or removed, no proof for anything. A log with foreign lines and lines of ours: ours count. Foreign files are not named among `skipped`; they are counted.
+An input of the library whose `library` is missing or another one is **foreign**: not validated, not taken in, no clock learned from it, no name of it used, no proof for anything. A note file or a file with content that is foreign is never written, repaired or removed. A log with something foreign is never repaired or removed; its foreign bytes stay as they are, but this computer goes on appending to the log that bears its own name, because a second name for it would be a mechanism of its own. (That happens when this computer first began a library of its own in the same place.) A log with foreign lines and lines of ours: ours count. Foreign files are not named among `skipped`; they are counted.
 
 ## The marker and the states
 
@@ -76,25 +76,29 @@ createFolder({ ...as before, former?: readonly string[], drive?: DriveSystem | n
 // FolderFiles
 take(
   file: string,
-  may: (bytes: Uint8Array) => boolean // asked once, with what lies there, while nobody else can write, replace, rename or remove it
+  may: (found: Uint8Array | { readonly sha256: string; readonly size: number }) => boolean // asked once, with what lies there, while nobody else can write, replace, rename or remove it
 ): Promise<'removed' | 'kept' | 'busy' | 'gone'>
 ```
 
-`take` opens with the right to remove and shares reading alone (Windows: `CreateFileW` with `DELETE | GENERIC_READ` and `FILE_SHARE_READ`; removing through `SetFileInformationByHandle`), reads through this handle, asks `may`, and removes through this handle or closes it. `busy`: somebody has it open so that it cannot be had alone, or the system has no such handle; nothing has happened. Never on a link or a folder. The step `taken` is called after the removal. Files of any size: the bytes are given in one piece up to 64 MiB, above that the digest and length are (`may` gets `{ sha256, size }`; the signature says so for both).
+`take` opens with the right to remove and shares reading alone (Windows: `CreateFileW` with `DELETE | GENERIC_READ` and `FILE_SHARE_READ`; removing through `SetFileInformationByHandle`), reads through this handle, asks `may`, and removes through this handle or closes it. `busy`: somebody has it open so that it cannot be had alone, or the system has no such handle; nothing has happened. Never on a link or a folder. The step `taken` is called after the removal. Files of any size: the bytes are given in one piece up to 64 MiB, above that the digest and length are (`may` gets `{ sha256, size }`).
 
 **A source goes** only in a complete pass in the state `ours`, after everything was written in this pass, and only when
 
 1. each thing in it is accounted for in the library as it was read in this pass: a text by a present text that covers it or by the deletion that covers it; a line by the same line, by one of the same key that wins over it, by the covering deletion, or because the store keeps no such version any more; content by the same bytes, read back;
 2. nothing in it is `damaged`, `newer`, foreign or waiting for a decision (`folder_inputs`, `folder_newer`);
-3. `drive` names no cloud drive for the present root, or says `confirmed` for each file of the library that 1 rests on. `unconfirmed`, `gone` and `unknown` leave the source;
+3. `drive` says `confirmed` for each file of the library that 1 rests on, or `System.drive(root)` is null, or there is no `drive`, and this pass has the order of the user: `pass({ full: true, release: true })`. The order covers only the sources that the report before counted as `waiting`, with the bytes that were accounted for then and the files of the library that they rested on then, unchanged: what this pass itself has copied or written lets nothing go. With a drive that is named, `release` changes nothing. Null can also mean that Windows did not say; then the user decides in the same way;
 4. `take` finds the bytes of 1 under the handle and `may` asks the store once more.
+
+`FolderApp.release(): Promise<'done' | 'refused' | 'failed'>` is called by the button "删除旧文件" of decision 9 alone and asks for one such pass. The order is not kept: not for the next pass, not over a restart; after a restart a pass has to count first.
+
+A log that stays "in sync" with changed bytes, because the program ended or failed between an append and telling Windows of it ([sent](one-folder-sent.md), decision 6), would never be confirmed when nothing is appended to it any more. So for a log of the library, whatever computer it names, that a source waits for and that is `unconfirmed`, a full pass tells Windows once more (`appended`, which does nothing in any other state). Only a later `confirmed` of the version that was verified counts.
 
 Then empty folders of the former place go (`rmdir`, which fails when something is there), from below, never the root the user chose. The marker of a former place in layout 2 goes only by a move (package 3).
 
 `PassReport` gets
 
 ```ts
-readonly former: readonly { readonly place: string; readonly left: number; readonly waiting: number }[] // places where something is left: files, and those of them that wait for the drive alone
+readonly former: readonly { readonly place: string; readonly left: number; readonly waiting: number }[] // places where something is left: files, and those of them that wait for condition 3 alone
 readonly foreign: number // files of the library folder with something of another library
 ```
 
@@ -102,7 +106,26 @@ readonly foreign: number // files of the library folder with something of anothe
 
 The dictionaries (`dictionaries/service.ts`), the recordings that are played (`speech`), the space that read-aloud takes, and the drive use `libraryRoot` and the names above. Nobody builds a path with the id of the library but the reader of former places.
 
-A file with content that lies in a former place and not yet in the library is there for the user: an image, a recording and a dictionary are found in the library first and then in the former places.
+A file with content that lies in a former place and not yet in the library is there for the user: an image, a recording, read-aloud audio and a dictionary are found in the library first and then in the former places. Their readers share one function:
+
+```ts
+// src/main/folder/places.ts
+export interface Place {
+  readonly base: string // absolute
+  readonly layout: 1 | 2
+}
+export function placesOf(
+  root: string,
+  former: readonly string[],
+  library: string
+): Promise<readonly Place[]>
+export function contentFolder(
+  place: Place,
+  home: 'images' | 'recordings' | 'read-aloud' | 'dictionaries'
+): string // absolute; 'speech' in layout 1
+```
+
+`placesOf` gives the places that are ours by their marker (decision 7), the library first; in the state `older` the library (something of layout 2 can lie there when an old marker has come back) and the folder `<library>/` too, so that before "开始" and after "以后再说" images, recordings and dictionaries can still be opened. Nothing is written there. A former place without a marker that names this library is not among them. The readers go on checking every file by its digest or record, and look at the marker again before they say that something is not there. `createAttachments`, `createAudio` and the dictionaries get, beside the root, `former?: () => Promise<readonly string[]>`. A dictionary is opened from the first place that has all its files. While its files are spread over two places, each is taken from the first place that has it.
 
 ## Tests
 
