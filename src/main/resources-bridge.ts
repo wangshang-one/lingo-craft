@@ -24,6 +24,7 @@ export async function createResourcesBridge(
     client && base
       ? createImports({
           database: client,
+          former: folder.formerPlaces ?? folder.former,
           root: () => base,
           files: createDiskFiles(),
           computer: (await client.call('material.state', null)).computer,

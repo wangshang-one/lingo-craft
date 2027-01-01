@@ -6,9 +6,10 @@ import { lstatSync } from 'node:fs'
 import { lstat, rmdir } from 'node:fs/promises'
 import type { Item } from '../database'
 import type { Options, ReadFile, Skip } from './index'
-import { separate, type Place } from './places'
-import { fileDigest, fileVersion, inspectVault } from './disk'
-import { libraryRoot } from './layout'
+import { compareFile, temporaryNumber } from './material'
+import { plainParents, sameFolder, separate, formerState, folderKey, type Place } from './places'
+import { fileDigest, fileVersion } from './disk'
+import { libraryRoot, isWritten } from './layout'
 import { signed, type Line } from './forms'
 import { evidence } from './evidence'
 
@@ -16,6 +17,7 @@ export interface FormerReport {
   place: string
   left: number
   waiting: number
+  returned?: number
 }
 export interface Source {
   file: string
@@ -27,6 +29,7 @@ export interface Source {
 }
 interface Pass {
   scan: {
+    allListed: boolean
     found: Map<string, number>
     sources: Source[]
     directories: { dir: string; location: Place; marked: boolean }[]
@@ -35,7 +38,6 @@ interface Pass {
   published: Map<string, Item[]>
   rows: Item[]
   skipped: Skip[]
-  full: boolean
   release: boolean
   previous: Map<string, string>
   changedPaths: Set<string>
@@ -49,20 +51,6 @@ interface Checked {
   ino: bigint
 }
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
-function plainParents(base: string, file: string) {
-  let dir = path.dirname(file)
-  while (dir !== base) {
-    const parent = path.dirname(dir)
-    if (dir === parent) return false
-    try {
-      if (!lstatSync(dir).isDirectory()) return false
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return false
-    }
-    dir = parent
-  }
-  return lstatSync(base).isDirectory()
-}
 const version = (file: string) => fileVersion(lstatSync(file, { bigint: true }))
 export function createCarry({ files, root, store, drive, active = () => true }: Options) {
   const base = libraryRoot(root)
@@ -78,7 +66,6 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
     published,
     rows,
     skipped,
-    full,
     release,
     previous,
     changedPaths,
@@ -111,10 +98,13 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
     for (const row of rows)
       if ('kind' in row && row.kind === 'asset' && row.format === 2)
         material.set(String(row.data.relativePath), row)
+    const imports = store.completedImports()
+    const removed = new Set<Source>()
     const next = new Map<string, Checked>()
     const notified = new Set<string>()
     const candidates: {
       source: Source
+      targetDigest?: string
       digest: string
       size: number
       needed: Set<readonly string[]>
@@ -213,14 +203,67 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
     async function allowed(source: Pick<Source, 'location' | 'marked'>) {
       if (!active() || !(await mayChange())) return false
       if (!(await separate(source.location.base, base))) return false
-      const prior = path.dirname(source.location.base)
-      const state = await inspectVault(files, prior, store.library)
-      if (source.marked) return state.kind === 'ours'
-      if (state.kind !== 'arriving') return false
-      return !(await files.list(source.location.base))?.some((e) => e.name === 'vault.json')
+      return (await formerState(files, source.location)) === (source.marked ? 'ours' : 'none')
     }
     for (const source of scan.sources) {
+      if (
+        !source.input &&
+        source.relative !== 'vault.json' &&
+        !source.relative.endsWith('.import') &&
+        !isWritten(source.relative)
+      )
+        continue
       const { file } = source
+      if (!(await allowed(source)) || !plainParents(source.location.base, file)) continue
+      if (source.relative === 'vault.json' || source.relative.endsWith('.import')) {
+        try {
+          const marker = source.relative === 'vault.json'
+          const row = marker
+            ? undefined
+            : imports.find((row) => temporaryNumber(row.staged, source.relative))
+          const record = row && [...material.values()].find((r) => r.id === row.done)
+          if (
+            !marker &&
+            (!record ||
+              record.deleted ||
+              !store.current(record) ||
+              !store.settled('asset', record.id))
+          )
+            continue
+          if (marker && (!source.location.former?.moved || !source.marked)) continue
+          const target = path.join(
+            base,
+            marker ? source.relative : String(record!.data.relativePath)
+          )
+          if (!plainParents(base, target)) continue
+          const original = await compare(file, true)
+          const copy = await compare(target, true)
+          if (
+            record &&
+            (copy.digest !== record.data.fingerprint ||
+              original.size > copy.size ||
+              (await compareFile(target, original.size)).digest !== original.digest)
+          )
+            continue
+          if (
+            !(await allowed(source)) ||
+            version(file) !== original.version ||
+            version(target) !== copy.version
+          )
+            continue
+          candidates.push({
+            source,
+            digest: original.digest,
+            targetDigest: copy.digest,
+            size: original.size,
+            needed: new Set([[target]]),
+            current: () => !record || (store.current(record) && store.settled('asset', record.id))
+          })
+        } catch {
+          skipped.push({ file, reason: 'refused' })
+        }
+        continue
+      }
       if (source.input) {
         const info = scan.cache.get(file)
         if (
@@ -291,13 +334,29 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
     // The only removal of a former file. Bind both the drive's answer and the
     // one-pass order to the verified versions, including the whole of each log.
     async function releaseSource(
-      { source, digest: expected, size, needed, current }: (typeof candidates)[number],
+      {
+        source,
+        digest: expected,
+        targetDigest,
+        size,
+        needed,
+        current
+      }: (typeof candidates)[number],
       holds: Set<() => void>
     ) {
       const { file, report } = source
+      const prior = source.location.former!
+      const folder = folderKey(source.location.base)
+      const key = process.platform === 'win32' ? source.relative.toLowerCase() : source.relative
+      const returned = store.wasRemoved(folder, key)
+      const standing = prior.release && !returned
       if (!current() || !(await allowed(source))) return
-      const provider = drive?.drive(root)?.name
-      const named = provider !== undefined
+      const provider = drive?.drive(root)
+      const named = !!provider
+      const sameDrive = () => {
+        const now = drive?.drive(root)
+        return now?.name === provider?.name && now?.place === provider?.place
+      }
       const targets = new Map<string, Checked>()
       const original = lstatSync(file, { bigint: true })
       const sourceVersion = fileVersion(original)
@@ -314,11 +373,12 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
           const checked = await compare(target, !source.input).catch(() => null)
           if (
             !checked ||
-            checked.digest !== (source.input ? observed.get(target)?.fingerprint : expected) ||
+            checked.digest !==
+              (source.input ? observed.get(target)?.fingerprint : (targetDigest ?? expected)) ||
             (original.dev === checked.dev && original.ino === checked.ino)
           )
             continue
-          if (named || release) {
+          if (named || release || standing) {
             const close = holdProof(target)
             if (!close) continue
             holds.add(close)
@@ -333,7 +393,6 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
               holds.delete(close)
               close()
               if (
-                full &&
                 answer === 'unconfirmed' &&
                 target.endsWith('.jsonl') &&
                 !notified.has(target) &&
@@ -372,14 +431,23 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
         [...targets].map(([name, check]) => [name, check.digest, check.version]).sort()
       ])
       if (
-        !named &&
+        (returned || (!named && !standing)) &&
         (!release ||
           previous.get(file) !== token ||
           [...targets.keys()].some((name) => changedPaths.has(name)))
       ) {
         waiting.set(file, token)
         report.waiting++
+        if (returned) report.returned = (report.returned ?? 0) + 1
         return
+      }
+      const stage = phase(source)
+      if (stage === 1 && !(await stageReady(source.location, true))) return
+      if (stage === 2) {
+        if (source.marked) return
+        if (!checked.has(source.location))
+          checked.set(source.location, await stageReady(source.location, false))
+        if (!checked.get(source.location)) return
       }
       // A marker may be replaced while the source is opened or hashed.
       function markers() {
@@ -392,7 +460,7 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
         }
       }
       const before = markers()
-      if (!(await allowed(source)) || drive?.drive(root)?.name !== provider) return
+      if (!(await allowed(source)) || !sameDrive()) return
       const outcome = await files.take?.(file, (bytes) => {
         const match =
           bytes instanceof Uint8Array
@@ -401,20 +469,68 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
         return (
           match &&
           active() &&
-          drive?.drive(root)?.name === provider &&
+          sameDrive() &&
           (!named || [...targets.keys()].every((name) => drive!.ask(name) === 'confirmed')) &&
           active() &&
           current() &&
           markers() === before &&
-          unchanged()
+          unchanged() &&
+          (!prior.partial || sameFolder(source.location.base, prior.partial.place)) &&
+          store.noteRemoval(folder, key)
         )
       })
-      if (outcome === 'removed' || outcome === 'gone') report.left--
-      else skipped.push({ file, reason: 'refused' })
+      if (outcome === 'removed' || outcome === 'gone') {
+        report.left--
+        if (imports.length && outcome === 'removed') removed.add(source)
+        if (stage === 1) unmarked.add(source.location)
+      } else skipped.push({ file, reason: 'refused' })
     }
-    for (const candidate of candidates) {
+    async function stageReady(place: Place, marker: boolean) {
+      if ((await formerState(files, place)) !== (marker ? 'ours' : 'none')) return false
+      async function listed(dir: string): Promise<boolean> {
+        if (!plainParents(place.base, path.join(dir, 'entry'))) return false
+        const entries = await files.list(dir)
+        if (!entries) return false
+        for (const entry of entries) {
+          if (entry.size < 0) return false
+          const file = path.join(dir, entry.name)
+          if (entry.directory) {
+            if (
+              (await formerState(files, place)) !== (marker ? 'ours' : 'none') ||
+              !(await listed(file))
+            )
+              return false
+          } else if (
+            marker &&
+            dir === path.join(place.base, 'read-aloud') &&
+            isWritten('read-aloud/' + entry.name)
+          ) {
+            if (
+              (await formerState(files, place)) !== 'ours' ||
+              !plainParents(place.base, file) ||
+              !(await lstat(file)).isFile()
+            )
+              return false
+            if ((await fileDigest(file)) === entry.name.split('.')[1]) return false
+          }
+        }
+        return true
+      }
+      return listed(place.base)
+    }
+    const phase = (source: Source) =>
+      !source.location.former?.moved || source.relative.startsWith('read-aloud/')
+        ? 0
+        : source.relative === 'vault.json'
+          ? 1
+          : 2
+    const unmarked = new Set<Place>()
+    const checked = new Map<Place, boolean>()
+    for (const candidate of candidates.sort((a, b) => phase(a.source) - phase(b.source))) {
+      const { source } = candidate
       const holds = new Set<() => void>()
       try {
+        if (unmarked.has(source.location)) source.marked = false
         await releaseSource(candidate, holds)
       } catch {
         skipped.push({ file: candidate.source.file, reason: 'refused' })
@@ -422,11 +538,28 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
         for (const close of holds) close()
       }
     }
+    if (scan.allListed)
+      for (const row of imports) {
+        if (
+          !scan.sources.some(
+            (s) =>
+              !removed.has(s) &&
+              (temporaryNumber(row.staged, s.relative) ||
+                s.relative === ['files', row.kind, row.copy, row.name].join('/'))
+          )
+        )
+          store.forgetImport(row.copy)
+      }
     if (active() && (await mayChange()))
       for (const directory of scan.directories.reverse()) {
         if (!active()) break
         if (
-          !directory.marked ||
+          directory.location.former?.moved &&
+          (await formerState(files, directory.location)) === 'none'
+        )
+          directory.marked = false
+        if (
+          (!directory.marked && !directory.location.former?.moved) ||
           !(await allowed(directory)) ||
           !plainParents(directory.location.base, path.join(directory.dir, 'entry'))
         )

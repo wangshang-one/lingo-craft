@@ -4,7 +4,7 @@ For decisions 15 to 20 of [the design](library-folder.md), which prevails where 
 
 ## One place where a move happens
 
-The page only notes the move: it saves, ends every writer as at a change of the folder today, writes `folder.json` and starts the program anew. **The move itself runs at the start, before the database is opened,** and the same code goes on after a stop. So there is no second way for "interrupted", nobody in the program writes meanwhile, and the other computer alone can still change a source.
+The page only notes the move: it saves, ends every writer as at a change of the folder today, writes `folder.json` and starts the program anew. Has a writer not ended in its time, no move is noted: the program starts anew at `from`, and `move` answers "failed". **The move itself runs at the start, before the database is opened,** and the same code goes on after a stop. As long as nothing has its new name at `to`, each start asks first, as the offer did, whether `to` lies in the program or in an older library. Then the move is given up without a look into `to`: the program opens at `from`, and a partial copy that is noted becomes a former place, which is not read or emptied while it lies there. When this cannot be asked because `to` cannot be read, the move waits as for any place that cannot be read ("neither" below); a `to` that is not there any more is no such place, and the move goes on and ends as below. So there is no second way for "interrupted", nobody in the program writes meanwhile, and the other computer alone can still change a source.
 
 While it runs the program shows a page with the progress and, as long as nothing has its new name, "Cancel". The program opens when the move has ended or was given up.
 
@@ -12,7 +12,7 @@ While it runs the program shows a page with the progress and, as long as nothing
 
 - Decision 19 let the program go on without the folder until Dropbox has been answered. Now it waits on the page of the move, because the question of Dropbox stands beside it and is a matter of seconds. "Open the program without the folder" is there when it takes longer: the database of this library opens and nothing is written into any folder in this run of the program; the next start goes on with the move.
 - Decision 19, files that come back: decided for each file, by what this computer has removed (below), not for the place as a whole.
-- Decisions 16 to 18: the record holds more (below); the folder is renamed once for each order, so at `from` alone after a rename the move is given up; and of a partial copy that is given up only what still lies at the source goes.
+- Decisions 16 to 18: the record holds more (below); the folder is renamed once for each order, so at `from` alone after a rename the move is given up; and what stays of a partial copy that is not published becomes a former place (18).
 
 Claude Opus 5.6 wrote this page; Codex Astra and Codex Sol confirmed it, these changes included, on 2027-01-02.
 
@@ -25,7 +25,13 @@ interface Move {
   readonly from: string // the roots, as in `root`: the library is <root>/Lingo Craft
   readonly to: string
   readonly way: 'rename' | 'copy'
-  readonly step: 'begun' | 'tried' | 'publishing'
+  readonly step: 'begun' | 'tried' | 'publishing' | 'ended'
+  readonly ended?: {
+    readonly at: 'from' | 'to'
+    readonly why: string
+    readonly file?: string
+    readonly place?: string
+  } // ended without publishing: which library counts, and why; `place`: the numbers of the folder that the user picked, at `from` or `to`
   readonly source: string // the numbers of drive and folder of the library at `from`, taken when the move was noted
   readonly place?: string // copy: those of the partial copy, noted as soon as it is made
   readonly leaves: string | null // the name of the drive that the library leaves, '' without a name
@@ -36,12 +42,13 @@ interface FormerRoot {
   library: string
   moved?: string // left by a move of this computer: its marker may go; after a rename the numbers of the folder that was renamed, after a copy 'copy'
   release?: true // the order of 9 stands for this place, late files included
+  partial?: { folder: string; place: string } // not `Lingo Craft` at `root` but a partial copy that stayed: its name and its numbers
 }
 ```
 
 `root` is `from` until the move has ended. Each step is written whole (`publish`) before what it announces. A `move` that is not valid in every part, or whose `from` is not `root`, is no move and changes nothing: the program opens at `root`. When the root changes again, `release` goes from every former place and `moved` stays, its numbers replaced by 'copy', so that a place whose marker still lies there can be finished later under the conditions of 9. Both survive every reading and writing of the record.
 
-**A place is the library** only when its marker has layout 2 and names this library (`inspectVault`: `ours`), looked at again directly before each step that relies on it. **It is the folder of this move** when its numbers are also those of `source` (after a rename) or `place` (after a copy). The program goes on by itself only with the folder of this move. A place that cannot be read is pending, never empty.
+**A place is the library** only when its marker has layout 2 and names this library (`inspectVault`: `ours`), looked at again directly before each step that relies on it. **It is the folder of this move** when its numbers are also those of `source` (after a rename) or `place` (after a copy). The program goes on by itself only with the folder of this move. A place that cannot be read is pending, never empty, and so is one whose marker is still on its way (`arriving`).
 
 ## Before it
 
@@ -76,12 +83,12 @@ FolderApi.move(offer: MoveOffer, synced: boolean): Promise<'done' | 'not-saved' 
 
 With `tried`, at once and at each later start:
 
-| The library lies                                                                                               | What happens                                                                                                                                                                                                                               |
-| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| at `to` alone, the folder of this move                                                                         | without `leaves`: the end; with `leaves`: the answer                                                                                                                                                                                       |
-| at `from` alone                                                                                                | the move is given up: the program opens there and says so, with "Try again", which is a new order                                                                                                                                          |
-| at both                                                                                                        | nothing is written or removed; the page names both with the time of their last change, and the user picks one. Picked `to`: the end, without `moved`. Picked `from`: the move is given up, and `to` becomes a former place without `moved` |
-| anything else: at neither, a place that cannot be read, another folder at `to` with the marker of this library | nothing; "Look again", and "Open the program without the folder"; such a folder at `to` can be picked as with "both"                                                                                                                       |
+| The library lies                                                                                                         | What happens                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| at `to` alone, the folder of this move                                                                                   | without `leaves`: the end; with `leaves`: the answer                                                                                                                                                                                       |
+| at `from` alone, the folder of this move (one of another library at `to` is not touched)                                 | the move is given up: the program opens there and says so, with "Try again", which is a new order                                                                                                                                          |
+| at both                                                                                                                  | nothing is written or removed; the page names both with the time of their last change, and the user picks one. Picked `to`: the end, without `moved`. Picked `from`: the move is given up, and `to` becomes a former place without `moved` |
+| anything else: at neither, a place that cannot be read, another folder at `from` or `to` with the marker of this library | nothing; "Look again", and "Open the program without the folder"; such a folder can be picked as with "both", because a drive can have made it anew                                                                                        |
 
 **A rename that is refused** (`moveNew` gives the number of the error) because files are online only, which is asked of the files and not guessed from the error: each file of the library whose content is not here is read once, with progress, and it is tried once more in the same run; `tried` stays, so no later start tries by itself. Any other refusal ends the move with its reason.
 
@@ -91,16 +98,20 @@ With `tried`, at once and at each later start:
 
 The copy is made in `<to>/Lingo Craft.<id>.partial`, a folder that the move makes itself; one of this name that is not noted in `place` is taken only when it is empty. The source is read only while it is the folder of this move.
 
-1. **Copied.** Every file of the library, by listing, without following links, but temporary files of the program (names that begin with `.~`): read, written under a name beginning with `.~`, flushed, read back, compared, then named. So each file under its own name in the partial copy is whole. One that lies there already counts when its bytes equal the source now.
-2. **Listed again.** What has come, or has another version (`fileVersion`) than when it was read, is copied again. This is done until a listing finds nothing new, five times at most; then the move ends with "changes all the time". What has gone at the source stays in the copy: the rules of the library let it go again or cover it.
+1. **Copied.** The marker first, then every file of the library, by listing, without following links, but temporary files of the program (names that begin with `.~`): read, written under a name beginning with `.~`, flushed, read back, compared, then named. So each file under its own name in the partial copy is whole. One that lies there already counts when its bytes equal the source now.
+2. **Listed again.** What has come, or has another version (`fileVersion`) than when it was read, is copied again. This is done until a listing finds nothing new, five times at most; then the move ends with "changes all the time". What has gone at the source stays in the copy, and so does a file that somebody else has put there, because after a new start the two cannot be told apart: the rules of the library take them as what they are (7), and a file that nobody knows stays where it is.
 
    **A file that lies in the partial copy already is replaced in one case,** in 1 and 2 and after a new start alike: it is a log (`.jsonl`), and the source begins with every byte of it. The copy is held in exactly this version from the comparison until it is replaced. With any other difference, or where it cannot be held, the copy can be all that is left of an earlier content: both stay, the move ends and names them. Files of notes, images, dictionaries, recordings and material never change under their name, so this does not happen in ordinary work.
 
-3. **Publishing** is noted after the partial copy was looked through once more: its number, its marker, and nothing in it that this move has not written. Then it gets its name without replacing, then the end.
+3. **Publishing** is noted after the partial copy was looked through once more: its number, its marker, and every file of the source whole in it. Then it gets its name without replacing, then the end.
 
-A start that finds `publishing`: the folder of this move under its name at `to` goes on to the end. Is the partial copy still there, it goes on with 2. A library at `to` that is not the folder of this move: as "both" in the table above. With `begun` it goes on with 1.
+A start that finds `publishing`: the folder of this move under its name at `to` goes on to the end. Is the partial copy still there, it goes on with 2. A partial copy that is noted in `place` and not found, at `begun` or `publishing`, is pending: a drive can hide it for a while, and it can hold the only copy of something. The page says so, with "Look again", "Open the program without the folder" and "Cancel"; nothing is copied meanwhile. Lies a library of this marker at `to` that is not the folder of this move as well, "both" is asked and not this, because the user can decide it. A library at `to` that is not the folder of this move: as "both" in the table above. With `begun` it goes on with 1.
 
-**Given up** ("Cancel", no room, a file that cannot be read or has other content than before, which is named): the program opens at `from`. From the partial copy only those files are removed whose equal lies at `from` at this moment, held while it is done, then the folders that are empty. Anything else stays and is named on the page of the folder, because the drive can have taken the source away meanwhile. It is no library, because its name is another one.
+**Given up** ("Cancel", no room, a file that cannot be read or has other content than before, which is named): the program opens at `from`. `ended` is noted first, so a start after a stop goes on with giving up and never copies or publishes again. When the user picked a place, its numbers and its marker are looked at again directly before the record of the end: another folder there, and the user is asked again; one that cannot be read, and the program waits. From the partial copy only those files are removed whose equal lies at `from` at this moment, held while it is done, then the folders that are empty; the marker goes last, and only when nothing else is left. That is done at once where nothing else syncs the partial copy: Windows names no drive at `to`, and the user said so. Otherwise the copy in the drive can be the only one outside this computer, because the file at `from` may not have been sent yet: then the move removes nothing, and all of it stays as below. The same is done when the user picked another library ("both"). A partial copy that is not found then is noted as a former place like one that stays.
+
+**What stays of a partial copy is a former place.** It can hold the only copy of a file, because the drive can have taken the source away meanwhile. So the one write that takes `move` away adds it to `former`, with `partial` and `moved: 'copy'`. The next complete passes do the rest, as with every former place (6 to 9): what the library has not is carried over, a file goes when the library holds the same and the drive has confirmed it or the user has given the order, and what nobody knows stays and is counted. It gets no `release`: the user's answer was about another place.
+
+A former place is the folder it names, `Lingo Craft` or the partial copy, in everything: in reading and writing the record, as one of several under the same `root` (the library itself can lie beside it), in listing, in the look at its marker, in what was removed there, in emptying. A partial copy whose numbers are not those of `place` is never read or emptied; only where they are, decision 7 says what its own marker, a missing or a different one means. Both are looked at before each reading and each removal. It is never offered, opened or looked for as a library. A new move draws a new name.
 
 ## The end
 
@@ -108,11 +119,11 @@ One write of `folder.json`: `root` is `to`, `move` is gone, and `from` is a form
 
 **Dropbox can put the library back after "移出了".** So each start looks first, before the database opens: lies no library at `root`, can both places be read, and is the folder at the former place whose numbers stand in `moved` the library, then it is the library again: `root` is this place, in one write, and the program says "资料库又在 Dropbox 里了。" If one cannot be read it waits as always when the library is away. While the program runs, "选择" (21) leads there. After a copy nothing of this kind is needed: the library at `root` is another folder.
 
-**Emptying the place that was left** is the work of package 1 (9). Added for a place with `moved`:
+**Emptying the place that was left** is the work of package 1 (9): in every complete pass, whatever it began with, so nobody has to ask for it. Its listings are made only when something of their stage can go. Added for a place with `moved`:
 
 - In this order, each beginning with a whole listing of the place that failed nowhere: first the read-aloud audio, then the marker, then the rest. The marker goes when this listing shows no read-aloud audio of ours (one that is damaged does not hold it up), the marker of the library is whole and equal in library and layout, and confirmed by the drive or released. A place where only the marker is left is not finished, and at the end the empty folders go, `Lingo Craft` itself included, each only when it is empty. Read-aloud audio that comes after the marker has gone stays and is named (7).
-- `release` is the order for this place alone, in every full pass; the button goes on to order one pass for all.
-- **Nothing is removed twice without a word.** Before a file goes, the database notes its place (`former_removed`: root and path; local, emptied for a root that becomes the library again). If a file lies there again under a noted path, neither the drive's word nor `release` lets it go; it counts as waiting, and the page says "旧的位置有 {n} 个文件要你确认才删，可能是 Dropbox 放回来的。" with "再删一次" (an order as that of the button: where Windows names a drive, its word is needed as well) and "先留着". A stop between the note and the removal leads to the same question. It is read and carried over like anything else, so a line that the other computer has added to an old log comes in.
+- `release` is the order for this place alone, in every complete pass; the button goes on to order one pass for all.
+- **Nothing is removed twice without a word.** Before a file goes, the database notes its place (`former_removed`: folder and path; local, emptied for a root that becomes the library again). If a file lies there again under a noted path, neither the drive's word nor `release` lets it go; it counts as waiting, and the page says "旧的位置有 {n} 个文件要你确认才删，可能是 Dropbox 放回来的。" with "再删一次" (an order as that of the button: where Windows names a drive, its word is needed as well) and "先留着". A stop between the note and the removal leads to the same question. It is read and carried over like anything else, so a line that the other computer has added to an old log comes in.
 
 ## Imports that were broken off at a former place
 
@@ -120,7 +131,7 @@ One write of `folder.json`: `root` is `to`, `move` is gone, and `from` is a form
 
 - A finished or whole temporary file there with the noted digest is the **source** of a new copy into the library (steps 2 to 5 of the import, with the same ids).
 - One without a digest, or only a beginning, waits for the user: `unfinished` names it, and `keep` takes it in from there.
-- The import removes nothing at a former place. Where a file of the row lies at one, the row stays after the record, with `done`: the asset that came of it, also of a `keep`. A `done` row is never taken up again; it goes when none of its files is left at a former place.
+- The import removes nothing at a former place. Where a file of the row lies at one, or one could not be looked at, the row stays after the record, with `done`: the asset that came of it, also of a `keep`. A `done` row is never taken up again; it goes when none of its files is left at a former place, and only after a pass that could list every former place: one that is not found proves nothing.
 - **These files go as sources go** (F1, 9), by the emptying: a temporary file only when a `done` row of this computer names it and its bytes are those of the recorded file of that asset, or the beginning of them. That another entry has the same content proves nothing. Any other, those of the other computer's rows included, stays and is counted as left; the other computer does the same with its own.
 
 ## Interface
@@ -128,10 +139,15 @@ One write of `folder.json`: `root` is `to`, `move` is gone, and `from` is a form
 ```ts
 // src/main/folder/move.ts: no Electron, no database
 type MoveEnd =
-  | { readonly kind: 'moved' }
-  | { readonly kind: 'kept'; readonly why: 'cancelled' | 'back' | 'no-room' | 'unreadable' | 'busy' | 'changing' | 'failed'; readonly file?: string; readonly left?: number } // the library is at `from`; left: files that stay in the partial copy
+  | { readonly kind: 'moved'; readonly rest?: string } // rest: the name of the partial copy that stays
+  | { readonly kind: 'kept'; readonly why: 'cancelled' | 'back' | 'no-room' | 'unreadable' | 'busy' | 'changing' | 'failed'; readonly file?: string; readonly rest?: string } // the library is at `from`
   | { readonly kind: 'ask'; readonly what: 'both' | 'neither' | 'answer'; readonly places: readonly { root: string; changed: string | null }[] }
-type MoveStep = 'tried' | 'renamed' | 'made' | 'copied' | 'listed' | 'publishing' | 'named' | 'noted' // after each; `copied` after each file
+// the system, beside what it gives today
+System.drive(root: string): { readonly name: string; readonly place: string } | null // place: the number of the drive's root
+System.online(file: string): boolean // its content is not on this computer
+moveNew(source: string, target: string): number // 0, or the number of the error of Windows; without replacing
+
+type MoveStep = 'tried' | 'renamed' | 'made' | 'copied' | 'listed' | 'publishing' | 'named' // after each; `copied` after each file. The write that ends the move is the program's
 advanceMove(move: Move, library: string, deps: {
   files: FolderFiles
   note(move: Move): Promise<void> // folder.json, whole
@@ -144,7 +160,7 @@ advanceMove(move: Move, library: string, deps: {
 
 // FolderStatus
 move?: { readonly to: string; readonly way: 'rename' | 'copy'; readonly done: number; readonly of: number; readonly ask?: { what: 'both' | 'neither' | 'answer'; places: ...; drive: string | null } }
-moved?: MoveEnd // once, after the start that ended it
+moved?: MoveEnd // in the run of the program whose start ended it
 FolderApi.moveAnswer(answer: 'out' | 'back' | 'again' | 'without' | 'cancel' | { root: string }): Promise<void>
 ```
 
@@ -155,11 +171,11 @@ While `move` stands in the status there is no database: every service answers as
 On real files and, for a copy, on two volumes where the computer has them; else with `way: 'copy'` forced on one. "Stop" is a kill at each `MoveStep`, for `copied` at the first, a middle and the last file.
 
 1. **Rename:** each row of the table, with the folder of the move and with another one of the same marker, and with the marker of another library; stop before and after `tried`, the rename and the record of the end; put back by another hand after the rename, then a start: it is not renamed again, also after files were fetched; a file held open by another program; the target taken between the look and the rename; online only (the refusal is given by a seam, the real one is in the trial).
-2. **Copy:** stop at each step, then a start, and cancelled then; a source that changes, comes or goes during each round; a file that goes at the source after it was copied, then cancelled: it stays in the partial copy and is named; one that gets other bytes after it was copied: the move ends, both are there; a PDF that got more bytes at its end: the same; a log that has grown: it goes on; a log in the partial copy that another hand changes between the comparison and the replacement; each of them also found by a new start; another folder at `from` between two starts; one that changes without end; a full disk; a file that cannot be read; a partial copy of another move, a folder of that name that is not ours, a strange file in ours; a library made by somebody else at `to` during "publishing"; names with Japanese and long paths; temporary files of imports stay behind.
+2. **Copy:** stop at each step, then a start, and cancelled then; a source that changes, comes or goes during each round; a file that goes at the source after it was copied, then cancelled: the next passes bring it back into the library, and the partial copy goes by the rule of 9 and not before; the same when a library of somebody else takes the target at "publishing" and the user picks it, with a start between; one that gets other bytes after it was copied: the move ends, both are there; a PDF that got more bytes at its end: the same; a log that has grown: it goes on; a log in the partial copy that another hand changes between the comparison and the replacement; each of them also found by a new start; another folder at `from` between two starts; one that changes without end; a full disk; a file that cannot be read; a partial copy of another move, a folder of that name that is not ours, a strange file in ours; a library made by somebody else at `to` during "publishing"; a partial copy that is away at a start and comes back, before and after "Cancel"; a stop at each step of giving up: the next start ends it and copies nothing; names with Japanese and long paths; temporary files of imports stay behind.
 3. **Answer:** each answer with the library at `to`, `from`, both, neither, in time and late, with a start between; the library back at `from` without an answer, and after "移出了"; the program opened without the folder writes nowhere, also when the folder comes back.
 4. **The end:** the record is replaced whole; the renamed folder back at the former place after the end, before the next start: it is the library again; another folder with the same marker there, one place unreadable, and the library at both: it is not; a second move before the first place is empty: its marker still goes, under the conditions of 9 and without the standing order; back to the first; to another library between.
 5. **Emptying:** the order of read-aloud audio, marker and rest, with a stop after each and with a listing that fails; the marker of the library missing, unconfirmed or of another library; a late file with and without `release`; one file, and all, put back before, while and after the rest goes, with a drive that confirms and without one; an old log that comes back with a new line.
 6. **Imports:** a broken-off one of each kind (finished without a record, whole with a digest, whole without, a beginning) at the former place, on this computer and the other one, its original there and gone; its file there stays until the new one is confirmed or the order is given; a `keep` that is broken off at each step, and its file at the former place afterwards; the same content taken in by the other computer as an entry of its own: the temporary file stays until its own row is done.
 7. **Before it:** each refusal, `older` without a byte written there; an edit that cannot be saved: no move; what was typed last is in the database; a move while an import runs: it ends after the present step and is told; two roots of a drive with the same name.
 
-Faults that the tests must catch: the source touched before the record of the end; a second rename without a new order; a partial copy published without the second listing; a copy compared by size alone; a folder taken by its name or marker alone; "both" or "neither" decided by the program; the answer believed without the place; a file of the partial copy removed whose source is gone; the marker of the old place removed first or last; a file that came back removed again by the drive's word or by the standing order; the standing order used for another place or after the next change of the root; an import's file at a former place removed because another entry has the same content, or before its new copy is accounted for; a copy in the partial folder replaced by other bytes; a library taken back from a former place by its marker alone.
+Faults that the tests must catch: the source touched before the record of the end; a second rename without a new order; a partial copy published without the second listing; a copy compared by size alone; a folder taken by its name or marker alone; "both" or "neither" decided by the program; the answer believed without the place; a partial copy that is forgotten, or a file of it removed before the library holds it; the marker of the old place removed first or last; a file that came back removed again by the drive's word or by the standing order; the standing order used for another place or after the next change of the root; an import's file at a former place removed because another entry has the same content, or before its new copy is accounted for; a copy in the partial folder replaced by other bytes; a library taken back from a former place by its marker alone.

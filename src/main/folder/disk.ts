@@ -1,6 +1,6 @@
 import { LAYOUT, PART as part } from './layout'
 export { PART as part } from './layout'
-import { moveNew, takeFile } from '../drive/windows'
+import { moveNew, takeFile, materialHandle } from '../drive/windows'
 import type { BigIntStats } from 'node:fs'
 import { isUtf8 } from 'node:buffer'
 import {
@@ -25,6 +25,7 @@ export function fileVersion(
 }
 type ReplaceGuard = ((actual: Uint8Array | null) => boolean) & {
   verified?: (version: string) => void
+  heldLog?: ReturnType<typeof materialHandle>
   imageComputer?: string
   validate?: () => Promise<boolean>
 }
@@ -113,7 +114,7 @@ export function createDiskFiles(
       await link(temp, file)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw error
-      if (!moveNew(temp, file)) {
+      if (moveNew(temp, file) !== 0) {
         if (await lstat(file).catch(missing))
           throw Object.assign(Error('Name taken'), { code: 'EEXIST', path: file })
         throw error
@@ -164,7 +165,39 @@ export function createDiskFiles(
           if (!may(await destination())) return false
         }
         try {
-          await rename(temp, file)
+          if (
+            may.heldLog &&
+            (!bytes.length || !(await readFile(temp)).equals(bytes) || !(await may.validate?.()))
+          )
+            throw Error('Unverified log')
+          try {
+            await rename(temp, file)
+          } catch (error) {
+            if (!may.heldLog || !(await may.validate?.())) throw error
+            const staged = materialHandle(temp, true)
+            try {
+              // Windows refuses to replace the held name. Keep the old log readable
+              // after a stop between the two non-replacing renames.
+              const hash = createHash('sha256')
+              let left = bytes.length
+              if (staged.stat().size !== BigInt(left)) throw Error('Changed log')
+              while (left) {
+                const chunk = await staged.read(left)
+                hash.update(chunk)
+                left -= chunk.length
+              }
+              if (
+                !hash.digest().equals(createHash('sha256').update(bytes).digest()) ||
+                !(await may.validate?.())
+              )
+                throw Error('Changed log')
+              may.heldLog.rename(path.join(dir, randomUUID() + '.jsonl'))
+              staged.rename(file)
+              may.heldLog.remove()
+            } finally {
+              staged.close()
+            }
+          }
         } catch (error) {
           if (!owner) await unlink(temp).catch(() => {})
           throw error
@@ -386,7 +419,17 @@ export async function inspectVault(
 ): Promise<VaultState> {
   try {
     if (!(await files.list(root))) return { kind: 'missing' }
-    const base = path.join(root, part)
+    return inspectFolder(files, path.join(root, part), libraryId)
+  } catch {
+    return { kind: 'unreadable' }
+  }
+}
+export async function inspectFolder(
+  files: FolderFiles,
+  base: string,
+  libraryId: string
+): Promise<VaultState> {
+  try {
     const entries = await files.list(base)
     if (!entries || entries.every((e) => ignored(e.name))) return { kind: 'none' }
     if (entries.some((e) => e.name === 'vault.json')) {

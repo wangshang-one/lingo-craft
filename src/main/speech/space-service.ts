@@ -11,7 +11,7 @@ import { absent, digestOf } from './audio'
 export interface AudioHost {
   database: Promise<DatabaseClient | null>
   speech: (db: DatabaseClient) => string
-  former?: () => Promise<readonly string[]>
+  former?: () => Promise<import('../folder/places').FormerPlaces>
   root?: () => Promise<string | null>
   mayWrite?: () => Promise<string | null>
   requestPass?: () => void

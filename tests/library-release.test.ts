@@ -167,7 +167,7 @@ test('LF1 release: neither a stale report nor an order survives restart', window
 )
 
 test(
-  'LF1 release: a full pass re-notifies Windows for an unchanged foreign-computer proof log',
+  'LF1 release: each complete pass re-notifies Windows for an unchanged foreign-computer proof log',
   windows,
   () =>
     withWorld(async (world) => {
@@ -195,17 +195,17 @@ test(
       })
       const pass = libraryAt(a, [old], drive, files)
       await pass.pass()
-      assert.deepEqual(notified, [], 'the warm pass has no new log append')
+      assert.deepEqual(notified, [identity], 'a pass by the timer told Windows again')
       await unchanged(source, first.raw + '\n')
       await pass.pass(full)
-      assert.deepEqual(notified, [identity], 'the full pass told Windows again')
+      assert.deepEqual(notified, [identity, identity], 'the next pass told Windows again')
       assert.ok(asked.includes('unconfirmed'))
       await unchanged(target, original)
       await unchanged(source, first.raw + '\n')
       answer = 'confirmed'
       await pass.pass(full)
       assert.ok(asked.includes('confirmed'))
-      assert.deepEqual(notified, [identity])
+      assert.deepEqual(notified, [identity, identity])
       await unchanged(target, original)
       assert.equal((await stat(target, { bigint: true })).mtimeNs, before.mtimeNs)
       assert.equal(await bytesAt(source), null)

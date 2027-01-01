@@ -1,6 +1,21 @@
+import {
+  absent,
+  offerMove,
+  movePlace,
+  validMove,
+  identity,
+  partialPath,
+  partialName
+} from '../folder/move-offer'
+import { advanceMove, type Move, type MoveEnd } from '../folder/move'
+import { numberOf, folderOf, type FormerRoot } from '../folder/places'
+import { windowsDrive } from '../drive/windows'
+import { libraryRoot } from '../folder/layout'
+import type { MoveOffer, FolderApi, MoveAnswer } from '../../shared/contracts/folder'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import {
+  realpath,
   readFile,
   readdir,
   opendir,
@@ -52,7 +67,8 @@ export interface Host {
   changed(message: FolderMessage): void // once at the end of every pass, also of one that changed nothing or failed (one message, with the state it found), and when the state changes between passes
   step?(at: Step): Promise<void>
 }
-export interface FolderApp {
+export interface FolderApp extends Pick<FolderApi, 'move' | 'moveAnswer' | 'lookMove'> {
+  formerPlaces(): Promise<readonly FormerRoot[]>
   start(): Promise<void>
   look(waiting?: true, find?: true): Promise<Offer | null> // asks for a folder and looks at it, or at the one that is waited for; null: cancelled. Changes nothing
   // 'open' answers 'open' and 'recover'. Looks again first: 'refused' if the offer does not hold any more. 'failed': the record or the marker could not be written.
@@ -82,12 +98,23 @@ export interface FolderApp {
 
 const files = createDiskFiles()
 const samePath = (a: string, b: string) => path.relative(path.resolve(a), path.resolve(b)) === ''
-interface FormerRoot {
-  root: string
-  library: string
+function expired(history: FormerRoot[]): FormerRoot[] {
+  return history.map(({ root, library, partial, moved }) => ({
+    root,
+    library,
+    ...(partial ? { partial } : {}),
+    ...(moved ? { moved: 'copy' } : {})
+  }))
+}
+async function partial(root: string, mustResolve = false) {
+  return (
+    partialPath(root) ||
+    partialPath(mustResolve ? await realpath(root) : await realpath(root).catch(() => root))
+  )
 }
 interface Choice {
   format: 2
+  move?: Move
   former: FormerRoot[]
   root: string
   library: string | null
@@ -137,9 +164,23 @@ function formerRoots(entries: unknown, root: string, library: string | null): Fo
       !uuid.test(id)
     )
       continue
-    if (id === library && samePath(dir, root)) continue
-    if (!result.some((p) => p.library === id && samePath(p.root, dir)))
-      result.push({ root: dir, library: id })
+    const value: FormerRoot = { root: dir, library: id }
+    if (entry.partial !== undefined) {
+      const item = entry.partial
+      if (
+        typeof item?.folder !== 'string' ||
+        !uuid.test(item.folder.slice(part.length + 1, -8)) ||
+        item.folder !== partialName(item.folder.slice(part.length + 1, -8)) ||
+        !identity(item.place) ||
+        entry.moved !== 'copy'
+      )
+        continue
+      value.partial = { folder: item.folder, place: item.place }
+    } else if (id === library && samePath(dir, root)) continue
+    if (entry.moved === 'copy' || identity(entry.moved)) value.moved = entry.moved
+    if (!value.partial && value.moved === 'copy' && entry.release === true) value.release = true
+    if (!result.some((p) => p.library === id && samePath(folderOf(p), folderOf(value))))
+      result.push(value)
   }
   return result
 }
@@ -148,13 +189,13 @@ async function record(file: string): Promise<Choice | null> {
     const value = JSON.parse(await readFile(file, 'utf8'))
     if (
       value?.format === 2 &&
-      !value.move &&
       typeof value.root === 'string' &&
       path.isAbsolute(value.root) &&
       !value.root.includes('\0') &&
       (value.library === null || (typeof value.library === 'string' && uuid.test(value.library)))
     )
       return {
+        ...(value.library && validMove(value.move, value.root) ? { move: value.move } : {}),
         root: value.root,
         library: value.library,
         format: 2,
@@ -222,7 +263,17 @@ export function createFolderApp(host: Host): FolderApp {
   const databaseOf = (id: string) => path.join(vaults, id, 'library.sqlite')
   let db: DatabaseClient | null = null
   let history: FormerRoot[] = []
-  const formerRootsOfLibrary = () => history.filter((p) => p.library === library).map((p) => p.root)
+  const blocked = new Set<FormerRoot>()
+  const formerPlaces = () =>
+    history
+      .filter((p) => p.library === library)
+      .map((p) => (blocked.has(p) ? { ...p, blocked: true as const } : p))
+  let moving: FolderStatus['move']
+  let moved: FolderStatus['moved']
+  let without = false
+  let respond: ((answer: MoveAnswer) => void) | undefined
+  let cancelled = false
+  const system = windowsDrive()
   let remaining: PassReport['former'] = []
   let foreign = 0
   let revision = 0
@@ -239,6 +290,7 @@ export function createFolderApp(host: Host): FolderApp {
   let skipped: PassReport['skipped'] = []
   let ended = false
   let ending = false
+  let writersEnded = false
   let complete = false
   let generation = 0
   let choosing = false
@@ -257,6 +309,8 @@ export function createFolderApp(host: Host): FolderApp {
   }
   let material: PassReport['material'] = null
   const snapshot = (): FolderStatus => ({
+    ...(moving ? { move: moving } : {}),
+    ...(moved && db ? { moved } : {}),
     drive: driveNow(),
     material,
     former: remaining,
@@ -309,7 +363,7 @@ export function createFolderApp(host: Host): FolderApp {
       state
     })
     try {
-      if (!outsideOldDatabases(userData, at)) return refuse('program')
+      if (!outsideOldDatabases(userData, at) || (await partial(at))) return refuse('program')
       if (await olderLibrary(at)) return refuse('older')
     } catch {
       return refuse('unreadable')
@@ -423,7 +477,7 @@ export function createFolderApp(host: Host): FolderApp {
     })
   }
   function request(moment: Moment) {
-    if (ending || !root || (!db && library)) return
+    if (without || moving || ending || !root || (!db && library)) return
     if (!active) begin(moment)
     else if (queued !== 'full') queued = moment
   }
@@ -433,12 +487,176 @@ export function createFolderApp(host: Host): FolderApp {
     request('timer')
     cancelTimer = clock.after(30000, tick)
   }
+
+  async function protectedTarget(at: string) {
+    if (!outsideOldDatabases(userData, at) || (await partial(at, true))) return 'program'
+    const program = await inProgram(at)
+    if (program !== false) return program ? 'program' : 'unreadable'
+    if (await olderLibrary(at)) return 'older'
+    return null
+  }
+  async function preflight(at: string): Promise<MoveOffer> {
+    const refuse = (state: Extract<MoveOffer, { kind: 'refused' }>['state']): MoveOffer => ({
+      kind: 'refused',
+      path: at,
+      state
+    })
+    if (!db || !root || !library || without || ending) return refuse('not-here')
+    const refused = await protectedTarget(at)
+    if (refused) return refuse(refused)
+    return offerMove(root, library, at, files, system)
+  }
+  const announce = () => host.changed({ ...empty, status: snapshot() })
+  async function resolveMove(choice: Choice, first: Move, id: string): Promise<Choice> {
+    let move = first
+    moving = { to: move.to, way: move.way, done: 0, of: 0 }
+    announce()
+    let answer: Exclude<MoveAnswer, 'again' | 'without' | 'cancel'> | undefined
+    let queued: MoveAnswer | undefined
+    let wake: (() => void) | undefined
+    respond = (input) => {
+      if (input === 'cancel') cancelled = true
+      if (moving?.ask) {
+        queued = input
+        wake?.()
+      }
+    }
+    async function checkTarget() {
+      const expected =
+        move.step === 'tried' ? move.source : move.step === 'publishing' ? move.place : undefined
+      if (expected && (await numberOf(libraryRoot(move.to)).catch(absent)) === expected) return null
+      return protectedTarget(move.to).catch(absent)
+    }
+    for (;;) {
+      const refused = await checkTarget().catch(() => 'unreadable')
+      let result: MoveEnd
+      if (refused) {
+        result =
+          refused === 'unreadable' || (await movePlace(files, move.from, id)).number !== move.source
+            ? { kind: 'ask', what: 'neither', places: [] }
+            : { kind: 'kept', why: 'failed', ...(move.place ? { rest: partialName(move.id) } : {}) }
+      } else
+        result = await advanceMove(move, id, {
+          files,
+          drive: system,
+          answer,
+          cancelled: () => cancelled,
+          async note(next) {
+            await publish(file, { ...choice, move: next }, async () => true)
+            move = next
+          },
+          progress(done, of) {
+            moving = { to: move.to, way: move.way, done, of }
+            announce()
+          }
+        })
+      if (typeof answer === 'object') answer = undefined
+      if (result.kind !== 'ask') {
+        const changed = result.kind === 'moved'
+        const next = changed ? move.to : move.from
+        const prior = changed ? expired(choice.former) : [...choice.former]
+        const ended = refused ? undefined : move.ended
+        const picked = ended?.why === 'picked' || ended?.why === 'cancelled-pick'
+        if (changed)
+          prior.push({
+            root: move.from,
+            library: id,
+            ...(picked
+              ? {}
+              : {
+                  moved: move.way === 'copy' ? 'copy' : move.source,
+                  ...(move.release ? { release: true } : {})
+                })
+          })
+        else if (picked) prior.unshift({ root: move.to, library: id })
+        if (result.rest && move.place)
+          prior.push({
+            root: move.to,
+            library: id,
+            moved: 'copy',
+            partial: { folder: result.rest, place: move.place }
+          })
+        const final: Choice = {
+          format: 2,
+          root: next,
+          library: id,
+          former: formerRoots(prior, next, id)
+        }
+        const pickedPlace = ended?.place
+        if (
+          !(await publish(
+            file,
+            final,
+            async () => !pickedPlace || (await movePlace(files, next, id)).number === pickedPlace
+          ))
+        )
+          continue
+        moved = result
+        return final
+      }
+      moving = { ...moving, ask: { what: result.what, places: result.places, drive: move.leaves } }
+      announce()
+      if (!queued) {
+        await new Promise<void>((resolve) => {
+          const cancel =
+            move.leaves !== null && move.way === 'rename' ? clock.after(1000, resolve) : undefined
+          wake = () => {
+            cancel?.()
+            resolve()
+          }
+        })
+        wake = undefined
+      }
+      const input = queued
+      queued = undefined
+      if (input === 'without') {
+        without = true
+        return choice
+      }
+      if (input === 'out' || input === 'back' || typeof input === 'object') answer = input
+    }
+  }
+  async function restore(choice: Choice, id: string) {
+    const previous = choice.former.find((p) => p.library === id && identity(p.moved))
+    if (!previous) return choice
+    const here = await movePlace(files, choice.root, id)
+    if (
+      here.pending ||
+      here.number ||
+      (await movePlace(files, previous.root, id)).number !== previous.moved
+    )
+      return choice
+    const next: Choice = {
+      format: 2,
+      root: previous.root,
+      library: id,
+      former: formerRoots(
+        [...expired(choice.former), { root: choice.root, library: id }],
+        previous.root,
+        id
+      )
+    }
+    await publish(file, next, async () => true)
+    moved = { kind: 'kept', why: 'back' }
+    return next
+  }
   async function start() {
     void removeOldSyncFiles(userData)
-    const choice = await record(file)
+    let choice = await record(file)
     if (!choice || !outsideOldDatabases(userData, choice.root)) return
+    if (await partial(choice.root)) return
+    choice.former = choice.former.filter(
+      (p) => outsideOldDatabases(userData, p.root) && !partialPath(p.root)
+    )
+    if (choice.library) {
+      if (choice.move) {
+        choice = await resolveMove(choice, choice.move, choice.library)
+        respond = undefined
+        moving = undefined
+      } else choice = await restore(choice, choice.library)
+    }
     try {
-      if (await olderLibrary(choice.root)) {
+      if (!without && (await olderLibrary(choice.root))) {
         state = 'older'
         return
       }
@@ -446,7 +664,9 @@ export function createFolderApp(host: Host): FolderApp {
       state = 'unreadable'
       return
     }
-    history = choice.former.filter(({ root }) => outsideOldDatabases(userData, root))
+    history = choice.former
+    for (const entry of history)
+      if (entry.partial && (await inProgram(entry.root)) !== false) blocked.add(entry)
     root = choice.root
     library = choice.library
     if (library) {
@@ -457,8 +677,8 @@ export function createFolderApp(host: Host): FolderApp {
           databaseFile: databaseOf(library),
           deviceId: await loadDeviceId(path.join(userData, 'device.json')),
           libraryId: library,
-          folderRoot: root,
-          former: formerRootsOfLibrary(),
+          folderRoot: without ? undefined : root,
+          former: formerPlaces(),
           speech: path.join(userData, 'data', 'speech', library),
           images: path.join(userData, 'data', 'attachments', library, 'objects'),
           backupDirectory: path.join(directory, 'backups')
@@ -470,8 +690,13 @@ export function createFolderApp(host: Host): FolderApp {
       }
       await host.step?.('opened')
     }
+    if (without) {
+      announce()
+      return
+    }
     cancelTimer = clock.after(30000, tick)
     request('start')
+    if (moved) announce()
   }
   async function limit<T>(work: Promise<T>, ms: number, late: T) {
     let cancel: (() => void) | undefined
@@ -503,7 +728,7 @@ export function createFolderApp(host: Host): FolderApp {
   const stop = () => (stopping ??= stopOnce())
   async function stopOnce() {
     // They may still write: until `ending` the folder is theirs.
-    const written =
+    writersEnded =
       !host.endWriters ||
       (await limit(
         host.endWriters().then(
@@ -525,7 +750,7 @@ export function createFolderApp(host: Host): FolderApp {
         if (ended) return
         let counts = await client.call('folder.counts', null)
         if (ended) return
-        if (counts.waiting) {
+        if (counts.waiting && !without) {
           await run('leave')
           if (ended) return
           counts = await client.call('folder.counts', null)
@@ -538,7 +763,7 @@ export function createFolderApp(host: Host): FolderApp {
         false
       )
       ended = true
-      complete = written && !!passed
+      complete = writersEnded && !!passed
       void client.finish?.().catch(() => {})
       result = await limit(
         client.stopped.then(() => 'closed' as const),
@@ -581,8 +806,15 @@ export function createFolderApp(host: Host): FolderApp {
   // Starting writes the new folder's identity before the pages save. A
   // discard confirmation must still identify that exact newly created library.
   let started: { path: string; library: string } | undefined
-  const choose: FolderApp['choose'] = async (offer, answer, lose) => {
+  const choose = async (
+    offer: Offer | MoveOffer,
+    answer: 'open' | 'start' | 'wait',
+    lose?: true,
+    synced?: boolean
+  ): ReturnType<FolderApp['choose']> => {
     if (
+      moving ||
+      without ||
       choosing ||
       closing ||
       ending ||
@@ -593,7 +825,7 @@ export function createFolderApp(host: Host): FolderApp {
       return 'refused'
     const own = new Change()
     change = own
-    const work = carryOut(own, offer, answer, lose)
+    const work = carryOut(own, offer, answer, lose, synced)
     void work.then(
       (result) => own.end(result === 'done'),
       () => own.end(false)
@@ -604,13 +836,65 @@ export function createFolderApp(host: Host): FolderApp {
   }
   async function carryOut(
     own: Change,
-    offer: Offer,
+    offer: Offer | MoveOffer,
     answer: 'open' | 'start' | 'wait',
-    lose?: true
+    lose?: true,
+    synced?: boolean
   ): ReturnType<FolderApp['choose']> {
     const attempt = ++generation
     const over = () => own.retired || attempt !== generation
     try {
+      if (offer.kind === 'move') {
+        if (!root || !library || typeof synced !== 'boolean') return 'refused'
+        const checked = await preflight(offer.path).catch(() => null)
+        if (over() || JSON.stringify(checked) !== JSON.stringify(offer)) return 'refused'
+        const source = await numberOf(libraryRoot(root)).catch(() => null)
+        if (!source) return 'refused'
+        if (over()) return 'refused'
+        choosing = true
+        host.pauseSending?.()
+        own.saving = true
+        own.unsaved = !(await saved())
+        if (over()) return 'refused'
+        if (own.unsaved) {
+          if (!closing) host.resumePages()
+          return 'not-saved'
+        }
+        const move: Move = {
+          id: randomUUID(),
+          from: root,
+          to: offer.path,
+          step: 'begun',
+          way: offer.way,
+          leaves: offer.leaves,
+          source,
+          release: offer.way === 'copy' && offer.enters === null && !synced
+        }
+        const stopped = await stop()
+        try {
+          if (over()) return 'refused'
+          if (!writersEnded || stopped === 'held') return 'failed'
+          const written = await publish(
+            file,
+            { format: 2, root, library, former: history, move },
+            async () => {
+              if (
+                over() ||
+                (await movePlace(files, move.from, library!)).number !== source ||
+                over()
+              )
+                return false
+              own.renaming = true
+              return true
+            }
+          )
+          return written ? 'done' : 'refused'
+        } catch {
+          return 'failed'
+        } finally {
+          if (!over()) host.relaunch(stopped === 'held')
+        }
+      }
       const inspected = await offerFor(offer.path).catch((error) => {
         if (over()) return null
         throw error
@@ -655,7 +939,11 @@ export function createFolderApp(host: Host): FolderApp {
           format: 2,
           root: current.path,
           library: target,
-          former: formerRoots(prior, current.path, target)
+          former: formerRoots(
+            root && (!samePath(root, current.path) || library !== target) ? expired(prior) : prior,
+            current.path,
+            target
+          )
         }
         const written = await publish(file, choice, async () => {
           await host.beforeChoiceRename?.()
@@ -693,6 +981,20 @@ export function createFolderApp(host: Host): FolderApp {
       return true
     },
     choose,
+    async lookMove() {
+      const picked = await host.pick()
+      if (!picked) return null
+      return preflight(path.resolve(picked)).catch(() => ({
+        kind: 'refused' as const,
+        state: 'unreadable' as const,
+        path: picked
+      }))
+    },
+    move: (offer, synced) =>
+      offer.kind === 'move' ? choose(offer, 'open', undefined, synced) : Promise.resolve('refused'),
+    async moveAnswer(answer) {
+      respond?.(answer)
+    },
     request,
     complete: () => complete,
     database: () => db,
@@ -716,6 +1018,7 @@ export function createFolderApp(host: Host): FolderApp {
       if (!ending) host.changed({ ...empty, status: snapshot() })
     },
     async whose() {
+      if (without || moving) return 'unknown'
       if (!root || !library) return 'this'
       try {
         const marker = JSON.parse(await readFile(path.join(root, part, 'vault.json'), 'utf8'))
@@ -740,11 +1043,15 @@ export function createFolderApp(host: Host): FolderApp {
       }
     },
     async mayWrite() {
-      if (ending || !db || !library || !root) return null
+      if (without || ending || !db || !library || !root) return null
       const current = await inspect(root, library)
       return !ending && current.kind === 'ours' ? root : null
     },
-    former: async () => formerRootsOfLibrary(),
+    former: async () =>
+      formerPlaces()
+        .filter((p) => !p.partial)
+        .map((p) => p.root),
+    formerPlaces: async () => formerPlaces(),
     async release(report) {
       if (
         !db ||
@@ -763,7 +1070,7 @@ export function createFolderApp(host: Host): FolderApp {
       return failed ? 'failed' : 'done'
     },
     async putBack() {
-      if (!db || ending || !root) return false
+      if (without || !db || ending || !root) return false
       const offer = await offerFor(root)
       if (
         ending ||

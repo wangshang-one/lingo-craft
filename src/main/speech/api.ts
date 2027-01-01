@@ -34,7 +34,7 @@ export type SpeechSend = (request: SpeechHttpRequest, signal: AbortSignal) => Pr
 
 export function createSpeechHost(deps: {
   speech?: string
-  former?: () => Promise<readonly string[]>
+  former?: () => Promise<import('../folder/places').FormerPlaces>
   root?: () => Promise<string | null>
   mayWrite?: () => Promise<string | null>
   requestPass?: () => void

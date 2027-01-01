@@ -431,6 +431,9 @@ export class Program {
   readonly clock = new TestClock(this.board)
   app!: FolderApp
   picked: string | null = null
+  programFolders?: readonly string[]
+  endWriters?: () => Promise<unknown>
+  onChanged?: (message: FolderMessage) => void
   driveStatus: DriveStatus = { state: 'unknown' }
   readonly messages: FolderMessage[] = []
   readonly steps: Step[] = []
@@ -523,10 +526,12 @@ export class Program {
       userData: this.userData,
       workerFile: path.join(__dirname, 'folder-app-worker.ts'),
       clock: this.clock,
+      programFolders: this.programFolders,
       drive: () => this.driveStatus,
       pick: async () => this.picked,
       pauseSending: () => this.pauseSending?.(),
       resumeSending: () => this.resumeSending?.(),
+      endWriters: this.endWriters,
       savePages: async () => {
         this.asked++
         const saved = await this.save()
@@ -540,7 +545,10 @@ export class Program {
         this.aliveAtRelaunch.push(this.threads.filter((thread) => !thread.done).length)
         this.onRelaunch?.(held)
       },
-      changed: (message) => void this.messages.push(message),
+      changed: (message) => {
+        this.messages.push(message)
+        this.onChanged?.(message)
+      },
       step: async (step) => {
         this.steps.push(step)
         await this.onStep?.(step)
@@ -775,6 +783,9 @@ export class Program {
   // From the next start on the thread stands still at this point, if it makes a database.
   standInCreation(creation?: Creation) {
     this.set({ creation })
+  }
+  moveDrive(moveDrive?: Orders['moveDrive']) {
+    this.set({ moveDrive })
   }
   events(what: Seen['what'], file: string, when: Seen['when'] = 'before'): number {
     const rule = new RegExp(file, 'i')

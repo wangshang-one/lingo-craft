@@ -44,6 +44,35 @@ test('7, 10: an unavailable Windows binding has no drive system', () => {
 })
 
 test(
+  'M19 a registered Windows root with an empty display name keeps its identity',
+  {
+    skip: process.platform !== 'win32'
+  },
+  () => {
+    const { dev, ino } = statSync(__dirname, { bigint: true })
+    // Supply the native replies so the provider's empty name is independent of registration rights.
+    const load = () =>
+      ({
+        load: () => ({
+          func: (signature: string) => {
+            if (signature.includes('CfGetSyncRootInfoByPath'))
+              return (file: string, kind: number, buffer: Buffer) => {
+                assert.equal(file, __dirname)
+                if (kind === 0) buffer.writeBigUInt64LE(ino)
+                else assert.equal(kind, 2) // A successful, zero-filled provider-name reply.
+                return 0
+              }
+            return () => assert.fail('unexpected native call: ' + signature)
+          }
+        })
+      }) as unknown as ReturnType<NonNullable<Parameters<typeof windowsDrive>[0]>>
+    const system = windowsDrive(load)
+    assert.ok(system)
+    assert.deepEqual(system.drive(__dirname), { name: null, place: dev + ':' + ino })
+  }
+)
+
+test(
   '7: Windows access denied is unknown both for a file and for the whole look',
   {
     skip: process.platform !== 'win32' && 'SKIP: a Windows file ACL is required'
@@ -119,21 +148,41 @@ test(
   async () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'lingo-drive-cf-'))
     const inside = path.join(root, 'provider')
+    const other = path.join(root, 'other-provider')
     // The parent stays unregistered for the negative case.
     let registered: Awaited<ReturnType<typeof registerTestDrive>> | undefined
+    let otherRegistration: Awaited<ReturnType<typeof registerTestDrive>> | undefined
     try {
-      mkdirSync(inside)
+      const deep = path.join(inside, 'level-one', 'level-two', 'level-three')
+      const otherDeep = path.join(other, 'level-one', 'level-two', 'level-three')
+      mkdirSync(deep, { recursive: true })
+      mkdirSync(otherDeep, { recursive: true })
       const system = windowsDrive()
       assert.ok(system, 'the real Koffi binding loads on Windows')
       assert.equal(system.drive(root), null)
       registered = await registerTestDrive(inside)
-      assert.deepEqual(system.drive(inside), { name: TEST_DRIVE_NAME })
+      otherRegistration = await registerTestDrive(other)
+      const place = (directory: string) => {
+        const { dev, ino } = statSync(directory, { bigint: true })
+        return dev + ':' + ino
+      }
+      const first = { name: TEST_DRIVE_NAME, place: place(inside) }
+      const second = { name: TEST_DRIVE_NAME, place: place(other) }
+      assert.notEqual(first.place, second.place)
+      assert.deepEqual(system.drive(inside), first)
+      assert.deepEqual(system.drive(deep), first)
+      assert.deepEqual(system.drive(other), second)
+      assert.deepEqual(system.drive(otherDeep), second)
+      assert.ok(system.online, 'the real Windows binding exposes online status')
       assert.equal(system.ask(path.join(inside, 'gone')), 'gone')
       for (const change of ['append', 'overwrite', 'replace'] as const) {
         const file = path.join(inside, change)
         writeFileSync(file, 'first text')
         assert.equal(system.ask(file), 'unconfirmed', 'a new file has no placeholder mark')
+        assert.equal(system.online(file), false, 'the ordinary file has local content')
         registered.mark(file)
+        // This fixture converts an existing file and leaves its content resident.
+        assert.equal(system.online(file), false, 'the resident placeholder has local content')
         const before = statSync(file, { bigint: true })
         assert.equal(system.ask(file), 'confirmed')
         const after = statSync(file, { bigint: true })
@@ -164,7 +213,11 @@ test(
       }
     } finally {
       try {
-        registered?.dispose()
+        try {
+          otherRegistration?.dispose()
+        } finally {
+          registered?.dispose()
+        }
       } finally {
         rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
       }

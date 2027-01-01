@@ -69,8 +69,14 @@ export function windowsDrive(load: () => Koffi = loadKoffi): System | null {
         .toString('utf16le', NAME_AT, NAME_AT + NAME_BYTES)
         .split('\0')[0]!
         .trim()
-      return { name: name || null }
+      // CF_SYNC_ROOT_INFO_BASIC begins with the sync root's file id.
+      const place =
+        rootInfo(root, 0, buffer, buffer.length, [0]) === 0
+          ? lstatSync(root, { bigint: true }).dev + ':' + buffer.readBigUInt64LE()
+          : undefined
+      return { name: name || null, place }
     },
+    online: onlineOnly,
     ask(file) {
       const handle = open(
         path.toNamespacedPath(file),
@@ -162,6 +168,8 @@ function fileCalls() {
       'bool __stdcall GetFileInformationByHandleEx(intptr_t, int, _Out_ uint8_t *, uint32_t)'
     ),
     seek: kernel.func('bool __stdcall SetFilePointerEx(intptr_t, int64_t, void *, uint32_t)'),
+    attributes: kernel.func('uint32_t __stdcall GetFileAttributesW(str16)'),
+    lastError: kernel.func('uint32_t __stdcall GetLastError()'),
     move: kernel.func('bool __stdcall MoveFileExW(str16, str16, uint32_t)'),
     noAccessTime: kernel.func('bool __stdcall SetFileTime(intptr_t, void *, uint8_t *, void *)'),
     setInfo: kernel.func(
@@ -170,11 +178,16 @@ function fileCalls() {
   }
 }
 let nativeFiles: ReturnType<typeof fileCalls> | undefined
-// Source and destination are siblings. No replacement or copy fallback.
-export function moveNew(source: string, target: string) {
-  if (process.platform !== 'win32') return false
+export function onlineOnly(file: string) {
+  const attributes = (nativeFiles ??= fileCalls()).attributes(path.toNamespacedPath(file))
+  return attributes !== 0xffffffff && !!(attributes & (0x1000 | 0x40000 | 0x400000))
+}
+export function moveNew(source: string, target: string): number {
+  if (process.platform !== 'win32') return 50
   const calls = (nativeFiles ??= fileCalls())
   return calls.move(path.toNamespacedPath(source), path.toNamespacedPath(target), 0)
+    ? 0
+    : calls.lastError() || 1
 }
 // Publication denies both writes and deletion. A response allows the drive to replace
 // the name while continuing to read the old file through this handle.
@@ -228,6 +241,10 @@ export function materialHandle(file: string, publish: boolean) {
       name.copy(data, offset + 4)
       if (!publish || !calls.setInfo(handle, 3, data, data.length))
         throw Error('Material rename failed')
+    },
+    remove() {
+      if (!publish || closed || !calls.setInfo(handle, 4, Buffer.from([1]), 1))
+        throw Error('File removal refused')
     },
     seek(start: number) {
       if (start && !calls.seek(handle, start, null, 0)) throw Error('Seek failed')

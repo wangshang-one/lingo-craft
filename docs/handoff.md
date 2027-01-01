@@ -4,9 +4,10 @@ Updated 2027-01-02. Written anew at each breakpoint; earlier ones are in Git (`g
 
 ## Position
 
-- **Current item:** [`change-the-folder`](roadmap.md#change-the-folder), package 3, the move to another place. Critical: it removes a source that may exist only once.
+- **Current item:** [`change-the-folder`](roadmap.md#change-the-folder), package 3, the move to another place: its core is done, its page is not. The page is normal work; a change of `src/main/folder/` is critical, because it removes a source that may exist only once.
 - **The design** is [the move](architecture/library-folder-move.md), for decisions 15 to 20 of [the library folder](architecture/library-folder.md). Codex Astra and Codex Sol have confirmed it.
-- **Next step:** a new context of Codex Sol writes the critical tests from the design (`brief-tests.md`, task `move-tests`), Claude Fable reviews them, Codex Astra writes the code; fault check, review, final checks.
+- **Done:** the move, the emptying of the old place, and the questions at the start, with the critical tests, the fault check, the confirmation, the review and the re-review (`findings-work.md`). Nothing calls it from the window yet.
+- **Next step:** the page of the move and its part of the settings, with the words in three languages: what is asked at the start ("Look again", "Cancel", "Open the program without the folder", the two folders to pick from), the progress, and what waits at a former place. To be settled there: the words for a disk that gives folders no lasting numbers (M12), and the window of the progress, which opens again after it was closed (M15).
 - **After it:** package 4 (the settings that go along, the voices), the rehearsal with two made-up computers of realistic size, then the release, which waits for the user's trial.
 - **Records:** `%LOCALAPPDATA%\agent-records\lingo-craft\change-folder\`, `package-3\` for this one.
 

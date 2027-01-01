@@ -1,3 +1,11 @@
+export interface FormerRoot {
+  root: string
+  library: string
+  moved?: string
+  release?: true
+  partial?: { folder: string; place: string }
+  blocked?: true // runtime only, inside the program
+}
 // Internal messages between the host and the single database thread (0075).
 // Never exposed to the renderer, AI or MCP: those reach use cases through IPC.
 import type {
@@ -248,7 +256,7 @@ export interface WorkerOptions {
   readonly deviceId: string
   readonly backupDirectory: string
   readonly libraryId?: string
-  readonly former?: readonly string[]
+  readonly former?: readonly (string | FormerRoot)[]
   readonly folderRoot?: string
   readonly speech?: string
   readonly images?: string

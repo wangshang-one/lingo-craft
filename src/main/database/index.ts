@@ -1,3 +1,4 @@
+export type { FormerRoot } from './protocol'
 export type { PendingFile } from './material'
 export type { RecordingInfo } from './recordings'
 import { emptyMain } from './connection'
@@ -222,7 +223,7 @@ export interface StartOptions {
   readonly deviceId: string
   readonly backupDirectory: string
   readonly libraryId?: string
-  readonly former?: readonly string[]
+  readonly former?: readonly (string | import('./protocol').FormerRoot)[]
   readonly folderRoot?: string
   readonly speech?: string
   readonly images?: string

@@ -48,7 +48,7 @@ export function createAttachments(deps: {
   dataDirectory: string
   workerFile: string
   pickImage: () => Promise<string | null>
-  former?: () => Promise<readonly string[]>
+  former?: () => Promise<import('../folder/places').FormerPlaces>
   root: () => Promise<string | null>
 }) {
   const jobs = new Map<string, { worker: Worker; reject: (e: Error) => void }>()

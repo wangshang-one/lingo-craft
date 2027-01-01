@@ -8,6 +8,7 @@ export function registerFolderIpc(
   closeNow: () => void
 ) {
   let offered: Offer | null = null
+  let move: import('../../shared/contracts/folder').MoveOffer | null = null
   let latestLook = 0
   let pending: { id: string; resolve: (ok: boolean) => void } | null = null
   const channels: string[] = []
@@ -52,6 +53,7 @@ export function registerFolderIpc(
     )
     const token = ++latestLook
     offered = null
+    move = null
     try {
       const offer = await folder.look(waiting, find)
       if (token !== latestLook) return null
@@ -67,7 +69,39 @@ export function registerFolderIpc(
     if (!folder.cancel()) return false
     latestLook++
     offered = null
+    move = null
     return true
+  })
+  handle('look-move', async (...args) => {
+    requireInput(!args.length)
+    const token = ++latestLook
+    offered = null
+    move = null
+    const result = await folder.lookMove()
+    if (token !== latestLook) return null
+    return (move = result)
+  })
+  handle('move', (...args) => {
+    const [offer, synced] = args
+    requireInput(args.length === 2 && typeof synced === 'boolean')
+    if (!move || JSON.stringify(offer) !== JSON.stringify(move)) return 'refused'
+    return folder.move(move, synced)
+  })
+  handle('move-answer', (...args) => {
+    const answer = args[0]
+    requireInput(args.length === 1)
+    if (
+      answer === 'again' ||
+      answer === 'without' ||
+      answer === 'cancel' ||
+      answer === 'out' ||
+      answer === 'back'
+    )
+      return folder.moveAnswer(answer)
+    requireInput(
+      !!answer && typeof answer === 'object' && 'root' in answer && typeof answer.root === 'string'
+    )
+    return folder.moveAnswer({ root: answer.root })
   })
   handle('choose', (...args) => {
     const [offer, answer, lose] = args

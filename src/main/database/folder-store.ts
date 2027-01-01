@@ -33,7 +33,7 @@ export function newComputer(engine: DatabaseEngine) {
   engine.transaction((db) => {
     db.prepare('UPDATE folder_state SET computer=?').run(computer)
     db.exec(
-      'DELETE FROM folder_keys; DELETE FROM folder_images; DELETE FROM recording_files; DELETE FROM file_imports'
+      'DELETE FROM folder_keys; DELETE FROM folder_images; DELETE FROM recording_files; DELETE FROM file_imports; DELETE FROM former_removed'
     )
     // A restored copy cannot tell how far the original computer got.
     db.exec(
@@ -811,6 +811,32 @@ export function createFolderStore(
         return problem
       return engine.transaction((db) => (conflictingKind(db, item) ? ('damaged' as const) : null))
     },
+    resetRemovals: (folder: string) =>
+      engine.transaction((db) =>
+        db.prepare('DELETE FROM former_removed WHERE folder=?').run(folder)
+      ),
+    wasRemoved: (folder: string, file: string) =>
+      engine.transaction(
+        (db) =>
+          !!db.prepare('SELECT 1 FROM former_removed WHERE folder=? AND path=?').get(folder, file)
+      ),
+    noteRemoval: (folder: string, file: string) => {
+      engine.transaction((db) =>
+        db.prepare('INSERT OR IGNORE INTO former_removed VALUES(?,?)').run(folder, file)
+      )
+      return true
+    },
+    completedImports: () =>
+      engine.transaction(
+        (db) =>
+          db
+            .prepare('SELECT * FROM file_imports WHERE done IS NOT NULL')
+            .all() as unknown as import('./material').PendingFile[]
+      ),
+    forgetImport: (copy: string) =>
+      engine.transaction((db) =>
+        db.prepare('DELETE FROM file_imports WHERE copy=? AND done IS NOT NULL').run(copy)
+      ),
     material: () =>
       engine.transaction((db) => ({
         assets: sql(

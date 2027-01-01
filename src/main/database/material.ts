@@ -18,6 +18,7 @@ export interface PendingFile {
   started_at: string
   original: string
   kept: string | null
+  done?: string | null
 }
 type Mutation =
   | { action: 'note'; row: PendingFile }
@@ -25,7 +26,7 @@ type Mutation =
   | { action: 'discard'; copy: string }
   | { action: 'digest'; copy: string; digest: string }
   | { action: 'redraw'; copy: string; next: string }
-  | { action: 'record'; row: PendingFile; place: string }
+  | { action: 'record'; row: PendingFile; place: string; retain?: string[] }
 
 export function materialState(engine: DatabaseEngine) {
   return engine.transaction((db) => ({
@@ -63,7 +64,7 @@ export function changeMaterial(engine: DatabaseEngine, input: Mutation) {
     if (db.prepare("SELECT 1 FROM folder_newer WHERE kind='asset' AND id=?").get(id))
       throw Error('record_newer')
     if (input.action === 'note') {
-      db.prepare('INSERT INTO file_imports VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+      db.prepare('INSERT INTO file_imports VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL)').run(
         copy,
         id,
         item,
@@ -85,7 +86,7 @@ export function changeMaterial(engine: DatabaseEngine, input: Mutation) {
     if (
       !db
         .prepare(
-          'SELECT 1 FROM file_imports WHERE copy=? AND asset_id=? AND resource_id=? AND staged=? AND digest=?'
+          'SELECT 1 FROM file_imports WHERE copy=? AND asset_id=? AND resource_id=? AND staged=? AND digest=? AND done IS NULL'
         )
         .get(copy, id, item, row.staged, digest)
     )
@@ -116,8 +117,12 @@ export function changeMaterial(engine: DatabaseEngine, input: Mutation) {
       `INSERT INTO assets(relative_path,original_name,size,fingerprint,change_id,device_id,updated_at,format_version,id,resource_id,dirty,deleted) VALUES(?,?,?,?,?,?,?,?,?,?,1,0)`
     ).run(...fields, id, item)
     change.run('asset', id, now, now)
-    remove.run(copy)
-    if (row.kept) remove.run(row.kept)
+    for (const key of [copy, row.kept]) {
+      if (!key) continue
+      if (input.retain?.includes(key))
+        db.prepare('UPDATE file_imports SET done=? WHERE copy=?').run(id, key)
+      else remove.run(key)
+    }
     return null
   })
 }

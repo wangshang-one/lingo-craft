@@ -74,7 +74,7 @@ test('A18 rebuild from the folder without a key, switch libraries, and leave leg
       const otherSpeech = speechOf(b)
       const status = await otherSpeech.api.status()
       assert.ok(status.ok && !status.providers.azure.configured)
-      assert.equal(b.db.status.formatVersion, 21)
+      assert.equal(b.db.status.formatVersion, 22)
       // One file at a time, without copying the local database or any profile settings.
       await copyBytes(kept, inDrive(b, otherRoot, shared))
       await deliver(b, otherRoot, yes)

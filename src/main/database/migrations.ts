@@ -484,6 +484,14 @@ export const migrations: readonly Migration[] = [
  ALTER TABLE excerpts DROP COLUMN asset_size;
  CREATE TABLE file_imports(copy TEXT PRIMARY KEY,asset_id TEXT UNIQUE NOT NULL,resource_id TEXT NOT NULL,staged TEXT UNIQUE NOT NULL,source TEXT NOT NULL,source_file TEXT NOT NULL,source_size INTEGER NOT NULL,source_modified TEXT NOT NULL,name TEXT NOT NULL,kind TEXT NOT NULL,digest TEXT,started_at TEXT NOT NULL,original TEXT NOT NULL,kept TEXT) STRICT;`)
     }
+  },
+  {
+    version: 22,
+    up(db) {
+      // One row per removed path until that folder is current again.
+      db.exec(`ALTER TABLE file_imports ADD COLUMN done TEXT;
+ CREATE TABLE former_removed(folder TEXT NOT NULL,path TEXT NOT NULL,PRIMARY KEY(folder,path)) STRICT;`)
+    }
   }
 ]
 

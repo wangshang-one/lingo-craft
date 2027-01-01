@@ -12,7 +12,7 @@ export interface MaterialPresence {
 }
 export interface PassReport {
   readonly material: MaterialPresence | null
-  readonly former: readonly { place: string; left: number; waiting: number }[]
+  readonly former: readonly { place: string; left: number; waiting: number; returned?: number }[]
   readonly foreign: number
   state: VaultState['kind']
   waiting: number
@@ -32,7 +32,55 @@ export interface DriveWaiting {
   readonly status: DriveStatus
   readonly saved: boolean
 }
+
+export type MoveOffer =
+  | {
+      readonly kind: 'move'
+      readonly path: string
+      readonly way: 'rename' | 'copy'
+      readonly files: number
+      readonly bytes: number
+      readonly leaves: string | null
+      readonly enters: string | null
+      readonly online: number
+    }
+  | {
+      readonly kind: 'refused'
+      readonly path: string
+      readonly state:
+        | 'same'
+        | 'taken'
+        | 'inside'
+        | 'program'
+        | 'older'
+        | 'no-room'
+        | 'read-only'
+        | 'unreadable'
+        | 'not-here'
+    }
+export type MoveAnswer = 'out' | 'back' | 'again' | 'without' | 'cancel' | { readonly root: string }
+export interface MoveQuestion {
+  readonly what: 'both' | 'neither' | 'answer'
+  readonly places: readonly { root: string; changed: string | null }[]
+}
+export type MoveEnd =
+  | { readonly kind: 'moved'; readonly rest?: string }
+  | {
+      readonly kind: 'kept'
+      readonly why: 'cancelled' | 'back' | 'no-room' | 'unreadable' | 'busy' | 'changing' | 'failed'
+      readonly file?: string
+      readonly rest?: string
+    }
+  | ({ readonly kind: 'ask' } & MoveQuestion)
 export interface FolderStatus {
+  readonly move?: {
+    readonly to: string
+    readonly way: 'rename' | 'copy'
+    readonly done: number
+    readonly of: number
+    readonly ask?: MoveQuestion & { drive: string | null }
+  }
+  readonly moved?: MoveEnd
   readonly material?: PassReport['material']
   readonly former?: PassReport['former']
   readonly foreign?: number
@@ -69,6 +117,9 @@ export type Offer =
     }
 
 export interface FolderApi {
+  lookMove(): Promise<MoveOffer | null>
+  move(offer: MoveOffer, synced: boolean): Promise<'done' | 'not-saved' | 'refused' | 'failed'>
+  moveAnswer(answer: MoveAnswer): Promise<void>
   language(locale: import('./preferences').UiLocale): Promise<void>
   status(): Promise<FolderStatus>
   noted(upTo: number): Promise<void>

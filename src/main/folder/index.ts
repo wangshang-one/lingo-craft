@@ -1,6 +1,6 @@
 import { presence } from './material'
 import { libraryRoot, logFile, LOG_FOLDERS, isWritten, isHome } from './layout'
-import { separate, locations, type Place } from './places'
+import { separate, locations, formerState, readableFormer, folderKey, type Place } from './places'
 import { createCarry, type Source, type FormerReport } from './carry'
 import type { System } from '../drive/look'
 export type { Former } from './places'
@@ -16,7 +16,6 @@ import {
   type FileEntry,
   type VaultState,
   inspectVault,
-  olderLibrary,
   marker,
   ignored,
   uuid
@@ -57,7 +56,7 @@ export interface Folder {
   putVaultBack(): Promise<boolean>
 }
 export interface Options {
-  former?: readonly string[]
+  former?: import('../folder/places').FormerPlaces
   drive?: System | null
   speech?: string
   images?: string
@@ -191,6 +190,7 @@ async function readFolder(
   const stale: string[] = []
   let changed = full
   let formerComplete = true
+  let allListed = true
   function unopened(file: string, fromFormer: boolean) {
     if (fromFormer) formerComplete = false
     else unknown.add(path.relative(libraryRoot(root), file).split(path.sep).join('/'))
@@ -204,7 +204,11 @@ async function readFolder(
     }
     let bytes
     try {
+      if (place && !['none', 'ours'].includes(await formerState(files, place)))
+        throw Error('Former place changed')
       bytes = await files.read(file)
+      if (place && !['none', 'ours'].includes(await formerState(files, place)))
+        throw Error('Former place changed')
     } catch {
       previous.delete(file)
       unopened(file, !!place)
@@ -237,7 +241,9 @@ async function readFolder(
   }
   async function list(dir: string, fromFormer: boolean) {
     try {
-      return await files.list(dir)
+      const entries = await files.list(dir)
+      if (fromFormer && !entries) allListed = false
+      return entries
     } catch {
       unopened(dir, fromFormer)
       return null
@@ -251,7 +257,7 @@ async function readFolder(
     marked = true
   ) {
     const dir = path.join(location.base, relative)
-    if (report && relative) directories.push({ dir, location, marked })
+    if (report && (relative || location.former?.moved)) directories.push({ dir, location, marked })
     const area = relative.split('/')
     const log = LOG_FOLDERS.includes(relative)
     const text = area[0] === 'notes' && area.length === 2 && area[1] !== 'index'
@@ -264,6 +270,10 @@ async function readFolder(
       const name = relative ? relative + '/' + entry.name : entry.name
       if (entry.size < 0) {
         unopened(file, !!report)
+        continue
+      }
+      if (report && location.former?.moved && ignored(entry.name)) {
+        report.left++
         continue
       }
       if (ignored(entry.name)) {
@@ -284,8 +294,13 @@ async function readFolder(
           name !== 'settings'
         const transfers =
           !report && (area[0] === 'dictionaries' || area[0] === 'files') && isHome(name)
-        if (records || notes || content || transfers)
+        if (records || notes || content || transfers || location.former?.moved) {
+          if (report && (await formerState(files, location)) !== (marked ? 'ours' : 'none')) {
+            unopened(file, true)
+            continue
+          }
           await walk(location, name, (await list(file, !!report)) ?? [], report, marked)
+        }
         continue
       }
       if (!report && area[0] === 'files' && !log) {
@@ -299,7 +314,13 @@ async function readFolder(
       }
       const input = (log && entry.name.endsWith('.jsonl')) || (text && entry.name.endsWith('.json'))
       if (input) await scan(file, entry, text, report ? location : undefined)
-      if (report && (input || (!log && !text && isWritten(name)))) {
+      if (
+        report &&
+        (input ||
+          (!log && !text && isWritten(name)) ||
+          location.former?.moved ||
+          name.endsWith('.import'))
+      ) {
         if (!input && name.startsWith('images/')) formerImages.add(entry.name)
         if (!input && name.startsWith('recordings/')) formerRecordings.add(entry.name.split('.')[0])
         report.left++
@@ -307,33 +328,27 @@ async function readFolder(
       }
     }
   }
-  for (const { root: at, current } of locations(root, former, store.library)) {
-    const here = at === root
-    if (!here && (await olderLibrary(at).catch(() => true))) {
-      unopened(current.base, true)
+  for (const current of locations(root, former, store.library)) {
+    const here = !current.former
+    const state = here ? 'ours' : await formerState(files, current)
+    if (state === 'unreadable' || state === 'arriving') unopened(current.base, true)
+    if (!readableFormer(state)) {
+      allListed = false
       continue
     }
     const entries = await list(current.base, !here)
-    if (!entries?.length) continue
-    if (!here && entries.every((entry) => entry.name === 'vault.json' || ignored(entry.name)))
+    if (
+      !entries ||
+      (!current.former?.moved && entries.every((e) => e.name === 'vault.json' || ignored(e.name)))
+    )
       continue
     if (!here && !(await separate(current.base, libraryRoot(root)))) {
       unopened(current.base, true)
       continue
     }
-
-    const marker = entries.some((e) => e.name === 'vault.json')
-    const state = here
-      ? 'ours'
-      : marker
-        ? (await inspectVault(files, at, store.library)).kind
-        : 'none'
-    if (state === 'unreadable' || state === 'arriving') unopened(current.base, true)
-    if (here || state === 'none' || state === 'ours') {
-      const report = here ? undefined : { place: current.base, left: 0, waiting: 0 }
-      if (report) reports.push(report)
-      await walk(current, '', entries, report, marker)
-    }
+    const report = here ? undefined : { place: current.base, left: 0, waiting: 0 }
+    if (report) reports.push(report)
+    await walk(current, '', entries, report, state === 'ours')
   }
   const foreign = [...cache.values()].filter((info) => info.foreign).length
   for (const info of cache.values()) skipped.push(...info.skipped)
@@ -343,6 +358,7 @@ async function readFolder(
     temporary,
     unknown,
     sources,
+    allListed,
     formerImages: formerComplete ? formerImages : null,
     formerRecordings: formerComplete ? formerRecordings : null,
     directories,
@@ -365,6 +381,7 @@ export function createFolder(options: Options): Folder {
   const images = createImagePass(options, base)
   const audio = createAudioPass(options, base)
   let cache: Cache = new Map()
+  let bound = false
   let date = ''
   let retry = false
 
@@ -399,6 +416,10 @@ export function createFolder(options: Options): Folder {
       return state === 'ours'
     }
     store.bind(root)
+    if (!bound) {
+      store.resetRemovals(folderKey(base))
+      bound = true
+    }
     const day = now().toISOString().slice(0, 10)
     if (full || day !== date) cache.clear()
 
@@ -408,10 +429,13 @@ export function createFolder(options: Options): Folder {
     former = scan.reports
     const disk = scan.cache
     const deferred = store.resume(changes)
+    const carryNeeded =
+      scan.sources.length ||
+      scan.directories.length ||
+      (scan.allListed && store.completedImports().length)
     material = () => presence(store, scan.found, scan.temporary, scan.unknown)
     if (
-      !scan.sources.length &&
-      !scan.directories.length &&
+      !carryNeeded &&
       !scan.changed &&
       !store.waiting() &&
       !retry &&
@@ -753,13 +777,12 @@ export function createFolder(options: Options): Folder {
     retry = !!failed.size || !!changedPaths.size
     await images.pass(skipped, mayChange, scan.formerImages)
     if (state === 'ours') await audio.pass(skipped, mayChange, complete, scan.formerRecordings)
-    if (state === 'ours' && complete && (scan.sources.length || scan.directories.length))
+    if (state === 'ours' && complete && carryNeeded)
       await carry.finish({
         published,
         scan,
         rows,
         skipped,
-        full,
         release,
         previous,
         changedPaths,
@@ -774,7 +797,7 @@ export function createFolder(options: Options): Folder {
       return pictures === null || sound === null ? null : pictures + sound
     },
     pass(input) {
-      const work = tail.then(() => pass(!!input?.full, !!input?.full && !!input.release))
+      const work = tail.then(() => pass(!!input?.full, !!input?.release))
       tail = work.then(
         () => undefined,
         () => undefined

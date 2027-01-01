@@ -8,7 +8,8 @@ import { entryOfSync } from '../cloud-entry'
 // of its own, opens only the marker and changes nothing.
 export type Answer = 'confirmed' | 'unconfirmed' | 'gone' | 'unknown'
 export interface System {
-  drive(root: string): { name: string | null } | null // null: in no cloud drive, or Windows does not say
+  drive(root: string): { name: string | null; place?: string } | null // null: in no cloud drive, or Windows does not say
+  online?(file: string): boolean
   ask(file: string): Answer // absolute path; opens no content
 }
 export interface Finding {

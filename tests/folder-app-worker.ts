@@ -117,6 +117,37 @@ async function standInWish() {
 }
 
 async function open() {
+  const notices = new Map<string, number>()
+  const notify =
+    board.orders().moveDrive?.confirmAfterNotices === undefined
+      ? undefined
+      : around('appended', async (file: string) => {
+          const key = plain(file)
+          notices.set(key, (notices.get(key) ?? 0) + 1)
+        })
+  if (board.orders().moveDrive) {
+    const file = require.resolve('../src/main/drive/windows')
+    const native = require(file) as typeof import('../src/main/drive/windows')
+    require.cache[file]!.exports = {
+      ...native,
+      windowsDrive: (): import('../src/main/drive/look').System => ({
+        drive(root) {
+          const drive = board.orders().moveDrive
+          return drive?.root === root ? { name: drive.name, place: drive.root } : null
+        },
+        ask(file) {
+          const drive = board.orders().moveDrive
+          const key = plain(file)
+          return drive?.unconfirmed &&
+            key.endsWith(plain(drive.unconfirmed)) &&
+            (notices.get(key) ?? 0) < (drive.confirmAfterNotices ?? Infinity)
+            ? 'unconfirmed'
+            : 'confirmed'
+        },
+        ...{ online: () => false }
+      })
+    }
+  }
   const audited = board.orders().auditPaths
   if (audited?.length)
     watchPathAccess((operation, file) => {
@@ -135,7 +166,7 @@ async function open() {
           recording ? 'recording' : 'image',
           around('unlink', (_file: string, remove: () => Promise<void>) => remove())
         )
-      : createDiskFiles()
+      : createDiskFiles(undefined, notify)
   const { formats, upgradeFails, creation } = board.orders()
   if (creation) standInCreation(creation, plain(options.file))
   if (recordingWish) await standInWish()
@@ -159,10 +190,21 @@ async function open() {
         return real.read(pipe && /vault\.json$/.test(file) ? pipe : file)
       }),
       append: around('append', real.append),
+      appended: real.appended,
       writeNew: around('writeNew', real.writeNew),
       replace: around('replace', real.replace),
       remove: around('remove', real.remove),
-      take: around('take', real.take)
+      take: around('take', (file: string, may: Parameters<typeof real.take>[1]) =>
+        real.take(file, (bytes) => {
+          const permitted = may(bytes)
+          if (permitted && orderFor('removing', plain(file), 'before')) {
+            board.tell({ when: 'before', what: 'removing', file: plain(file) })
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 8000)
+            throw Error('The test did not kill the worker before removal')
+          }
+          return permitted
+        })
+      )
     },
     now() {
       if (board.orders().clockFails) throw new Error('An error of the program (test)')

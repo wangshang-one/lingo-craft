@@ -6,6 +6,7 @@ import { open, lstat, stat, realpath, mkdir, link, unlink } from 'node:fs/promis
 import path from 'node:path'
 import type { DatabaseClient, PendingFile } from '../database'
 import { fileDigest, fileVersion, uuid, type FolderFiles } from './disk'
+import { locations, formerState, readableFormer, type FormerPlaces } from './places'
 import { materialHandle, holdProof } from '../drive/windows'
 import { compareFile, localPath, temporaryNumber, versionOf } from './material'
 import { fileName, mediaKind, materialPath } from '../modules/library'
@@ -26,6 +27,7 @@ export type ImportStep =
   | 'recorded'
 export interface ImportDeps {
   readonly database: DatabaseClient
+  readonly former?: () => Promise<FormerPlaces>
   readonly root: () => string | null // libraryRoot of our library; null: none is ours now
   readonly computer: string
   readonly files: FolderFiles
@@ -138,6 +140,29 @@ export function createImports(deps: ImportDeps): Imports {
       })
       .sort((a, b) => b.number - a.number)
   }
+
+  async function earlier(root: string, unavailable?: () => void) {
+    if (!deps.former) return []
+    const places = locations(path.dirname(root), await deps.former(), database.status.libraryId)
+    const bases: string[] = []
+    for (const place of places.slice(1)) {
+      const state = await formerState(files, place)
+      if (readableFormer(state)) bases.push(place.base)
+      else unavailable?.()
+    }
+    return bases
+  }
+  async function oldFiles(root: string, row: PendingFile, unavailable?: () => void) {
+    validateRow(row)
+    const found: { base: string; relative: string; size: number }[] = []
+    for (const base of await earlier(root, unavailable)) {
+      const file = destination(row)
+      const info = await existing(path.join(base, file))
+      if (info?.isFile()) found.push({ base, relative: file, size: info.size })
+      for (const candidate of await candidates(base, row)) found.push({ ...candidate, base })
+    }
+    return found
+  }
   // The only removal of an import temporary. On Windows check again under the delete handle.
   async function remove(
     root: string,
@@ -176,18 +201,33 @@ export function createImports(deps: ImportDeps): Imports {
       }
     }
   }
-  async function copy(root: string, row: PendingFile, relative: string, resuming: boolean) {
+  async function copy(
+    root: string,
+    row: PendingFile,
+    relative: string,
+    resuming: boolean,
+    former?: string
+  ) {
     await permit(root)
-    if (row.kept) {
+    if (row.kept && !former) {
       const original = (await state()).pending.find((one) => one.copy === row.kept)
       if (!original) fail('failed')
       validateRow(original)
       const relative = path.posix.dirname(original.staged) + '/' + path.basename(row.source)
-      if (!temporaryNumber(original.staged, relative)) fail('failed')
-      row.source = await localPath(root, relative)
+      if (
+        !temporaryNumber(original.staged, relative) &&
+        !row.source.endsWith(path.normalize(destination(original)))
+      )
+        fail('failed')
+      const old = (await oldFiles(root, original)).find(
+        (item) => path.join(item.base, item.relative) === row.source
+      )
+      former = old?.base
+      row.source = await localPath(former ?? root, old?.relative ?? relative)
     } else await outside(root, row.source)
     // Release the Windows read handle between parts so a rename by the user can finish.
     async function readPart(buffer: Buffer, offset: number) {
+      if (former && !(await earlier(root)).includes(former)) fail('refused')
       const source = await open(row.source, 'r').catch((error: NodeJS.ErrnoException) => {
         if (offset > 0 && error.code === 'ENOENT') fail('changed')
         throw error
@@ -279,7 +319,23 @@ export function createImports(deps: ImportDeps): Imports {
     await permit(root)
     const file = await localPath(root, place)
     if ((await versionOf(file)) !== version) fail('changed')
-    await change({ action: 'record', row, place })
+    const retain: string[] = []
+    if (deps.former) {
+      const kept = row.kept && (await state()).pending.find((one) => one.copy === row.kept)
+      for (const pending of [row, kept]) {
+        if (!pending) continue
+        let complete = true
+        const old = await oldFiles(root, pending, () => {
+          complete = false
+        }).catch(() => null)
+        if (!complete || !old || old.length) retain.push(pending.copy)
+      }
+    }
+    if (retain.length) {
+      await permit(root)
+      if ((await versionOf(file)) !== version) fail('changed')
+    }
+    await change({ action: 'record', row, place, retain })
     handle?.close()
     report.done.push({ source: row.source, assetId: row.asset_id })
     if (cleanup) await clean(root, row, place, version).catch(() => {})
@@ -368,15 +424,43 @@ export function createImports(deps: ImportDeps): Imports {
       }
     }
     if (!staged) {
+      const earlierFiles = resuming ? await oldFiles(root, row) : []
+      if (earlierFiles.length && !row.digest && !row.kept) return
       staged = resuming
         ? row.staged.slice(0, -7) + '.' + ((previous[0]?.number ?? 1) + 1) + '.import'
         : row.staged
       try {
-        if (!row.source_file) {
-          if (previous.length || row.digest) fail('unreadable')
-          return
+        let recovered = false
+        if (row.digest)
+          for (const item of earlierFiles) {
+            if (
+              item.size !== row.source_size ||
+              !(await earlier(root)).includes(item.base) ||
+              !(await verified(item.base, item.relative, row.digest, row.source_size).catch(
+                () => null
+              ))
+            )
+              continue
+            const source = await localPath(item.base, item.relative)
+            const info = await lstat(source, { bigint: true })
+            await copy(
+              root,
+              { ...row, source, source_file: identity(info), source_modified: times(info) },
+              staged,
+              true,
+              item.base
+            )
+            recovered = true
+            break
+          }
+        if (!recovered) {
+          if (earlierFiles.length && !row.kept) return
+          if (!row.source_file) {
+            if (previous.length || row.digest) fail('unreadable')
+            return
+          }
+          row.digest = await copy(root, row, staged, resuming)
         }
-        row.digest = await copy(root, row, staged, resuming)
       } catch (error) {
         if (
           resuming &&
@@ -396,7 +480,7 @@ export function createImports(deps: ImportDeps): Imports {
         }
         throw error
       }
-      await change({ action: 'digest', copy: row.copy, digest: row.digest })
+      await change({ action: 'digest', copy: row.copy, digest: row.digest! })
       await step?.('digest-noted', row.source)
     }
     await permit(root)
@@ -477,13 +561,17 @@ export function createImports(deps: ImportDeps): Imports {
     }
   }
   const largestOf = async (root: string, row: PendingFile) =>
-    (await candidates(root, row)).sort((a, b) => b.size - a.size)[0]
+    (await candidates(root, row))
+      .map((item) => ({ ...item, base: root }))
+      .concat((await oldFiles(root, row)).map((item) => ({ ...item, number: 0 })))
+      .sort((a, b) => b.size - a.size)[0]
   return {
     async unfinished() {
       const root = deps.root()
       if (!root) return []
       const result = []
       for (const row of (await state()).pending) {
+        if (row.done) continue
         const largest = await largestOf(root, row).catch(() => null)
         if (largest)
           result.push({ copy: row.copy, name: row.name, whole: largest.size === row.source_size })
@@ -499,7 +587,7 @@ export function createImports(deps: ImportDeps): Imports {
       const keeping = new Set(pending.map((row) => row.kept))
       return batch(
         pending
-          .filter((row) => !keeping.has(row.copy))
+          .filter((row) => !row.done && !keeping.has(row.copy))
           .map((resume) => ({ source: resume.source, resume }))
       )
     },
@@ -509,11 +597,11 @@ export function createImports(deps: ImportDeps): Imports {
       try {
         const root = deps.root()
         if (!root) fail('refused')
-        if (!row) fail('failed')
+        if (!row || row.done) fail('failed')
         await permit(root)
         const largest = await largestOf(root, row)
         if (!largest) fail('unreadable')
-        source = await localPath(root, largest.relative)
+        source = await localPath(largest.base, largest.relative)
         return batch([{ source, keep: row }])
       } catch (error) {
         return { done: [], problems: [{ source, problem: reason(error) }] }

@@ -6,7 +6,7 @@ import type { FolderFiles } from '../src/main/folder'
 
 export const KEY = 'lingo-craft-folder-app-test'
 
-export type Call = keyof FolderFiles | 'names' | 'unlink'
+export type Call = keyof FolderFiles | 'names' | 'unlink' | 'removing'
 export interface Order {
   readonly id: number
   readonly calls: readonly Call[]
@@ -50,6 +50,13 @@ export interface Orders {
   // Read beside everything else: such a call too, which only keeps the thread from ending.
   readonly keep?: string
   readonly auditPaths?: readonly string[]
+  // Package 3: only the provider's claims are simulated, never its file operations.
+  readonly moveDrive?: {
+    root: string
+    name: string
+    unconfirmed?: string
+    confirmAfterNotices?: number
+  }
   // The thread ends itself (only to clean up).
   readonly end: boolean
 }

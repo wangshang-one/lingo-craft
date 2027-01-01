@@ -120,7 +120,7 @@ class DeletionHeld extends ImportError {
 export function createDictionaryLibrary(deps: {
   readonly database: Promise<DatabaseClient | null>
   readonly root?: () => Promise<string | null>
-  readonly former?: () => Promise<readonly string[]>
+  readonly former?: () => Promise<import('../folder/places').FormerPlaces>
   readonly library: { current(): Promise<{ ok: boolean; library?: { root: string } | null }> }
   readonly worker: DictionaryWorker
   // Asks the user for one .mdx file; null when cancelled.

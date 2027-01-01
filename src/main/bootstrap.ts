@@ -275,6 +275,14 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
     },
     beforeChoiceRename: options.beforeFolderChoiceRename,
     changed: (message) => {
+      if (message.status.move && !mainWindow) {
+        const progress = createMainWindow(options.show)
+        mainWindow = progress
+        progress.on('closed', () => {
+          if (mainWindow === progress) mainWindow = null
+        })
+        void loadMainWindow(progress).catch((error) => console.error('Move window', error))
+      }
       const { state, failed, root, library } = message.status
       // During the closing too: it asks the drive when everything is saved.
       if (drive && !watched && state === 'ours' && !failed && root && library) {
@@ -500,7 +508,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
     () => folder.request('saved-note')
   )
   const attachments = createAttachments({
-    former: folder.former,
+    former: folder.formerPlaces,
     database,
     dataDirectory: path.join(app.getPath('userData'), 'data'),
     workerFile: path.join(__dirname, 'attachment-worker.js'),
@@ -534,7 +542,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
   })
   // 0085: imported dictionaries keep their files in the source folder.
   const dictionaries = createDictionaryLibrary({
-    former: folder.former,
+    former: folder.formerPlaces,
     root: async () => (await folder.status()).root,
     database,
     library: writable,
@@ -584,7 +592,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
   // 0088: read-aloud. Keys are encrypted by the operating system and stay here.
   const library = folder.database()?.status.libraryId
   const speech = createSpeechHost({
-    former: folder.former,
+    former: folder.formerPlaces,
     speech: library ? path.join(app.getPath('userData'), 'data', 'speech', library) : undefined,
     root: async () => (await folder.status()).root,
     mayWrite: () => folder.mayWrite(),
@@ -727,7 +735,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
   const dictionaryApi = createDictionaryApi(languagePack, dictionaries, japanese.analyze)
   const unregisterDictionary = registerDictionaryIpc(() => mainWindow, dictionaryApi)
   async function open(): Promise<BrowserWindow> {
-    const window = createMainWindow(options.show)
+    const window = mainWindow ?? createMainWindow(options.show)
     mainWindow = window
     windowsEnd = createWindowsEnd({
       window,

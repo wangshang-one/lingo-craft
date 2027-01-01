@@ -84,7 +84,7 @@ take(
 
 `FolderApp.release(): Promise<'done' | 'refused' | 'failed'>` is called by the button "删除旧文件" of decision 9 alone and asks for one such pass. This order is not kept (the standing one of decision 18 comes with package 3): not for the next pass, not over a restart; after a restart a pass has to count first.
 
-A log that stays "in sync" with changed bytes, because the program ended or failed between an append and telling Windows of it ([sent](one-folder-sent.md), decision 6), would never be confirmed when nothing is appended to it any more. So for a log of the library, whatever computer it names, that a source waits for and that is `unconfirmed`, a full pass tells Windows once more (`appended`, which does nothing in any other state). Only a later `confirmed` of the version that was verified counts.
+A log that stays "in sync" with changed bytes, because the program ended or failed between an append and telling Windows of it ([sent](one-folder-sent.md), decision 6), would never be confirmed when nothing is appended to it any more. So for a log of the library, whatever computer it names, that a source waits for and that is `unconfirmed`, each complete pass tells Windows once more (`appended`, which does nothing in any other state). Only a later `confirmed` of the version that was verified counts.
 
 Then empty folders of the former place go (`rmdir`, which fails when something is there), from below, never the root the user chose. The marker of a former place goes only by a move (package 3).
 
