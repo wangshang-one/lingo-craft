@@ -2,6 +2,11 @@ import path from 'node:path'
 export const LAYOUT = 2
 export const PART = 'Lingo Craft'
 export const libraryRoot = (root: string) => path.join(root, PART)
+
+export function outsideOldDatabases(userData: string, file: string) {
+  const relative = path.relative(path.join(userData, 'data', 'libraries'), file)
+  return path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep)
+}
 const homes = {
   settings: ['review-settings'],
   'notes/index': ['note', 'note-deletion'],

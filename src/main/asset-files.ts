@@ -80,7 +80,15 @@ export async function serveFolderFile(
   }
   return serveBytes(request, file, size)
 }
-export function serveBytes(request: Request, file: string, size: number, bytes?: Uint8Array) {
+export function serveBytes(
+  request: Request,
+  file: string,
+  size: number,
+  bytes?: Uint8Array,
+  handle?:
+    | import('node:fs/promises').FileHandle
+    | ReturnType<typeof import('./drive/windows').materialHandle>
+) {
   const headers: Record<string, string> = {
     ...COMMON,
     'Accept-Ranges': 'bytes',
@@ -101,6 +109,41 @@ export function serveBytes(request: Request, file: string, size: number, bytes?:
   if (request.method === 'HEAD' || length === 0) return new Response(null, { status, headers })
   if (bytes)
     return new Response(new Uint8Array(bytes.subarray(start, end + 1)), { status, headers })
-  const stream = createReadStream(file, { start, end })
+  if (handle && 'seek' in handle) {
+    handle.seek(start)
+    let remaining = length
+    const close = () => {
+      request.signal.removeEventListener('abort', close)
+      handle.close()
+    }
+    const body = new ReadableStream<Uint8Array>(
+      {
+        start() {
+          request.signal.addEventListener('abort', close, { once: true })
+          if (request.signal.aborted) close()
+        },
+        async pull(controller) {
+          try {
+            const data = await handle.read(remaining)
+            controller.enqueue(data)
+            remaining -= data.length
+            if (!remaining) {
+              controller.close()
+              close()
+            }
+          } catch (error) {
+            close()
+            controller.error(error)
+          }
+        },
+        cancel: close
+      },
+      { highWaterMark: 0 }
+    )
+    return new Response(body, { status, headers })
+  }
+  const stream = handle
+    ? handle.createReadStream({ start, end })
+    : createReadStream(file, { start, end })
   return new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>, { status, headers })
 }

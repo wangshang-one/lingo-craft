@@ -196,7 +196,7 @@ export async function restoreCopy(
   if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(m.libraryId))
     throw Error('Invalid library')
   const data = path.join(destination, 'data')
-  const home = path.join(data, 'libraries', m.libraryId)
+  const home = path.join(data, 'vaults', m.libraryId)
   await mkdir(path.dirname(home), { recursive: true })
   await mkdir(home)
   const file = path.join(home, 'restore.tmp')

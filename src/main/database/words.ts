@@ -20,7 +20,7 @@ const excerptRow = (row: Record<string, unknown>, prefix = ''): ExcerptRow => ({
   id: String(row[`${prefix}id`]),
   resourceId: String(row[`${prefix}resource_id`]),
   assetId: String(row[`${prefix}asset_id`]),
-  assetSize: Number(row[`${prefix}asset_size`]),
+  edition: String(row[prefix + 'edition']),
   anchorJson: String(row[`${prefix}anchor_json`]),
   text: String(row[`${prefix}text`]),
   createdAt: String(row[`${prefix}created_at`])
@@ -161,17 +161,20 @@ export function createWordsStore(engine: DatabaseEngine): WordsStore {
             return (
               Number(
                 run(
-                  `INSERT OR IGNORE INTO excerpts (id, resource_id, asset_id, asset_size, anchor_json,
+                  `INSERT OR IGNORE INTO excerpts (id, resource_id, asset_id,edition, anchor_json,
                    text, created_at, server_seq, change_id, dirty, deleted, device_id, updated_at,
                    format_version) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, 1, 0, ?, ?, ?)`,
                   row.id,
                   row.resourceId,
                   row.assetId,
-                  row.assetSize,
+                  row.edition,
                   row.anchorJson,
                   row.text,
                   row.createdAt,
-                  ...sync(meta)
+                  meta.changeId,
+                  meta.deviceId,
+                  meta.at,
+                  2
                 ).changes
               ) > 0
             )
@@ -213,7 +216,7 @@ export function createWordsStore(engine: DatabaseEngine): WordsStore {
               db,
               `SELECT c.id AS encounter_id, c.created_at AS encounter_at, x.id AS x_id,
                  x.resource_id AS x_resource_id, x.asset_id AS x_asset_id,
-                 x.asset_size AS x_asset_size, x.anchor_json AS x_anchor_json, x.text AS x_text,
+                 x.edition AS x_edition, x.anchor_json AS x_anchor_json, x.text AS x_text,
                  x.created_at AS x_created_at
                FROM encounters c JOIN excerpts x ON x.id = c.excerpt_id AND x.deleted = 0
                WHERE c.entry_id = ? AND c.deleted = 0 ORDER BY c.created_at DESC, c.id LIMIT ?`

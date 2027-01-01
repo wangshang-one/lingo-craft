@@ -42,7 +42,6 @@ const MIN_SCALE = 0.25
 const MAX_SCALE = 5
 
 export function PdfReader({
-  url,
   initialPage,
   highlight,
   source,
@@ -53,7 +52,6 @@ export function PdfReader({
   readingSpeech,
   shareReaderPage
 }: {
-  url: string
   initialPage: number | null
   // An excerpt to show on its page when the reader opens at it.
   highlight: TextAnchor | null
@@ -66,6 +64,7 @@ export function PdfReader({
   shareReaderPage?: ShareReaderPage
 }): React.JSX.Element {
   const { t } = useI18n()
+  const { url } = source
   const container = useRef<HTMLDivElement>(null)
   const viewer = useRef<HTMLDivElement>(null)
   const session = useRef<PdfSession | null>(null)
@@ -107,6 +106,7 @@ export function PdfReader({
       const start = startPage.current
       if (start && start > 1) current.viewer.currentPageNumber = Math.min(start, count)
     })
+    let moved = startPage.current !== null
     const show = (pageNumber: number, pageLabel: string | null | undefined) => {
       if (closed) return
       interaction.current++
@@ -115,6 +115,8 @@ export function PdfReader({
       setPageInput(String(pageNumber))
       const printed = pageLabel && pageLabel !== String(pageNumber) ? pageLabel : null
       setLabel(printed)
+      if (pageNumber !== 1) moved = true
+      if (!moved) return
       report.current(
         printed
           ? { kind: 'pdf-page', page: pageNumber, pageLabel: printed.slice(0, 64) }
@@ -152,6 +154,7 @@ export function PdfReader({
         page: pageNumber,
         pageCount: Math.min(pdf.numPages, 100_000),
         assetId: source.assetId,
+        edition: source.edition,
         text
       }
     })

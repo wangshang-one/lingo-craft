@@ -39,10 +39,6 @@
   }
 }
 
-.file-path {
-  font-family: var(--font-file-path);
-}
-
 .assistant-markdown > * + * {
   margin-block-start: 12px;
 }

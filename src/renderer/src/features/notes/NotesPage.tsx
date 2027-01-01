@@ -57,10 +57,7 @@ export function NotesPage({
   revision?: number
   onCommitted?(): void
   onEditing?(noteId: string | null): void
-  onOpenSource?(
-    assetId: string,
-    anchor: import('../../../../shared/contracts/reader').ReaderAnchor
-  ): void
+  onOpenSource?: import('../../../../shared/contracts/reader').OpenSource
 }): React.JSX.Element {
   const { t, locale } = useI18n()
   const [status, setStatus] = useState<NotesStatus | null>(null),

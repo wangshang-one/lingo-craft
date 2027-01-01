@@ -1,3 +1,4 @@
+import { changeMaterial, materialState } from './material'
 import { recordingStore } from './recordings'
 import { readdir } from 'node:fs/promises'
 import { createFolder, createDiskFiles, type FolderFiles, type Folder } from '../folder'
@@ -130,6 +131,12 @@ type Handlers = {
   ) => Promise<DatabaseCommands[K]['output']> | DatabaseCommands[K]['output']
 }
 
+function validEntry(context: Context, excerpt: unknown) {
+  const { assetId, resourceId } = (excerpt ?? {}) as Record<string, unknown>
+  if (typeof assetId !== 'string') return false
+  const asset = context.resources.find(assetId)
+  return !!asset && asset.kind === 'pdf' && asset.resourceId === resourceId
+}
 const SOURCES: readonly NoteChangeSource[] = ['ui', 'ai', 'mcp']
 
 function noteCall(context: Context, input: unknown): { caller: NoteCaller; request: unknown } {
@@ -257,16 +264,10 @@ const handlers: Handlers = {
     notes.editing(sessionId, noteId)
     return null
   },
-  'resources.register': ({ engine, resources }, input) =>
-    resources.register(engine.status.deviceId, (input as { files?: unknown } | null)?.files),
   'resources.list': ({ resources }) => resources.list(),
-  'resources.check': ({ resources }, input) =>
-    resources.check((input as { files?: unknown } | null)?.files),
-  'resources.relocate'({ engine, resources }, input) {
-    const { assetId, relativePath, size } = (input ?? {}) as Record<string, unknown>
-    if (typeof assetId !== 'string' || !assetId) throw new DatabaseError('invalid_request')
-    return resources.relocate(engine.status.deviceId, assetId, relativePath, size)
-  },
+  'material.state': ({ engine }) => materialState(engine),
+  'material.change': ({ engine }, input) =>
+    changeMaterial(engine, input as DatabaseCommands['material.change']['input']),
   'resources.find'({ resources }, input) {
     const assetId = (input as { assetId?: unknown } | null)?.assetId
     if (typeof assetId !== 'string' || !assetId || assetId.length > 64)
@@ -277,11 +278,11 @@ const handlers: Handlers = {
     const resourceId = (input as { resourceId?: unknown } | null)?.resourceId
     if (typeof resourceId !== 'string' || !resourceId || resourceId.length > 64)
       throw new DatabaseError('invalid_request')
-    return reading.position(resourceId)
+    return reading.savedPosition(resourceId)
   },
   'reader.savePosition'({ engine, reading }, input) {
-    const { resourceId, position } = (input ?? {}) as Record<string, unknown>
-    return reading.savePosition(engine.status.deviceId, resourceId, position)
+    const { resourceId, position, edition } = (input ?? {}) as Record<string, unknown>
+    return reading.savePosition(engine.status.deviceId, resourceId, position, edition)
   },
   'tasks.begin'({ tasks }, input) {
     const { kind, input: taskInput, stage } = (input ?? {}) as Record<string, unknown>
@@ -303,7 +304,12 @@ const handlers: Handlers = {
   'dictionaries.styles': ({ dictionaries }) => dictionaries.styles(),
   'dictionaries.style': ({ dictionaries }, input) => dictionaries.styleOf(input),
   'dictionaries.styleVersion': ({ dictionaries }, input) => dictionaries.styleVersion(input),
-  'words.save': (context, input) => context.words.save(wordsCaller(context), input),
+  'words.save': (context, input) => {
+    const excerpt = (input as { excerpt?: unknown })?.excerpt
+    if (excerpt !== undefined && !validEntry(context, excerpt))
+      return { kind: 'rejected', reason: 'invalid_request' }
+    return context.words.save(wordsCaller(context), input)
+  },
   'words.exampleTarget': (context, input) =>
     context.words.exampleTarget(wordsCaller(context), input),
   'words.saveExamples': (context, input) => context.words.saveExamples(wordsCaller(context), input),
@@ -317,6 +323,7 @@ const handlers: Handlers = {
     context.words.restore(wordsCaller(context), (input as { entryId?: unknown } | null)?.entryId),
   'words.saveExcerpt'(context, input) {
     const { requestId, excerpt } = (input ?? {}) as Record<string, unknown>
+    if (!validEntry(context, excerpt)) return { kind: 'rejected', reason: 'invalid_request' }
     return context.words.saveExcerpt(wordsCaller(context), requestId, excerpt)
   },
   'words.list': ({ words }, input) => words.list((input as { query?: string } | null)?.query),

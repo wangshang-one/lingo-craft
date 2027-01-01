@@ -32,7 +32,7 @@ test('all UI messages have three complete translations with matching parameters'
   }
   assert.equal(translate('en', 'showingItems', { shown: 2, total: 9 }), 'Resources shown: 2 / 9')
   assert.equal(
-    translate('ja', 'expandFolder', { path: '日本語/{sample}.pdf' }),
-    'フォルダーを展開：日本語/{sample}.pdf'
+    translate('ja', 'materialSelection', { count: 2, size: '日本語/{sample}' }),
+    '2 件選択中、合計 日本語/{sample}'
   )
 })

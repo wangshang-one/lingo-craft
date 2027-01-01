@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { MessageChannel } from 'node:worker_threads'
@@ -14,7 +14,6 @@ import type { DictionaryWorker } from '../src/main/dictionaries/worker-client'
 import { ASSESSMENT_ENGINE } from '../src/main/modules/speech'
 import { entryIdentity, saveIdentity } from '../src/main/modules/words'
 import { createReaderBridge } from '../src/main/reader-bridge'
-import { createResourcesBridge } from '../src/main/resources-bridge'
 import { createReviewBridge } from '../src/main/review-bridge'
 import { createSpeechHost } from '../src/main/speech/api'
 import { createSpeechStore } from '../src/main/speech/store'
@@ -34,7 +33,6 @@ import {
   type DictionaryApi,
   type DictionaryEntry
 } from '../src/shared/contracts/dictionary'
-import type { LibraryApi, LibrarySnapshot } from '../src/shared/contracts/library'
 import type { NoteRecord, NotesApi } from '../src/shared/contracts/notes'
 import type { OperationRequest } from '../src/shared/contracts/operations'
 import type { ReaderApi } from '../src/shared/contracts/reader'
@@ -43,6 +41,9 @@ import type { ReviewApi } from '../src/shared/contracts/review'
 import type { SpeechApi } from '../src/shared/contracts/speech'
 import type { WordsApi } from '../src/shared/contracts/words'
 import {
+  assertBytes,
+  assertFileBytes,
+  assertTreeBytes,
   bodyOf,
   DAY,
   latest,
@@ -158,8 +159,6 @@ interface Stage {
   readonly b: Computer
   readonly client: DatabaseClient
   readonly page: Page
-  // Files of the material as the scan of the folder finds them.
-  readonly files: { relativePath: string; name: string; kind: 'pdf' | 'audio'; size: number }[]
   readonly speechFolder: string
   // What the service of the assessment answers; null: no network.
   azure: unknown
@@ -194,12 +193,7 @@ async function onStage(
     serveDatabase(port2 as unknown as ServerPort, engineOf(a))
     const client = connectDatabase(port1, a.engine.status, once(port1, 'close'))
     const database = Promise.resolve(client)
-    const files: Stage['files'] = []
-    const snapshot = { name: 'material', root: a.root, files, warnings: [], truncated: false }
-    const current = async () => ({ ok: true, library: snapshot as unknown as LibrarySnapshot })
-    const library = { current, known: current, refresh: current } as unknown as LibraryApi & {
-      known: LibraryApi['current']
-    }
+    const library = { current: async () => ({ ok: true, library: { root: a.root } }) }
     const pack = {
       entries: async (ids: readonly number[]) => ({
         entries: new Map(
@@ -230,7 +224,6 @@ async function onStage(
       b,
       client,
       page: exposed as unknown as Page,
-      files,
       speechFolder,
       azure: AZURE,
       sent: 0,
@@ -273,16 +266,7 @@ async function onStage(
     )
     ;(await import('../src/main/ipc/reader')).registerReaderIpc(
       window,
-      createReaderBridge({ root: async () => a.root, database, pdfjsData: a.root })
-    )
-    ;(await import('../src/main/ipc/resources')).registerResourcesIpc(
-      window,
-      createResourcesBridge({
-        library,
-        database,
-        pickFiles: async () => [],
-        importFiles: () => assert.fail('nothing is imported')
-      })
+      createReaderBridge({ root: async () => a.part(), database, pdfjsData: a.root })
     )
     ;(await import('../src/main/ipc/dictionary')).registerDictionaryIpc(
       window,
@@ -836,14 +820,14 @@ operation<Entry>({
     },
   writes: [{ entry_saves: added, folder_rows: '-0 +2', language_entries: added }]
 })
-operation<Entry & { material: ReturnType<Computer['addMaterial']> }>({
+operation<Entry & { material: Awaited<ReturnType<Computer['addMaterial']>> }>({
   // The entry of the word is made here before the held record is reached, and the excerpt after.
   name: 'a word with the place it was met, of which only the list is newer',
   command: 'words.save',
-  make({ a, b }) {
+  async make({ a, b }) {
     const entry = freshEntry()
     b.saveWord(entry.headword, entry.source.sourceId)
-    return { ...entry, material: a.addMaterial(`読む${numbers}.pdf`) }
+    return { ...entry, material: await a.addMaterial(`読む${numbers}.pdf`) }
   },
   held: (entry) => [{ kind: 'entry-save', id: saveOf(entryOf(theA, entry)), by: 'b' }],
   input: ({ material, ...entry }, { world }) => ({
@@ -852,7 +836,7 @@ operation<Entry & { material: ReturnType<Computer['addMaterial']> }>({
     excerpt: {
       resourceId: material.resourceId,
       assetId: material.assetId,
-      assetSize: material.assetSize,
+      edition: material.edition,
       anchor: { kind: 'pdf-text', page: 3, text: '桜の庭', rects: [[0.1, 0.1, 0.2, 0.1]] }
     }
   }),
@@ -867,9 +851,9 @@ operation<Entry & { material: ReturnType<Computer['addMaterial']> }>({
       const { encounters } = listed(a, entryId, true, entry)
       assert.equal(encounters.length, 1)
       const [{ encounterId, excerptId, createdAt: _at, ...met }] = encounters
-      const { resourceId, assetId, assetSize } = material
+      const { resourceId, assetId, edition } = material
       const { anchor } = excerpt
-      assert.deepEqual(met, { resourceId, assetId, assetSize, anchor, text: anchor.text })
+      assert.deepEqual(met, { resourceId, assetId, edition, anchor, text: anchor.text })
       assert.equal(waits(a, 'excerpt', excerptId).data.text, anchor.text)
       const { data } = waits(a, 'encounter', encounterId)
       assert.deepEqual([data.entryId, data.excerptId], [entryId, excerptId])
@@ -1391,7 +1375,7 @@ for (const [name, held] of [
     writes: [purged, { ...purged, tasks: added }],
     log: ['tasks'],
     async after({ id, file }, { client }) {
-      assert.equal(await readFile(file, 'utf8'), id, 'its file is still there')
+      await assertFileBytes(file, id, 'its file is still there')
       assert.deepEqual(await client.call('tasks.unfinished', null), [], 'nothing goes on later')
     }
   })
@@ -1447,48 +1431,28 @@ for (const missing of [['甲.mdx', 'look.css'], ['look.css']])
     }))
 
 // Material.
-const madeMaterial = (stage: Stage) => {
-  const name = `本${++numbers}.pdf`
-  const made = stage.a.addMaterial(name)
-  stage.a.readTo(made.resourceId, 4)
-  const moved = `別の所/${name}`
-  stage.files.push({ relativePath: moved, name, kind: 'pdf', size: made.assetSize })
-  return { ...made, moved }
+// The import entry points use the real intake and transaction. Removing the
+// fixture hold models a newer reader consuming the record, as in dictionary-manage.
+const madeMaterial = async (stage: Stage) => {
+  const made = await stage.a.addMaterial('position-' + ++numbers + '.pdf')
+  await stage.a.readTo(made.resourceId, 4)
+  return made
 }
-type Material = ReturnType<typeof madeMaterial>
-operation<Material>({
-  name: 'the new place of a file of the material',
-  command: 'resources.relocate',
-  make: madeMaterial,
-  held: ({ assetId }) => [{ kind: 'asset', id: assetId }],
-  input: ({ assetId, assetSize, moved }) => ({ assetId, relativePath: moved, size: assetSize }),
-  page: (page, input: { assetId: string; relativePath: string }) =>
-    page.resources.relocate(input.assetId, input.relativePath),
-  refusal: 'rejected',
-  failure: [storage, failed],
-  saved({ assetId, moved }, _input, { a }) {
-    const should = a.resources
-      .list()
-      .map((asset) => (asset.assetId === assetId ? { ...asset, relativePath: moved } : asset))
-    return (answer, onPage) => {
-      const page = { ok: true, registered: 0, skipped: 0, imported: [], unsupported: [] }
-      answersOf({ kind: 'moved' }, page)(answer, onPage)
-      const sorted = (list: readonly { assetId: string }[]) =>
-        [...list].sort((x, y) => (x.assetId < y.assetId ? -1 : 1))
-      assert.deepEqual(sorted(a.resources.list()), sorted(should))
-      assert.equal(waits(a, 'asset', assetId).data.relativePath, moved)
-    }
-  },
-  writes: [{ assets: changed, folder_rows: changed, local_changes: added }]
-})
+type Material = Awaited<ReturnType<typeof madeMaterial>>
 operation<Material>({
   name: 'the page up to which was read',
   command: 'reader.savePosition',
   make: madeMaterial,
   held: ({ resourceId }) => [{ kind: 'reading-position', id: resourceId }],
-  input: ({ resourceId }) => ({ resourceId, position: { kind: 'pdf-page', page: 5 } }),
-  page: (page, input: { resourceId: string; position: { kind: 'pdf-page'; page: number } }) =>
-    page.reader.savePosition(input.resourceId, input.position),
+  input: ({ resourceId, edition }) => ({
+    resourceId,
+    edition,
+    position: { kind: 'pdf-page', page: 5 }
+  }),
+  page: (
+    page,
+    input: { resourceId: string; edition: string; position: { kind: 'pdf-page'; page: number } }
+  ) => page.reader.savePosition(input.resourceId, input.position, input.edition),
   refusal: 'rejected',
   failure: [storage, failed],
   saved:
@@ -1635,7 +1599,7 @@ for (const [name, outcome, azure, again, becomes] of [
     writes: [{ folder_rows: changed, speaking_attempts: changed }],
     async after(id, { speechFolder }) {
       const kept = await readFile(path.join(speechFolder, 'recordings', `${id}.wav`))
-      assert.ok(kept.equals(recording()), 'the recording is still there')
+      assertBytes(kept, recording(), 'the recording is still there')
     }
   })
 
@@ -2295,7 +2259,7 @@ test('speaking: once an attempt is held nothing more is sent, on every way and a
             const kept = await inspectingSpeech.run(true, () =>
               readFile(path.join(speechFolder, 'recordings', `${id}.wav`))
             )
-            assert.ok(kept.equals(recording()), 'the recording is still there')
+            assertBytes(kept, recording(), 'the recording is still there')
           }
           assert.deepEqual(await page.speech.retryAssessment(id), refusals.code())
           assert.deepEqual(

@@ -154,10 +154,7 @@ export function createNoteEditor(options: {
   onOpenNote?(noteId: string, libraryId: string): void
   onPasteImage?(file: File): void
   onChange(bodyJson: string): void
-  onOpenSource?(
-    assetId: string,
-    anchor: import('../../../../shared/contracts/reader').ReaderAnchor
-  ): void
+  onOpenSource?: import('../../../../shared/contracts/reader').OpenSource
 }): Editor {
   const newId = () => crypto.randomUUID()
   const pictures = new Set<() => void>()
@@ -347,12 +344,22 @@ export function createNoteEditor(options: {
         const source = node.attrs
           .source as import('../../../../shared/contracts/notes').NoteSourceReference
         if (source.locator.kind !== 'pdf' || source.target.objectType !== 'resource') return false
-        options.onOpenSource(source.target.revision, {
-          kind: 'pdf-text',
-          page: source.locator.pageIndex + 1,
-          text: source.locator.quote?.exact ?? '',
-          rects: source.locator.rectangles.map((r) => [r.x, r.y, r.width, r.height] as const)
-        })
+        options.onOpenSource(
+          {
+            kind: 'note',
+            id: '',
+            assetId: source.target.revision,
+            edition: source.carrierRevision.startsWith('sha256:')
+              ? source.carrierRevision.slice(7)
+              : null
+          },
+          {
+            kind: 'pdf-text',
+            page: source.locator.pageIndex + 1,
+            text: source.locator.quote?.exact ?? '',
+            rects: source.locator.rectangles.map((r) => [r.x, r.y, r.width, r.height] as const)
+          }
+        )
         return true
       }
     },

@@ -1,8 +1,8 @@
+import { presence } from './material'
 import { libraryRoot, logFile, LOG_FOLDERS, isWritten, isHome } from './layout'
 import { separate, locations, type Place } from './places'
 import { createCarry, type Source, type FormerReport } from './carry'
 import type { System } from '../drive/look'
-export { convertVault } from './disk'
 export type { Former } from './places'
 import { createAudioPass } from './audio'
 export { recordingId, audioName, removalRefused } from './audio'
@@ -16,6 +16,7 @@ import {
   type FileEntry,
   type VaultState,
   inspectVault,
+  olderLibrary,
   marker,
   ignored,
   uuid
@@ -40,6 +41,7 @@ export type Skip = {
   reason: 'unopened' | 'newer' | 'damaged' | 'refused'
 }
 export interface PassReport {
+  material: import('../../shared/contracts/folder').MaterialPresence | null
   former: readonly FormerReport[]
   foreign: number
   state: VaultState['kind']
@@ -123,11 +125,7 @@ function* parseBatches(
     const rawItem = line.toString('utf8')
     const envelope: { library?: unknown } = {}
     const value = isUtf8(line) ? decode(rawItem, envelope) : undefined
-    if (
-      value &&
-      envelope.library !== store.library &&
-      !(info.former?.layout === 1 && envelope.library === undefined)
-    ) {
+    if (value && envelope.library !== store.library) {
       info.foreign = true
       continue
     }
@@ -187,11 +185,15 @@ async function readFolder(
   const reports: FormerReport[] = []
 
   const cache: Cache = new Map()
+  const found = new Map<string, number>()
+  const temporary: string[] = []
+  const unknown = new Set<string>()
   const stale: string[] = []
   let changed = full
   let formerComplete = true
   function unopened(file: string, fromFormer: boolean) {
     if (fromFormer) formerComplete = false
+    else unknown.add(path.relative(libraryRoot(root), file).split(path.sep).join('/'))
     skipped.push({ file, reason: 'unopened' })
   }
   async function scan(file: string, entry: FileEntry, text: boolean, place?: Place) {
@@ -249,10 +251,9 @@ async function readFolder(
     marked = true
   ) {
     const dir = path.join(location.base, relative)
-    if (report && (relative || location.layout === 1)) directories.push({ dir, location, marked })
-    const legacy = location.layout === 1
+    if (report && relative) directories.push({ dir, location, marked })
     const area = relative.split('/')
-    const log = legacy ? area[0] === 'records' && area.length === 2 : LOG_FOLDERS.includes(relative)
+    const log = LOG_FOLDERS.includes(relative)
     const text = area[0] === 'notes' && area.length === 2 && area[1] !== 'index'
     // A note hold must be visible even while a later log directory is offline.
     const ordered = relative
@@ -261,9 +262,8 @@ async function readFolder(
     for (const entry of ordered) {
       const file = path.join(dir, entry.name)
       const name = relative ? relative + '/' + entry.name : entry.name
-      const target = legacy ? name.replace(/^speech(?=\/|$)/, 'read-aloud') : name
       if (entry.size < 0) {
-        unopened(file, !!report || (!relative && entry.name === store.library))
+        unopened(file, !!report)
         continue
       }
       if (ignored(entry.name)) {
@@ -274,40 +274,45 @@ async function readFolder(
         continue
       }
       if (entry.directory) {
-        const records = legacy
-          ? name === 'records' || relative === 'records'
-          : LOG_FOLDERS.some((home) => home === name || home.startsWith(name + '/'))
+        const records = LOG_FOLDERS.some((home) => home === name || home.startsWith(name + '/'))
         const notes = name === 'notes' || (relative === 'notes' && entry.name !== 'index')
         const content =
           report &&
-          isHome(target) &&
-          (!legacy || (name !== 'read-aloud' && name !== 'files')) &&
-          !target.endsWith('/index') &&
-          !target.startsWith('learning') &&
-          target !== 'settings'
+          isHome(name) &&
+          !name.endsWith('/index') &&
+          !name.startsWith('learning') &&
+          name !== 'settings'
         const transfers =
           !report && (area[0] === 'dictionaries' || area[0] === 'files') && isHome(name)
         if (records || notes || content || transfers)
           await walk(location, name, (await list(file, !!report)) ?? [], report, marked)
         continue
       }
+      if (!report && area[0] === 'files' && !log) {
+        if (isWritten(name)) found.set(name, entry.size)
+        if (
+          area.length === 2 &&
+          entry.name.endsWith('.import') &&
+          now().getTime() - entry.modified > 86400000
+        )
+          temporary.push(name)
+      }
       const input = (log && entry.name.endsWith('.jsonl')) || (text && entry.name.endsWith('.json'))
       if (input) await scan(file, entry, text, report ? location : undefined)
-      if (
-        report &&
-        (input ||
-          (!log && !text && isWritten(target) && (!legacy || !name.startsWith('read-aloud/'))))
-      ) {
-        if (!input && target.startsWith('images/')) formerImages.add(entry.name)
-        if (!input && target.startsWith('recordings/'))
-          formerRecordings.add(entry.name.split('.')[0])
+      if (report && (input || (!log && !text && isWritten(name)))) {
+        if (!input && name.startsWith('images/')) formerImages.add(entry.name)
+        if (!input && name.startsWith('recordings/')) formerRecordings.add(entry.name.split('.')[0])
         report.left++
-        sources.push({ file, relative: target, report, marked, location, input })
+        sources.push({ file, relative: name, report, marked, location, input })
       }
     }
   }
-  for (const { root: at, current, legacy } of locations(root, former, store.library)) {
+  for (const { root: at, current } of locations(root, former, store.library)) {
     const here = at === root
+    if (!here && (await olderLibrary(at).catch(() => true))) {
+      unopened(current.base, true)
+      continue
+    }
     const entries = await list(current.base, !here)
     if (!entries?.length) continue
     if (!here && entries.every((entry) => entry.name === 'vault.json' || ignored(entry.name)))
@@ -324,20 +329,19 @@ async function readFolder(
         ? (await inspectVault(files, at, store.library)).kind
         : 'none'
     if (state === 'unreadable' || state === 'arriving') unopened(current.base, true)
-    async function read(location: Place, items: readonly FileEntry[], old: boolean) {
-      const report = old ? { place: location.base, left: 0, waiting: 0 } : undefined
+    if (here || state === 'none' || state === 'ours') {
+      const report = here ? undefined : { place: current.base, left: 0, waiting: 0 }
       if (report) reports.push(report)
-      await walk(location, '', items, report, location.layout === 1 || marker)
+      await walk(current, '', entries, report, marker)
     }
-    if (here || state === 'none' || state === 'ours' || state === 'older')
-      await read(current, entries, !here)
-    if (!inspecting && entries.some((e) => e.directory && e.name === store.library))
-      await read(legacy, (await list(legacy.base, true)) ?? [], true)
   }
   const foreign = [...cache.values()].filter((info) => info.foreign).length
   for (const info of cache.values()) skipped.push(...info.skipped)
   const complete = !skipped.some((s) => s.reason === 'unopened')
   return {
+    found,
+    temporary,
+    unknown,
     sources,
     formerImages: formerComplete ? formerImages : null,
     formerRecordings: formerComplete ? formerRecordings : null,
@@ -368,6 +372,7 @@ export function createFolder(options: Options): Folder {
   let tail = Promise.resolve()
   async function pass(full: boolean, release: boolean): Promise<PassReport> {
     const previous = carry.begin()
+    let material: () => PassReport['material'] = () => null
     let foreign = 0
     let former: FormerReport[] = []
     let state = (await inspectVault(files, root, library)).kind
@@ -375,6 +380,7 @@ export function createFolder(options: Options): Folder {
     const skipped: Skip[] = []
     const report = (): PassReport => ({
       state,
+      material: material(),
       foreign,
       former: former.filter((r) => r.left),
       waiting: store.waiting(),
@@ -402,6 +408,7 @@ export function createFolder(options: Options): Folder {
     former = scan.reports
     const disk = scan.cache
     const deferred = store.resume(changes)
+    material = () => presence(store, scan.found, scan.temporary, scan.unknown)
     if (
       !scan.sources.length &&
       !scan.directories.length &&

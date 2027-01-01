@@ -6,6 +6,8 @@ import path from 'node:path'
 import { chatToSave } from '../src/main/use-cases/chats'
 import { openChatFiles } from '../src/main/chats/chat-files'
 import {
+  assertFileBytes,
+  assertBytes,
   bodyOf,
   copyIdOf,
   folderHoldsAll,
@@ -138,7 +140,7 @@ test('T7 newer records and notes stay byte for byte and cannot be changed here; 
     for (let date = 0; date < 2; date++) {
       const tree = await a.tree()
       for (const [name, content] of files)
-        assert.equal(tree.get(a.place(name))?.bytes.toString('utf8'), content, name)
+        assertBytes(tree.get(a.place(name))?.bytes ?? null, Buffer.from(content), name)
       world.tick(48 * 3_600_000)
       await a.restart()
       await a.pass()
@@ -260,18 +262,18 @@ test('T11 no key, path, error text or chat is in any file; what may be there is 
     // A long task remembers where it works.
     a.tasks.begin('planted.task', { file: localPath, key }, 'start')
 
-    const material = a.addMaterial('本.pdf')
+    const material = await a.addMaterial('本.pdf')
     const word = a.saveWord('桜', 1000)
     a.saveExample(word, '桜が咲く。')
     a.answer(word, 3)
     a.createNote('題', '本文', [a.addImage()])
     const dictionary = a.addDictionary('辞書')
     a.saveLook(dictionary, { css: 'a{}' })
-    a.readTo(material.resourceId, 5)
+    await a.readTo(material.resourceId, 5)
     const source = {
       resourceId: material.resourceId,
       assetId: material.assetId,
-      assetSize: material.assetSize,
+      edition: material.edition,
       anchor: { kind: 'pdf-text', page: 3, text: '桜の庭', rects: [[0.1, 0.1, 0.2, 0.1]] },
       name: '本.pdf',
       file: localPath
@@ -475,13 +477,11 @@ for (const first of comings)
         const there = async () => {
           const tree = await a.tree()
           for (const [file, content] of Object.entries(contents))
-            assert.equal(
-              tree.get(a.place(file))?.bytes.toString('utf8'),
+            assertBytes(
+              tree.get(a.place(file))?.bytes ?? null,
               goes.includes(file)
-                ? undefined
-                : cut && file === text
-                  ? content.slice(0, 80)
-                  : content,
+                ? null
+                : Buffer.from(cut && file === text ? content.slice(0, 80) : content),
               file
             )
         }
@@ -676,7 +676,7 @@ for (const there of [
         assert.deepEqual(copies, [{ noteId: id, copyId: copyIdOf(text) }])
         assert.deepEqual(a.texts(), ['二', '別の本文'].sort(), 'both are notes')
         assert.equal(files.length, 2, 'the own text lies under a new name')
-        assert.equal(await readFile(a.part(own.file), 'utf8'), raw, 'and this one stays')
+        await assertFileBytes(a.part(own.file), raw, 'and this one stays')
       }
       await folderHoldsAll(a, 'fresh')
     }))
@@ -796,7 +796,7 @@ for (const kind of ['dictionary', 'note', 'a kind of later'])
         await a.restart()
       }
       assert.deepEqual(a.sql('SELECT * FROM folder_newer'), [], 'nothing is held')
-      assert.equal(await readFile(a.part(name), 'utf8'), raw, 'it is not touched')
+      await assertFileBytes(a.part(name), raw, 'it is not touched')
     }))
 
 for (const moment of ['before the replacement', 'when the new bytes are flushed'] as const)

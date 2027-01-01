@@ -164,7 +164,11 @@ test('strict tool arguments reject extra fields, malformed proposals and unavail
             id: 'x',
             kind: 'selection',
             text: '句子',
-            source: { resourceId: 'secret-resource', assetId: 'secret-asset', assetSize: 123 }
+            source: {
+              resourceId: 'secret-resource',
+              assetId: 'secret-asset',
+              edition: 'a'.repeat(64)
+            }
           }
         ]
       }
@@ -227,7 +231,7 @@ test('tool adapter exposes only saved learning fields, note text is capped and m
               resourceId: 'private-resource',
               assetId: 'private-asset',
               resourceName: 'private-name',
-              sameVersion: true
+              edition: 'a'.repeat(64)
             }
           ]
         }

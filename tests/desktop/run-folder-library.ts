@@ -7,6 +7,7 @@ import path from 'node:path'
 import electron from 'electron'
 import { build } from 'vite'
 import { mp3 } from '../read-aloud-fixture'
+import { plantMaterialPage } from './material-page-fixture'
 
 export async function verifyFolderLibrary() {
   await mkdir('.test-output', { recursive: true })
@@ -14,18 +15,17 @@ export async function verifyFolderLibrary() {
   const at = (...parts: string[]) => path.join(base, ...parts)
   const runtime = at('runtime')
   const entry = at('runtime', 'main', 'folder.js')
+  let pagePictures: string | undefined
   async function put(file: string, bytes: Uint8Array | string) {
     await mkdir(path.dirname(file), { recursive: true })
     await writeFile(file, bytes)
   }
-  async function plant(profile: string, folder: string, layout: 1 | 2) {
+  async function plant(profile: string, folder: string) {
     const library = randomUUID()
     await put(
       path.join(profile, 'folder.json'),
-      JSON.stringify({ format: 1, root: folder, library })
+      JSON.stringify({ format: 2, root: folder, library, former: [] })
     )
-    if (layout === 1)
-      await put(path.join(folder, 'Lingo Craft', 'vault.json'), JSON.stringify({ layout, library }))
     return library
   }
   async function phase(
@@ -43,13 +43,16 @@ export async function verifyFolderLibrary() {
       LINGO_CRAFT_FOLDER_ROOT: folder,
       LINGO_CRAFT_FOLDER_SIGNALS: signals,
       LINGO_CRAFT_FOLDER_PICKS: JSON.stringify(picks),
-      LINGO_CRAFT_FOLDER_PHASE: name
+      LINGO_CRAFT_FOLDER_PHASE: name,
+      ...(name.startsWith('lf2-') && pagePictures
+        ? { LINGO_CRAFT_FOLDER_PICTURES: pagePictures }
+        : {})
     }
     delete env.ELECTRON_RUN_AS_NODE
     delete env.ELECTRON_RENDERER_URL
     const child = spawn(
       electron as unknown as string,
-      parent ? [entry, '--folder-parent=' + parent] : [entry],
+      [entry, '--user-data-dir=' + profile, ...(parent ? ['--folder-parent=' + parent] : [])],
       {
         env,
         stdio: 'inherit',
@@ -74,7 +77,12 @@ export async function verifyFolderLibrary() {
         if (item.error) console.error(item.error)
       }
       assert.equal(code, 0)
-      assert.equal(report.cases.length, name === 'lf1-older' ? 2 : 1)
+      assert.equal(
+        report.cases.length,
+        ({ 'lf1-former': 2, 'lf2-material': 5, 'lf2-reader-edition': 1 } as Record<string, number>)[
+          name
+        ] ?? 1
+      )
       assert.ok(report.cases.every(({ error }) => !error))
       assert.deepEqual(report.consoleErrors, [])
       assert.deepEqual(report.asked, [])
@@ -111,21 +119,10 @@ export async function verifyFolderLibrary() {
         }
       }
     })
-    const older = at('旧资料库')
-    const olderProfile = at('older-profile')
-    const library = await plant(olderProfile, older, 1)
-    const bytes = mp3(42)
-    const digest = createHash('sha256').update(bytes).digest('hex')
-    await put(
-      path.join(older, 'Lingo Craft', library, 'speech', `${'a'.repeat(64)}.${digest}.mp3`),
-      bytes
-    )
-    await put(path.join(older, '自己的文件.txt'), '保留')
-    await phase(olderProfile, older, 'lf1-older', [])
     const profile = at('missing-profile')
     const missing = at('找不到的资料库')
     const other = at('另一个资料库')
-    await plant(profile, missing, 2)
+    await plant(profile, missing)
     await put(
       path.join(other, 'Lingo Craft', 'vault.json'),
       JSON.stringify({ layout: 2, library: randomUUID() })
@@ -136,6 +133,41 @@ export async function verifyFolderLibrary() {
       true
     )
     await phase(profile, missing, 'lf1-missing', [], previous)
+    const formerProfile = at('former-profile')
+    const root = at('selected-library')
+    const former = at('former-library')
+    const older = at('older-library')
+    const library = randomUUID()
+    await put(
+      path.join(formerProfile, 'folder.json'),
+      JSON.stringify({ format: 2, root, library, former: [{ root: former, library }] })
+    )
+    for (const folder of [root, former])
+      await put(
+        path.join(folder, 'Lingo Craft', 'vault.json'),
+        JSON.stringify({ layout: 2, library })
+      )
+    await put(
+      path.join(older, 'Lingo Craft', 'vault.json'),
+      JSON.stringify({ layout: 1, library: randomUUID() })
+    )
+    const bytes = mp3(1)
+    const digest = createHash('sha256').update(bytes).digest('hex')
+    await put(
+      path.join(former, 'Lingo Craft', 'read-aloud', `${'a'.repeat(64)}.${digest}.mp3`),
+      bytes
+    )
+    await phase(formerProfile, root, 'lf1-former', [older])
+    pagePictures = await mkdtemp(path.resolve('.test-output/lf2-material-pictures-'))
+    console.log('2b desktop pictures: ' + pagePictures)
+    const materialProfile = at('material-profile')
+    const folder = at('material-library')
+    await plantMaterialPage(materialProfile, folder)
+    await phase(materialProfile, folder, 'lf2-material', [])
+    const readerProfile = at('reader-edition-profile')
+    const readerFolder = at('reader-edition-library')
+    await plantMaterialPage(readerProfile, readerFolder)
+    await phase(readerProfile, readerFolder, 'lf2-reader-edition', [])
   } finally {
     await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }

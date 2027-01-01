@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { copyFile, mkdir, rm, stat, truncate } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, rm, stat, truncate } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
 import { CREATION, type Creation } from './folder-app-board'
@@ -66,12 +66,18 @@ for (const point of CREATION) {
     withProgram(async (program) => {
       const a = await program.folder('A')
       const library = await killedWhileCreating(program, a, point)
-      const file = program.databaseOf(library)
+      const data = path.join(program.userData, 'data')
+      const files = (await readdir(data, { recursive: true })).filter((relative) =>
+        relative.endsWith(path.join(library, 'library.sqlite'))
+      )
+      assert.equal(files.length, 1, 'the child left exactly one database for this library')
+      const file = path.join(data, files[0])
       const { size } = await stat(file)
       assert.ok(size <= 4096, `the file itself has no table yet: ${size} bytes`)
       const [made] = point === 'committed' ? await metaOf(file) : []
       await program.start()
       await goesOn(program, a, library)
+      assert.equal(program.databaseOf(library), file)
       assert.deepEqual(await program.libraries(), [library], 'and there is no other')
       if (made) assert.deepEqual(await metaOf(file), [made], 'what is committed is not made again')
     }))
@@ -174,7 +180,7 @@ for (const [what, plant] of Object.entries(FOREIGN)) {
       const file = program.databaseOf(library)
       await plant(file)
       const [bytes, there] = [await bytesOf(file), await printOfFolder(b)]
-      await put(program.recordFile, JSON.stringify({ format: 1, root: b, library }))
+      await put(program.recordFile, JSON.stringify({ format: 2, former: [], root: b, library }))
       const errors = console.error
       console.error = () => undefined
       try {
@@ -275,7 +281,7 @@ for (const [log, plant] of [
       const b = await program.folder('B')
       await mark(b, library)
       await plant(program.databaseOf(library))
-      await put(program.recordFile, JSON.stringify({ format: 1, root: b, library }))
+      await put(program.recordFile, JSON.stringify({ format: 2, former: [], root: b, library }))
       await program.start()
       await goesOn(program, b, library)
     }))

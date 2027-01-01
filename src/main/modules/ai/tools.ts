@@ -65,7 +65,7 @@ export const ASSISTANT_TOOLS = [
   {
     name: 'list_library_files',
     description:
-      'Files in the study library folder (PDF and audio): name, kind and path inside the library. Optional query filters by name; up to 100.',
+      'Recorded study files (PDF and audio), by name and kind. Optional query filters by name; up to 100.',
     parameters: schema({ query: string })
   },
   {

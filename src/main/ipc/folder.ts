@@ -80,10 +80,6 @@ export function registerFolderIpc(
       return 'refused'
     return folder.choose(offered, answer, lose)
   })
-  handle('convert', (...args) => {
-    requireInput(!args.length)
-    return folder.convert()
-  })
   handle('release', (...args) => {
     requireInput(args.length === 1 && Number.isSafeInteger(args[0]))
     return folder.release(Number(args[0]))

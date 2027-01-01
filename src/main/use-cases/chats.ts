@@ -103,7 +103,13 @@ function consultedOf(value: unknown): AiConsultedSource[] | undefined {
       Number.isSafeInteger(page) &&
       page >= 1 &&
       page <= 100_000
-        ? { assetId, page }
+        ? {
+            assetId,
+            page,
+            ...(typeof location?.edition === 'string' && /^[a-f0-9]{64}$/.test(location.edition)
+              ? { edition: location.edition }
+              : {})
+          }
         : null
     return source && oneOf(AI_CONSULTED_KINDS, source.kind) && id && title !== undefined
       ? [{ kind: source.kind, id, title, ...(pdfLocation ? { pdfLocation } : {}) }]

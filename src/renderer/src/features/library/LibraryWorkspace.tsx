@@ -1,49 +1,57 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { useLibrary } from './useLibrary'
-import { useRegistration } from './useRegistration'
+import type { LibraryFile } from '../../../../shared/contracts/library'
+import type { ImportState } from '../../../../shared/contracts/resources'
 
-function useWorkspaceState(choose: () => void, available: boolean) {
-  const source = useLibrary(available)
-  const registration = useRegistration(source.library, source.refresh)
-  const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<'all' | 'pdf' | 'audio'>('all')
-  const [location, setLocation] = useState({ root: '', folder: '', file: '' })
+function useWorkspaceState(available: boolean) {
+  const [files, setFiles] = useState<LibraryFile[]>([])
+  const [imports, setImports] = useState<ImportState | null>(null)
+  const [error, setError] = useState(false)
   useEffect(() => {
-    setLocation({ root: source.library?.root ?? '', folder: '', file: '' })
-  }, [source.library?.root])
-  // A different library cannot inherit a path selected in the previous library.
-  const current = location.root === source.library?.root ? location : { folder: '', file: '' }
-  function navigate(folder: string, file = ''): void {
-    setLocation({ root: source.library?.root ?? '', folder, file })
-    setQuery('')
-    setFilter('all')
-  }
-  return {
-    ...source,
-    choose,
-    registration,
-    query,
-    setQuery,
-    filter,
-    setFilter,
-    folder: current.folder,
-    selectedFile: current.file,
-    navigate
-  }
+    if (!available) {
+      setFiles([])
+      setImports(null)
+      return
+    }
+    let generation = 0
+    async function refresh() {
+      const request = ++generation
+      try {
+        const [result, state] = await Promise.all([
+          window.library.current(),
+          window.resources.state()
+        ])
+        if (request !== generation) return
+        setError(!result.ok)
+        setFiles(result.ok ? (result.library?.files ?? []) : [])
+        setImports(state)
+      } catch {
+        if (request === generation) setError(true)
+      }
+    }
+    void refresh()
+    const stop = window.folder.onChanged(() => void refresh())
+    const off = window.resources.onState((state) => {
+      setImports(state)
+      if (!state.running) void refresh()
+    })
+    return () => {
+      generation++
+      stop()
+      off()
+    }
+  }, [available])
+  return { files, imports, error }
 }
-
 const LibraryContext = createContext<ReturnType<typeof useWorkspaceState> | null>(null)
 
 export function LibraryWorkspace({
   children,
-  choose,
   available
 }: {
   children: ReactNode
-  choose(): void
   available: boolean
 }): React.JSX.Element {
-  const state = useWorkspaceState(choose, available)
+  const state = useWorkspaceState(available)
   return <LibraryContext.Provider value={state}>{children}</LibraryContext.Provider>
 }
 

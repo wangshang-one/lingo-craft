@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { libraryChannels, type LibraryApi } from '../shared/contracts/library'
 import { preferencesChannel, type PreferencesApi } from '../shared/contracts/preferences'
 import { notesChannels, type NotesApi } from '../shared/contracts/notes'
@@ -19,9 +19,7 @@ import {
 } from '../shared/contracts/ai'
 
 const api: LibraryApi = {
-  current: () => ipcRenderer.invoke(libraryChannels.current),
-  choose: (locale) => ipcRenderer.invoke(libraryChannels.choose, locale),
-  refresh: () => ipcRenderer.invoke(libraryChannels.refresh)
+  current: () => ipcRenderer.invoke(libraryChannels.current)
 }
 contextBridge.exposeInMainWorld('library', api)
 const preferences: PreferencesApi = {
@@ -55,16 +53,31 @@ const attachments: AttachmentsApi = {
 }
 contextBridge.exposeInMainWorld('attachments', attachments)
 const resources: ResourcesApi = {
-  status: () => ipcRenderer.invoke(resourcesChannels.status),
-  register: (paths) => ipcRenderer.invoke(resourcesChannels.register, paths),
-  relocate: (assetId, path) => ipcRenderer.invoke(resourcesChannels.relocate, assetId, path),
-  importFiles: () => ipcRenderer.invoke(resourcesChannels.importFiles)
+  pick: (what) => ipcRenderer.invoke(resourcesChannels.pick, what),
+  drop: (files) =>
+    ipcRenderer.invoke(
+      resourcesChannels.drop,
+      files.flatMap((file) => {
+        try {
+          return webUtils.getPathForFile(file) || []
+        } catch {
+          return []
+        }
+      })
+    ),
+  begin: (id, picked) => ipcRenderer.invoke(resourcesChannels.begin, id, picked),
+  keep: (copy) => ipcRenderer.invoke(resourcesChannels.keep, copy),
+  cancel: () => ipcRenderer.invoke(resourcesChannels.cancel),
+  state: () => ipcRenderer.invoke(resourcesChannels.state),
+  onState: (listener) => listen(resourcesChannels.changed, listener),
+  closeEnd: () => ipcRenderer.invoke(resourcesChannels.closeEnd)
 }
 contextBridge.exposeInMainWorld('resources', resources)
 const reader: ReaderApi = {
   open: (assetId) => ipcRenderer.invoke(readerChannels.open, assetId),
-  savePosition: (resourceId, position) =>
-    ipcRenderer.invoke(readerChannels.savePosition, resourceId, position)
+  place: (ref) => ipcRenderer.invoke(readerChannels.place, ref),
+  savePosition: (resourceId, position, edition) =>
+    ipcRenderer.invoke(readerChannels.savePosition, resourceId, position, edition)
 }
 contextBridge.exposeInMainWorld('reader', reader)
 const dictionary: DictionaryApi = {
@@ -249,7 +262,6 @@ const folder: FolderApi = {
   look: (waiting, find) => ipcRenderer.invoke('folder:look', waiting, find),
   cancel: () => ipcRenderer.invoke('folder:cancel'),
   choose: (offer, answer, lose) => ipcRenderer.invoke('folder:choose', offer, answer, lose),
-  convert: () => ipcRenderer.invoke('folder:convert'),
   release: (report) => ipcRenderer.invoke('folder:release', report),
   putBack: () => ipcRenderer.invoke('folder:putBack'),
   request: (moment) => ipcRenderer.invoke('folder:request', moment),

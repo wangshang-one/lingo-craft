@@ -1,10 +1,9 @@
 import { lstat } from 'node:fs/promises'
 import path from 'node:path'
-import { createDiskFiles, inspectVault, uuid } from './disk'
+import { createDiskFiles, inspectVault, olderLibrary, uuid } from './disk'
 import { libraryRoot } from './layout'
 export interface Place {
   readonly base: string
-  readonly layout: 1 | 2
 }
 export type Former = Place
 export function locations(root: string, former: readonly string[], library: string) {
@@ -18,8 +17,7 @@ export function locations(root: string, former: readonly string[], library: stri
     return [
       {
         root: dir,
-        current: { base, layout: 2 as const },
-        legacy: { base: path.join(base, library), layout: 1 as const }
+        current: { base }
       }
     ]
   })
@@ -33,8 +31,12 @@ export async function placesOf(
   const files = createDiskFiles()
   const places: Place[] = []
   for (const place of locations(root, former, library)) {
+    if (place.root !== root && (await olderLibrary(place.root).catch(() => true))) {
+      unavailable?.()
+      continue
+    }
     const state = await inspectVault(files, place.root, library)
-    if (state.kind === 'ours' || state.kind === 'older') places.push(place.current, place.legacy)
+    if (state.kind === 'ours') places.push(place.current)
     else if (place.root === root) return []
     else if (state.kind === 'unreadable') unavailable?.()
   }
@@ -44,7 +46,7 @@ export function contentFolder(
   place: Place,
   home: 'images' | 'recordings' | 'read-aloud' | 'dictionaries'
 ) {
-  return path.join(place.base, place.layout === 1 && home === 'read-aloud' ? 'speech' : home)
+  return path.join(place.base, home)
 }
 
 // A junction or an alias of the live library must never be treated as a
@@ -82,7 +84,7 @@ export async function contentPlaces(root: string, former: readonly string[], lib
       return (
         complete &&
         locations.length === now.length &&
-        locations.every((place, i) => place.base === now[i].base && place.layout === now[i].layout)
+        locations.every((place, i) => place.base === now[i].base)
       )
     }
   }

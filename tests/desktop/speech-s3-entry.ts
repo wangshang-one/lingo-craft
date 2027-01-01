@@ -7,6 +7,7 @@ import { speechChannels, type SpeakRequest } from '../../src/shared/contracts/sp
 import { audioName, mp3 as silentMp3 } from '../read-aloud-fixture'
 import { locked } from '../image-lock'
 import { click as clickUi, closeFolderTip, ready as readyUi, recordClosingQuestions } from './ui'
+import { chooseImportFiles, mediaOpener, originalMaterial } from './material-page-contract'
 const ready = async (w: BrowserWindow, condition: string) => {
   try {
     await readyUi(w, condition)
@@ -110,9 +111,8 @@ const capture = async (name: string) => {
 const openReader = async () => {
   if ((await js("document.querySelector('[data-files-navigation]').ariaExpanded")) === 'false')
     await click(window, '[data-files-navigation]')
-  await click(window, '[data-library-root]')
-  await ready(window, `!!document.querySelector('[data-open-resource="第一课/课本.pdf"]')`)
-  await click(window, '[data-open-resource="第一课/课本.pdf"]')
+  await click(window, '[data-library-navigation-page]')
+  await click(window, await mediaOpener(window, '课本.pdf'))
   await ready(window, '!!document.querySelector("[data-page-input]")')
   await ready(window, '!!document.querySelector("[data-pdf-container] .page .textLayer span")')
   await js(
@@ -152,6 +152,7 @@ app.whenReady().then(async () => {
   try {
     window = await startDesktop({
       show: false,
+      pickFiles: async () => [originalMaterial(profile, '第一课/课本.pdf')],
       fetchSpeech: async (request) => {
         purchases.push(request.url)
         if (request.url.includes('.stt.')) {
@@ -214,9 +215,8 @@ app.whenReady().then(async () => {
     await js(
       `(()=>{window.__s3Events=[];for(const kind of ['scroll','mousedown','mouseup','click'])document.addEventListener(kind,e=>window.__s3Events.push({kind,target:e.target.tagName,dataset:{...e.target.dataset},time:performance.now()}),true);return true})()`
     )
-    await ready(window, '!!document.querySelector("[data-register-all]")')
-    await click(window, '[data-register-all]')
-    await ready(window, 'document.querySelectorAll("[data-unregistered]").length===0')
+    await chooseImportFiles(window)
+    await mediaOpener(window, '课本.pdf')
     assert.ok(
       (await js('window.speech.saveCredentials("google",{key:"AIzaS3SyntheticKey-000000000000"})'))
         .ok

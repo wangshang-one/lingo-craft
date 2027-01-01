@@ -1,12 +1,11 @@
 import { createFolderApp } from './folder-app'
 import { registerFolderIpc } from './ipc/folder'
-import type { LibraryApi } from '../shared/contracts/library'
 import { app, BrowserWindow, dialog, net, protocol, safeStorage, session, shell } from 'electron'
 import path from 'node:path'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { createLibraryService, importIntoFolder, scanLibrary } from './modules/library'
+import { libraryRoot } from './folder/layout'
 
 import { createResourcesBridge } from './resources-bridge'
 import { registerResourcesIpc } from './ipc/resources'
@@ -160,15 +159,9 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
   let mainWindow: BrowserWindow | null = null
   const pick: NonNullable<DesktopOptions['pickDirectory']> =
     options.pickDirectory ??
-    (async (locale) => {
+    (async () => {
       if (!mainWindow) return null
       const result = await dialog.showOpenDialog(mainWindow, {
-        title:
-          locale === 'ja'
-            ? 'ローカルライブラリを選択'
-            : locale === 'en'
-              ? 'Choose a local library'
-              : '选择本地资料库',
         properties: ['openDirectory']
       })
       return result.canceled ? null : (result.filePaths[0] ?? null)
@@ -246,7 +239,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
     workerFile: path.join(__dirname, 'database-worker.js'),
     clock,
     programFolders,
-    endWriters: () => dictionaries.end(),
+    endWriters: () => Promise.all([dictionaries.end(), service.end()]),
     drive: () => drive?.status() ?? { state: 'unknown' },
     async pick() {
       if (picking) return null
@@ -469,47 +462,36 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
     )
   )
   session.defaultSession.setPermissionCheckHandler(() => false)
-  const service = createLibraryService({
-    settings: {
-      readRoot: async () => (await folder.status()).root,
-      writeRoot: async () => {
-        throw Error('Use folder choice')
-      }
-    },
-    scan: scanLibrary,
-    whose: folder.whose,
-    pickDirectory: async () => null
-  })
-  // Each service asks before writing. A dictionary needs only the root;
-  // registering material also needs the trusted list from the last scan.
+  const service = await createResourcesBridge(
+    folder,
+    await database,
+    app.getPath('userData'),
+    options.pickFiles ??
+      (async () => {
+        if (!mainWindow) return []
+        const result = await dialog.showOpenDialog(mainWindow, {
+          properties: ['openFile', 'multiSelections'],
+          filters: [
+            {
+              name: 'PDF / Audio',
+              extensions: ['pdf', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac', 'opus']
+            }
+          ]
+        })
+        return result.canceled ? [] : result.filePaths
+      }),
+    () => pick(pages.language())
+  )
   const writable = {
     async current() {
       const root = await folder.mayWrite()
       return {
         ok: true as const,
-        library: root
-          ? { root, name: path.basename(root), files: [], warnings: [], truncated: false }
-          : null
+        library: root ? { root } : null
       }
-    },
-    refresh: () => service.refresh()
-  }
-  const guardedLibrary = {
-    ...writable,
-    async current() {
-      const list = await service.known()
-      return (await folder.mayWrite()) ? list : { ok: true as const, library: null }
     }
   }
-  const browsing: LibraryApi = {
-    current: service.current,
-    refresh: service.refresh,
-    async choose() {
-      mainWindow?.webContents.send('folder:choose-requested')
-      return service.current()
-    }
-  }
-  const unregister = registerLibraryIpc(() => mainWindow, browsing)
+  const unregister = registerLibraryIpc(() => mainWindow, service)
   const unregisterPreferences = registerPreferencesIpc(() => mainWindow)
   const unregisterUpdates = registerUpdatesIpc(() => mainWindow, updates)
   const notesIpc = registerNotesIpc(
@@ -536,31 +518,12 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
   })
   images = attachments
   const unregisterAttachments = registerAttachments(() => mainWindow, attachments.api)
-  const unregisterResources = registerResourcesIpc(
-    () => mainWindow,
-    createResourcesBridge({
-      library: { ...guardedLibrary, known: service.known },
-      database,
-      importFiles: importIntoFolder,
-      pickFiles:
-        options.pickFiles ??
-        (async () => {
-          if (!mainWindow) return []
-          const result = await dialog.showOpenDialog(mainWindow, {
-            properties: ['openFile', 'multiSelections'],
-            filters: [
-              {
-                name: 'PDF / Audio',
-                extensions: ['pdf', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac', 'opus']
-              }
-            ]
-          })
-          return result.canceled ? [] : result.filePaths
-        })
-    })
-  )
+  const unregisterResources = registerResourcesIpc(() => mainWindow, service.api)
   const reader = createReaderBridge({
-    root: async () => (await folder.status()).root,
+    root: async () => {
+      const root = (await folder.status()).root
+      return root ? libraryRoot(root) : null
+    },
     mayRead: async () => (await folder.whose()) !== 'other',
     database,
     // Development serves pdf.js data straight from the package; builds copy it.
@@ -682,7 +645,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
         stats: () => reviewApi.stats(),
         weak: async (limit) => (await database)?.call('review.weak', { limit }) ?? null
       },
-      library: (await folder.status()).library ? guardedLibrary : { current: service.known },
+      list: service.list,
       notes: {
         list: async (query) =>
           (await database)?.call('notes.list', query === undefined ? null : { query }) ?? {
@@ -787,7 +750,6 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
         ai.chat.cancel()
       }
     })
-    // Render the loading state without waiting for the library scan.
     await loadMainWindow(window)
     return window
   }

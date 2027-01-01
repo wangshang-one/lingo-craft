@@ -2,7 +2,9 @@ import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 import type { DatabaseClient } from '../src/main/database'
-import type { LibraryResult } from '../src/shared/contracts/library'
+import type { createDictionaryLibrary } from '../src/main/dictionaries/service'
+
+type DictionaryFolder = Parameters<typeof createDictionaryLibrary>[0]['library']
 
 // One folder (0136), decisions 1 and 13: what the tests of dictionaries share.
 
@@ -36,7 +38,7 @@ export interface Moments {
 // reaches either any more, as when the program has ended there; what it had done stays.
 export function endable(
   client: DatabaseClient,
-  current: () => Promise<LibraryResult>,
+  current: DictionaryFolder['current'],
   moments: Moments
 ) {
   let ended = false
@@ -60,7 +62,7 @@ export function endable(
   return {
     database: Promise.resolve(database),
     library: {
-      async current(): Promise<LibraryResult> {
+      async current(): ReturnType<DictionaryFolder['current']> {
         if (!ended) await moments.asked?.()
         return ended ? { ok: true, library: null } : current()
       }

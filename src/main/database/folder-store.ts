@@ -32,7 +32,9 @@ export function newComputer(engine: DatabaseEngine) {
   const computer = randomUUID()
   engine.transaction((db) => {
     db.prepare('UPDATE folder_state SET computer=?').run(computer)
-    db.exec('DELETE FROM folder_keys; DELETE FROM folder_images; DELETE FROM recording_files')
+    db.exec(
+      'DELETE FROM folder_keys; DELETE FROM folder_images; DELETE FROM recording_files; DELETE FROM file_imports'
+    )
     // A restored copy cannot tell how far the original computer got.
     db.exec(
       "UPDATE tasks SET state='failed',error='restored' WHERE state='running' AND kind IN ('dictionary.import','dictionary.purge')"
@@ -221,9 +223,25 @@ export function createFolderStore(
       id
     )
   }
+  function conflictingKind(db: DatabaseSync, line: Line) {
+    if (line.kind === 'asset' && line.format === 2) {
+      const item = sql(db, 'SELECT kind FROM resources WHERE id=?').get(
+        String(line.data.resourceId)
+      )
+      return !!item && item.kind !== String(line.data.relativePath).split('/')[1]
+    }
+    return (
+      line.kind === 'resource' &&
+      !!sql(
+        db,
+        'SELECT 1 FROM assets WHERE resource_id=? AND format_version=2 AND relative_path NOT LIKE ?'
+      ).get(line.id, 'files/' + String(line.data.kind) + '/%')
+    )
+  }
   function takeLine(db: DatabaseSync, line: Line, changes: Changes) {
     const { kind, id, data } = line
     if (kind === 'recording-keep') rememberWish(db, line)
+    if (conflictingKind(db, line)) return
     const old = lineHere(db, kind, id)
     if (old && (line.change === old.change || !wins(line, old))) return
     if (kind === 'recording-keep') {
@@ -787,7 +805,22 @@ export function createFolderStore(
       ),
     upperBound,
     page,
-    validate,
+    validate(item: Item, text: boolean) {
+      const problem = validate(item, text)
+      if (problem || 'counts' in item || (item.kind !== 'asset' && item.kind !== 'resource'))
+        return problem
+      return engine.transaction((db) => (conflictingKind(db, item) ? ('damaged' as const) : null))
+    },
+    material: () =>
+      engine.transaction((db) => ({
+        assets: sql(
+          db,
+          'SELECT id,relative_path,size FROM assets WHERE format_version=2 AND deleted=0'
+        ).all(),
+        staged: sql(db, 'SELECT staged FROM file_imports')
+          .all()
+          .map((r) => String(r.staged))
+      })),
     intake,
     resume,
     settle,

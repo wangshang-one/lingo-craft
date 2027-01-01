@@ -43,7 +43,7 @@ let beforeDelete: (() => Promise<void>) | undefined
 const deletes: unknown[][] = []
 const deleteAnswers: unknown[] = []
 const cases: { name: string; error?: string }[] = []
-const db = path.join(root, 'data', 'libraries', library, 'library.sqlite')
+const db = path.join(root, 'data', 'vaults', library, 'library.sqlite')
 const payload = path.join(root, 'data', 'speech', library)
 
 const handler = ipcMain.handle.bind(ipcMain)

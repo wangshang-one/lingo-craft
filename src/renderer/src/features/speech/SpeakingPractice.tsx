@@ -16,8 +16,7 @@ import type {
 } from '../../../../shared/contracts/speech'
 import { SpeakButton } from './SpeakButton'
 import { playSpeech, stopSpeech, stopAllAudio } from './player'
-import type { ReaderAnchor } from '../../../../shared/contracts/reader'
-type OpenSource = (assetId: string, anchor: ReaderAnchor) => void
+import type { OpenSource } from '../../../../shared/contracts/reader'
 import { startRecording, type ActiveRecording, type RecorderError } from './recorder'
 import { speechErrorKey, locationKey } from './errors'
 
@@ -377,7 +376,9 @@ function Practice({
             </div>
           )}
           <Recording key={latest.id} attempt={latest} />
-          {latest.source && <SourceView source={latest.source} onOpen={onOpenSource} />}
+          {latest.source && (
+            <SourceView id={latest.id} source={latest.source} onOpen={onOpenSource} />
+          )}
         </section>
       )}
 
@@ -401,7 +402,9 @@ function Practice({
                       )}
                 </span>
                 <Recording attempt={attempt} compact />
-                {attempt.source && <SourceView source={attempt.source} onOpen={onOpenSource} />}
+                {attempt.source && (
+                  <SourceView id={attempt.id} source={attempt.source} onOpen={onOpenSource} />
+                )}
               </li>
             ))}
           </ul>
@@ -412,9 +415,11 @@ function Practice({
 }
 
 function SourceView({
+  id,
   source,
   onOpen
 }: {
+  id?: string
   source: SpeechSource
   onOpen?: OpenSource
 }): React.JSX.Element {
@@ -433,7 +438,17 @@ function SourceView({
       variant="ghost"
       className="h-auto justify-start whitespace-normal text-left text-xs"
       data-speaking-source
-      onClick={() => onOpen(source.assetId, source.anchor)}
+      onClick={() =>
+        onOpen(
+          {
+            kind: 'speaking-attempt',
+            id: id ?? source.assetId,
+            assetId: source.assetId,
+            edition: source.edition
+          },
+          source.anchor
+        )
+      }
     >
       {label}
     </Button>

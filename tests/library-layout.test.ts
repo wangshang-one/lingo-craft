@@ -22,7 +22,7 @@ import {
 test('LF1 layout: each kind written by the database has one home and rebuilds from disk', () =>
   withWorld(async (world) => {
     const a = await world.computer('A')
-    const material = a.addMaterial('本.pdf')
+    const material = await a.addMaterial('本.pdf')
     const word = a.saveWord('桜', 1000, {
       ...material,
       anchor: { kind: 'pdf-text', page: 3, text: '桜の庭', rects: [[0.1, 0.1, 0.2, 0.1]] }
@@ -31,7 +31,7 @@ test('LF1 layout: each kind written by the database has one home and rebuilds fr
     a.undo(a.answer(word, 1))
     a.answer(word, 3, { sequence: 2 })
     a.setLimit(7)
-    a.readTo(material.resourceId, 4)
+    await a.readTo(material.resourceId, 4)
     const dictionary = a.addDictionary('辞書')
     a.saveLook(dictionary, { css: 'a{}' })
     a.saveLook(dictionary, { css: 'b{}' })

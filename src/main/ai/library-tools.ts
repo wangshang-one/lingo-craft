@@ -3,7 +3,6 @@ import type { WordsApi } from '../../shared/contracts/words'
 import type { NotesApi } from '../../shared/contracts/notes'
 import type { DictionaryApi } from '../../shared/contracts/dictionary'
 import type { ReviewApi } from '../../shared/contracts/review'
-import type { LibraryApi } from '../../shared/contracts/library'
 import { noteMarkdown } from '../modules/notes'
 import { defaultNoteBudgets } from '../use-cases/note-operations'
 import { htmlText, type ReadToolRequest } from '../modules/ai'
@@ -44,7 +43,7 @@ export function createLibraryTools(deps: {
   notes: Pick<NotesApi, 'list' | 'read'>
   dictionary?: Pick<DictionaryApi, 'lookup' | 'analyze'>
   review?: Pick<ReviewApi, 'queue' | 'stats'> & { weak(limit: number): Promise<WeakWords | null> }
-  library?: Pick<LibraryApi, 'current'>
+  list?: () => Promise<readonly { name: string; kind: string }[]>
 }): LibraryReader {
   const unavailable = { data: { error: 'unavailable' }, sources: [] }
   return async (request, page) => {
@@ -232,23 +231,19 @@ export function createLibraryTools(deps: {
       }
     }
     if (request.name === 'list_library_files') {
-      if (!deps.library) return unavailable
-      const result = await deps.library.current()
-      if (!result.ok || !result.library) return { data: { error: 'no_library' }, sources: [] }
+      if (!deps.list) return unavailable
+      const result = await deps.list()
       const query = request.query.trim().toLowerCase()
-      const files = result.library.files.filter(
-        (file) => !query || file.relativePath.toLowerCase().includes(query)
-      )
+      const files = result.filter((file) => !query || file.name.toLowerCase().includes(query))
       return {
         data: {
           files: files.slice(0, 100).map((file) => ({
             name: file.name,
-            kind: file.kind,
-            path: file.relativePath
+            kind: file.kind
           })),
-          truncated: files.length > 100 || result.library.truncated
+          truncated: files.length > 100
         },
-        sources: [{ kind: 'library', id: 'library', title: result.library.name.slice(0, 200) }]
+        sources: [{ kind: 'library', id: 'library', title: 'Library' }]
       }
     }
     if (!page) return { data: { error: 'no_page_open' }, sources: [] }
@@ -265,7 +260,15 @@ export function createLibraryTools(deps: {
           kind: 'page',
           id: `${page.assetId ?? 'page'}-${page.page}`,
           title: `${characters(page.sourceName, 200)} p.${page.page}`,
-          ...(page.assetId ? { pdfLocation: { assetId: page.assetId, page: page.page } } : {})
+          ...(page.assetId
+            ? {
+                pdfLocation: {
+                  assetId: page.assetId,
+                  page: page.page,
+                  ...(page.edition ? { edition: page.edition } : {})
+                }
+              }
+            : {})
         }
       ]
     }

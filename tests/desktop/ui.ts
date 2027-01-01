@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { appendFileSync, existsSync, writeFileSync as writeOnce } from 'node:fs'
-import { writeFile, unlink } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   app,
@@ -203,14 +203,12 @@ export async function verifyLibrarySelection(
   await click(window, '[data-notes-navigation]')
   await ready(window, "!!document.querySelector('[data-folder-page=choice]')")
   assert.equal(await js("!!document.querySelector('[data-notes-page]')"), false)
-  await click(window, '[data-files-navigation]')
-  assert.equal(await js("document.querySelector('[data-files-navigation]').ariaExpanded"), 'true')
-  await click(window, '[data-files-choose]') // cancel while browsing Notes
+  await click(window, '[data-library-choose-first]') // cancel while the first choice is shown
   await delay(300)
   assert.equal(await js("!!document.querySelector('[data-folder-offer]')"), false)
   assert.equal(await js("document.querySelector('[data-notes-navigation]').ariaCurrent"), 'page')
   await nothing()
-  await click(window, '[data-files-choose]') // the populated fixture, looked at and left
+  await click(window, '[data-library-choose-first]') // the populated fixture, looked at and left
   await ready(window, "!!document.querySelector('[data-folder-offer=start-or-wait]')")
   assert.equal(await js("document.querySelector('[data-folder-target]').textContent"), fixture)
   await click(window, '[data-folder-cancel]')
@@ -226,10 +224,12 @@ export async function verifyLibrarySelection(
 // The same with a library in use: a folder that cannot be opened leaves the list as it is.
 export async function verifyRefusedFolder(window: BrowserWindow): Promise<void> {
   const js = (code: string): Promise<any> => window.webContents.executeJavaScript(code)
-  await click(window, '[data-library-choose]')
+  await click(window, '[data-settings-folder]')
+  await click(window, '[data-folder-choose]')
   await ready(window, "!!document.querySelector('[data-folder-reason=missing]')")
   await click(window, '[data-folder-cancel]')
   await ready(window, "!document.querySelector('[data-folder-offer]')")
+  await click(window, '[data-library-navigation-page]')
   assert.equal((await js('window.library.current()')).library.files.length, 2)
   assert.equal(await js("document.querySelectorAll('tbody tr').length"), 2)
 }
@@ -308,30 +308,21 @@ export async function verifyLayout(
     ),
     true
   )
-  // sidebar-11 Files uses the same live library snapshot as the central page.
+  // The sidebar and the material page show the same records without path buckets.
   await click(window, '[data-files-navigation]')
-  await click(window, '[data-folder-path="入门"]')
-  assert.equal(
-    await js("document.querySelector('[data-folder-path=\"入门\"]').getAttribute('aria-pressed')"),
-    'true'
+  const sidebar = await js(
+    "[...document.querySelectorAll('[data-file-asset]')].map(e => [e.dataset.fileAsset, e.textContent.trim()])"
   )
-  await ready(window, '!!document.querySelector(\'[data-file-path="入门/第 1 课.pdf"]\')')
-  assert.equal(
-    await js(
-      'Array.from(document.querySelectorAll("[data-file-path] span")).every(name => name.scrollWidth <= name.clientWidth + 1)'
-    ),
-    true,
-    'short fixture filenames fit in the expanded sidebar'
+  const { library } = await js('window.library.current()')
+  assert.deepEqual(
+    sidebar.sort(),
+    library.files.map((item: { assetId: string; name: string }) => [item.assetId, item.name]).sort()
   )
-  await click(window, '[data-file-path="入门/第 1 课.pdf"]')
-  assert.equal(await js("document.querySelectorAll('tbody tr').length"), 1)
-  assert.equal(await js("document.querySelector('tbody tr').dataset.selected"), 'true')
-  assert.match(await js("document.querySelector('tbody').textContent"), /第 1 课.pdf/)
+  assert.equal(await js("!!document.querySelector('[data-folder-path]')"), false)
   await capture('files-navigation.png')
   await click(window, '[data-files-navigation]')
   assert.equal(await js("document.querySelector('[data-files-navigation]').ariaExpanded"), 'false')
-  assert.equal(await js("document.querySelector('[data-file-path]').checkVisibility()"), false)
-  assert.equal(await js("document.querySelector('tbody tr').dataset.selected"), 'true')
+  assert.equal(await js("!!document.querySelector('[data-file-asset]')?.checkVisibility()"), false)
   await click(window, '[data-files-navigation]')
   assert.equal(await js("document.querySelector('[data-files-navigation]').ariaExpanded"), 'true')
   // Current-page styling must not leak from a retained file selection into settings.
@@ -359,28 +350,9 @@ export async function verifyLayout(
     ),
     'page'
   )
-  assert.equal(await js("document.querySelector('tbody tr').dataset.selected"), 'true')
-  assert.equal(
-    await js(
-      "document.querySelector('[data-file-path=\"入门/第 1 课.pdf\"]').getAttribute('aria-current')"
-    ),
-    'page'
-  )
+  assert.equal(await js("document.querySelectorAll('tbody tr').length"), 2)
   await click(window, '#assistant-trigger')
   await click(window, '[data-assistant-close]')
-  assert.equal(
-    await js(
-      "document.querySelector('[data-file-path=\"入门/第 1 课.pdf\"]').getAttribute('aria-pressed')"
-    ),
-    'true'
-  )
-  await click(window, '[data-library-root]')
-  assert.equal(await js("document.querySelectorAll('tbody tr').length"), 2)
-  await click(window, '[aria-label="收起文件夹 入门"]')
-  assert.equal(
-    await js('document.querySelector(\'[data-file-path="入门/第 1 课.pdf"]\') === null'),
-    true
-  )
   // Exercise category filters and Unicode input through the actual React input handler.
   await button(window, '音频')
   assert.equal(await js("document.querySelectorAll('tbody tr').length"), 1)
@@ -598,14 +570,8 @@ export async function verifyLayout(
   assert.equal(await js("document.documentElement.classList.contains('dark')"), true)
   await capture('wide-dark-tools.png')
   await click(window, '[data-assistant-close]')
-  // Refresh sees a new file and keeps the active filter/query.
-  const snapshot = await js('window.library.current()')
-  const extraFile = path.join(snapshot.library.root, 'refresh.pdf')
-  await writeFile(extraFile, 'test fixture only')
-  await button(window, '刷新')
-  assert.equal((await js('window.library.current()')).library.files.length, 3)
-  await unlink(extraFile)
-  await button(window, '刷新')
+  assert.equal((await js('window.library.current()')).library.files.length, 2)
+  assert.equal(await js("!!document.querySelector('[data-library-refresh]')"), false)
   // Min window and zoom: tools become a modal sheet with Escape/focus return.
   window.setSize(860, 600)
   await delay(250)
@@ -664,8 +630,11 @@ export async function verifyLayout(
   window.webContents.setZoomFactor(1)
   await js("document.querySelector('input').focus(); document.querySelector('input').select()")
   await window.webContents.insertText('不存在的资料')
-  await ready(window, "document.querySelector('.empty')?.textContent.includes('没有匹配的资料')")
-  // Reload tests recent directory + saved theme (UI query is intentionally session-only).
+  await ready(
+    window,
+    "document.querySelector('[data-slot=empty]')?.textContent.includes('没有匹配的资料')"
+  )
+  // Reload keeps recorded materials and the saved theme. The query is session-only.
   await js("localStorage.setItem('lingo-craft.theme', 'dark')")
   await new Promise<void>((resolve) => {
     window.webContents.once('did-finish-load', () => resolve())
@@ -687,7 +656,7 @@ export async function verifyLayout(
         minimumTools,
         checks: [
           'japanese-english/course-vocabulary-grammar/navigation-and-library-state',
-          'sidebar-07/files-tree/folder-scope/file-selection',
+          'sidebar-07/flat-file-list/file-selection',
           'current-page-highlight/file-selection-retained',
           'selection/cancel/empty/error',
           'filters/Unicode-search',

@@ -174,6 +174,8 @@ The [roadmap](../roadmap.md) holds what remains. Copying and reopening the root 
 
 ## Cloud drive materials folder and local database (0074, 2026-11-13)
 
+> 2027-01-01 correction: in [the library folder](library-folder-files.md) the program keeps its own copy of each imported file in `Lingo Craft/files/`. The folder of materials outside, its scan, registering and pointing an entry to another file are gone; what this section says of them is history. Originals outside are never changed.
+
 The selected folder carries notes with their images, answers and other learning records. Each computer keeps its own SQLite database. The app needs no sync account.
 
 | Location               | Contents                                                                    | Transfer to another computer |

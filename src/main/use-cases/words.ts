@@ -1,3 +1,4 @@
+import { isEdition } from '../modules/resources'
 import { refuseNewer, failNewer } from './refusal'
 import { parseAnchor } from '../modules/reader'
 import {
@@ -46,7 +47,7 @@ export interface ExcerptRow {
   readonly id: string
   readonly resourceId: string
   readonly assetId: string
-  readonly assetSize: number
+  readonly edition: string
   readonly anchorJson: string
   readonly text: string
   readonly createdAt: string
@@ -106,7 +107,7 @@ export interface Excerpt {
   readonly excerptId: string
   readonly resourceId: string
   readonly assetId: string
-  readonly assetSize: number
+  readonly edition: string
   readonly anchor: ReaderAnchor
   readonly text: string
   readonly createdAt: string
@@ -141,7 +142,7 @@ function toExcerpt(row: ExcerptRow): Excerpt | null {
     excerptId: row.id,
     resourceId: row.resourceId,
     assetId: row.assetId,
-    assetSize: row.assetSize,
+    edition: row.edition,
     anchor,
     text: row.text,
     createdAt: row.createdAt
@@ -150,13 +151,13 @@ function toExcerpt(row: ExcerptRow): Excerpt | null {
 
 function parseExcerptInput(value: unknown) {
   if (!value || typeof value !== 'object') return null
-  const { resourceId, assetId, assetSize, anchor } = value as Record<string, unknown>
+  const { resourceId, assetId, edition, anchor } = value as Record<string, unknown>
   if (!isRecordId(resourceId) || !isRecordId(assetId)) return null
-  if (!Number.isSafeInteger(assetSize) || (assetSize as number) < 0) return null
+  if (!isEdition(edition)) return null
   const parsed = parseAnchor(anchor)
   if (!parsed || parsed.kind !== 'pdf-text' || parsed.text.length > WORD_LIMITS.excerptText)
     return null
-  return { resourceId, assetId, assetSize: assetSize as number, anchor: parsed }
+  return { resourceId, assetId, edition, anchor: parsed }
 }
 
 export function createWordOperations(deps: {
@@ -337,7 +338,7 @@ export function createWordOperations(deps: {
         id,
         resourceId: excerpt.resourceId,
         assetId: excerpt.assetId,
-        assetSize: excerpt.assetSize,
+        edition: excerpt.edition,
         anchorJson: JSON.stringify(excerpt.anchor),
         text: excerpt.anchor.text,
         createdAt: at

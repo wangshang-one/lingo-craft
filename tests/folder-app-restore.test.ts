@@ -95,10 +95,11 @@ async function withCopy(run: (copy: Copy) => Promise<void>): Promise<void> {
 }
 
 const nameIn = (destination: string, library: string) =>
-  path.join(destination, 'data', 'libraries', library, 'library.sqlite')
+  path.join(destination, 'data', 'vaults', library, 'library.sqlite')
 // Reads one file by itself: what lies in a log beside it does not count.
 async function alone<T>(file: string, read: (db: DatabaseSync) => T): Promise<T> {
   return withTemp(async (directory) => {
+    assert.ok(existsSync(file), `the expected database was not published: ${file}`)
     const copy = path.join(directory, 'alone.sqlite')
     await copyFile(file, copy)
     const db = new DatabaseSync(copy)
@@ -135,7 +136,7 @@ for (const stopAt of ['copied', 'verified', 'new-computer', 'closed', 'published
       const files = [...(await treeOf(destination)).keys()]
       const opened = files.filter((file) => path.posix.basename(file) === 'library.sqlite')
       if (stopAt === 'published') {
-        assert.deepEqual(opened, [`data/libraries/${a.libraryId}/library.sqlite`])
+        assert.deepEqual(opened, [`data/vaults/${a.libraryId}/library.sqlite`])
         const file = nameIn(destination, a.libraryId)
         assert.notEqual(await computerIn(file), computer, 'the file by itself has the new id')
         assert.deepEqual(
@@ -186,6 +187,12 @@ test('F7 each copy put back is another computer, with what waits, what is held a
       const destination = path.join(home, name)
       assert.equal(await restoreCopy(directory, destination), a.libraryId)
       const file = nameIn(destination, a.libraryId)
+      assert.equal(
+        existsSync(path.join(destination, 'data', 'libraries')),
+        false,
+        'restore never publishes to the old database directory'
+      )
+      assert.ok(existsSync(file), 'the restored database lies under data/vaults')
       ids.push(await computerIn(file))
       assert.deepEqual(
         await contentOf(file),
@@ -221,6 +228,14 @@ test('F7 each copy put back is another computer, with what waits, what is held a
       await program.start()
       await program.choose(a.root)
       assert.equal(program.db.status.libraryId, a.libraryId)
+      const restored = nameIn(program.userData, a.libraryId)
+      assert.equal(path.relative(restored, program.db.status.file), '')
+      const opened = program.board
+        .events()
+        .filter(({ when, what }) => when === 'opened' && what === 'thread')
+      assert.ok(opened.length > 0)
+      for (const { file } of opened)
+        assert.equal(path.relative(restored, file), '', 'the worker opens only the restored vault')
       assert.deepEqual(await program.texts(), ['wartet', 'wartet auch'])
       assert.deepEqual(await program.headwords(), ['桜', '梅'].sort())
       assert.equal((await program.app.status()).held, 2)
@@ -247,6 +262,7 @@ test('F7 each copy put back is another computer, with what waits, what is held a
 test('F7 a copy goes only into an empty folder; nothing there is laid over', () =>
   withCopy(async ({ a, directory, home }) => {
     for (const file of [
+      `data/vaults/${a.libraryId}/library.sqlite`,
       `data/libraries/${a.libraryId}/library.sqlite`,
       `data/attachments/${a.libraryId}/objects/x`,
       'data/library.sqlite',

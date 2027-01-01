@@ -1,17 +1,11 @@
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
-import {
-  resourcesChannels,
-  type ResourceActionResult,
-  type ResourcesApi
-} from '../../shared/contracts/resources'
-
-const MAX_PATHS = 100_000
-const MAX_TEXT = 1024
+import { resourcesChannels as channels } from '../../shared/contracts/resources'
+import type { createResourcesBridge } from '../resources-bridge'
 
 // Thin bridge: checks the sender and the shape of the arguments, then forwards.
 export function registerResourcesIpc(
   getWindow: () => BrowserWindow | null,
-  api: ResourcesApi
+  api: Awaited<ReturnType<typeof createResourcesBridge>>['api']
 ): () => void {
   const trusted = (event: IpcMainInvokeEvent): boolean => {
     const window = getWindow()
@@ -21,24 +15,29 @@ export function registerResourcesIpc(
       event.senderFrame === window.webContents.mainFrame
     )
   }
-  const text = (value: unknown): value is string =>
-    typeof value === 'string' && value.length > 0 && value.length <= MAX_TEXT
-  const invalid: ResourceActionResult = { ok: false, code: 'invalid_request' }
-  ipcMain.handle(resourcesChannels.status, (event) =>
-    trusted(event) ? api.status() : { available: false, reason: 'no_library' }
+
+  const invalid = { ok: false, code: 'invalid_request' }
+  const off = api.onState((state) => getWindow()?.webContents.send(channels.changed, state))
+  ipcMain.handle(channels.pick, (event, what) =>
+    trusted(event) && (what === 'files' || what === 'folder') ? api.pick(what) : null
   )
-  ipcMain.handle(resourcesChannels.register, (event, paths: unknown) =>
-    trusted(event) && Array.isArray(paths) && paths.length <= MAX_PATHS && paths.every(text)
-      ? api.register(paths)
+  ipcMain.handle(channels.drop, (event, paths) =>
+    trusted(event) && Array.isArray(paths) && paths.every((p) => typeof p === 'string')
+      ? api.drop(paths)
+      : null
+  )
+  ipcMain.handle(channels.begin, (event, id, picked) =>
+    trusted(event) && typeof id === 'string' && Array.isArray(picked)
+      ? api.begin(id, picked)
       : invalid
   )
-  ipcMain.handle(resourcesChannels.relocate, (event, assetId: unknown, path: unknown) =>
-    trusted(event) && text(assetId) && text(path) ? api.relocate(assetId, path) : invalid
+  ipcMain.handle(channels.keep, (event, copy) =>
+    trusted(event) && typeof copy === 'string' && copy ? api.keep(copy) : invalid
   )
-  ipcMain.handle(resourcesChannels.importFiles, (event) =>
-    trusted(event) ? api.importFiles() : invalid
-  )
+  for (const method of ['cancel', 'state', 'closeEnd'] as const)
+    ipcMain.handle(channels[method], (event) => (trusted(event) ? api[method]() : null))
   return () => {
-    for (const channel of Object.values(resourcesChannels)) ipcMain.removeHandler(channel)
+    off()
+    for (const channel of Object.values(channels)) ipcMain.removeHandler(channel)
   }
 }

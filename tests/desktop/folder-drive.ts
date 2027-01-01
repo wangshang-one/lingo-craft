@@ -38,7 +38,7 @@ export function drivePhases(t: Tools): Record<string, () => Promise<void>> {
 
   function database<T>(run: (db: DatabaseSync) => T, readOnly = true) {
     const { library } = JSON.parse(readFileSync(path.join(t.root, 'folder.json'), 'utf8'))
-    const file = path.join(t.root, 'data', 'libraries', library, 'library.sqlite')
+    const file = path.join(t.root, 'data', 'vaults', library, 'library.sqlite')
     const db = new DatabaseSync(file, { readOnly, timeout: 2000 })
     try {
       return run(db)

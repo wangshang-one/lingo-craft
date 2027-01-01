@@ -4,7 +4,7 @@ import type { DictionaryReadingContext, OpenDictionary } from '../../../shared/c
 import { NotesNavigation } from './NotesNavigation'
 import { LibraryNavigation } from './LibraryNavigation'
 import { AppShell } from './AppShell'
-import { LibraryFiles, LibraryPage, LibraryWorkspace } from '../features/library'
+import { LibraryFiles, LibraryPage, LibraryWorkspace, UnfinishedFiles } from '../features/library'
 import { NotesPage } from '../features/notes'
 import { ReaderPage } from '../features/reader'
 import { WordsPage } from '../features/words'
@@ -95,7 +95,7 @@ function AppContent(): React.JSX.Element {
   const [dictionaryRequest, setDictionaryRequest] = useState<
     (DictionaryReadingContext & { key: string }) | null
   >(null)
-  const { status, choose, looking } = useFolder()
+  const { status, looking } = useFolder()
   const available = !!status?.library
   const assistant = useAssistant()
   const aiSettingsOperations = useAiSettingsOperations(assistant.settingsActivity)
@@ -119,7 +119,10 @@ function AppContent(): React.JSX.Element {
   // Reading a registered file (0083) opens over the library; leaving returns to it.
   const [reading, setReading] = useState<string | null>(null)
   // Where to open the reader when coming from an excerpt (0086).
-  const [startAt, setStartAt] = useState<ReaderAnchor | null>(null)
+  const [startAt, setStartAt] = useState<{
+    ref: import('../../../shared/contracts/reader').PlaceRef
+    anchor: ReaderAnchor
+  } | null>(null)
   const [sourceNavigation, setSourceNavigation] = useState(0)
   const [wordNavigation, setWordNavigation] = useState<{ entryId: string; key: string } | null>(
     null
@@ -153,12 +156,12 @@ function AppContent(): React.JSX.Element {
     if (reading || active === null)
       document.getElementById('library')?.scrollTo(0, reading ? 0 : listScroll.current)
   }, [reading])
-  const openSource = (assetId: string, anchor: ReaderAnchor) => {
+  const openSource: import('../../../shared/contracts/reader').OpenSource = (ref, anchor) => {
     setDictionaryRequest(null)
     setActive(null)
-    setStartAt(anchor)
+    setStartAt({ ref, anchor })
     setSourceNavigation((value) => value + 1)
-    setReading(assetId)
+    setReading(ref.assetId)
   }
   const openReader = (assetId: string) => {
     setStartAt(null)
@@ -193,8 +196,11 @@ function AppContent(): React.JSX.Element {
     document.title = `Lingo Craft · ${location[1]}`
   }, [location[1]])
   const assistantLinks = {
-    onOpenPdfPage: (assetId: string, page: number) =>
-      openSource(assetId, { kind: 'pdf-page', page }),
+    onOpenPdfPage: (assetId: string, page: number, edition?: string) =>
+      openSource(
+        { assetId, id: assetId, kind: 'excerpt', edition: edition ?? null },
+        { kind: 'pdf-page', page }
+      ),
     onOpenNote: (noteId: string) => {
       setReading(null)
       setActive('notes')
@@ -209,7 +215,7 @@ function AppContent(): React.JSX.Element {
     speak: (text: string) => <SpeakButton text={text} />
   }
   return (
-    <LibraryWorkspace choose={choose} available={available}>
+    <LibraryWorkspace available={available}>
       <AppShell
         actions={<AssistantToggle />}
         side={assistant.placement === 'side' && <AssistantSide {...assistantLinks} />}
@@ -225,7 +231,13 @@ function AppContent(): React.JSX.Element {
               onSelect={() => select('dictionary')}
             />
             <NotesNavigation active={active === 'notes'} onSelect={() => select('notes')} />
-            <LibraryFiles active={active === null} onNavigate={() => select(null)} />
+            <LibraryFiles
+              active={reading}
+              onOpen={(id) => {
+                select(null)
+                openReader(id)
+              }}
+            />
             <SettingsNavigation
               active={
                 active === 'settings'
@@ -338,7 +350,11 @@ function AppContent(): React.JSX.Element {
             onStopAnswer={assistant.stop}
           />
         )}
-        {active === 'folder' && <FolderPage />}
+        {active === 'folder' && (
+          <FolderPage>
+            <UnfinishedFiles />
+          </FolderPage>
+        )}
         {active === 'about' && <AboutPage />}
       </AppShell>
       <AssistantWindow {...assistantLinks} />

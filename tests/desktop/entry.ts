@@ -2,8 +2,10 @@ import { app, type BrowserWindow } from 'electron'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { startDesktop } from '../../src/main/bootstrap'
+import { chooseImportFiles, mediaOpener } from './material-page-contract'
 import {
   closeFolderTip,
+  click,
   hearPages,
   ready,
   verifyLayout,
@@ -85,6 +87,8 @@ app
     })
     const window = await startDesktop({
       show: false,
+      pickFiles: async () =>
+        ['入门/第 1 课.pdf', '入门/01-01.mp3'].map((file) => path.join(fixture, file)),
       pickDirectory: async (locale) => {
         pickerLocales.push(locale)
         return selections.shift() ?? null
@@ -102,6 +106,15 @@ app
       '* { animation: none !important; transition: none !important; }'
     )
     await waitForLibrary(window)
+    if (path.basename(target) === 'library') {
+      await chooseImportFiles(window)
+      await mediaOpener(window, '第 1 课.pdf')
+      await mediaOpener(window, '01-01.mp3')
+    }
+    if (path.basename(target) === 'missing') {
+      await click(window, '[data-settings-folder]')
+      await ready(window, "!!document.querySelector('[data-folder-status=folderMissing]')")
+    }
     assert.equal(
       await window.webContents.executeJavaScript(
         "!!document.querySelector('.startup-placeholder')"
@@ -132,9 +145,6 @@ app
       await verifyLocalization(window, target, (name) => capture(window, name))
       // Compared at the end by scripts/smoke.ts, so that it hides nothing of what follows.
       await writeFile(path.join(target, 'picker-locales.json'), JSON.stringify(pickerLocales))
-      // Invalid locale payloads are rejected at IPC without opening the picker.
-      const invalid = await window.webContents.executeJavaScript("window.library.choose('de')")
-      assert.equal(invalid.code, 'invalid-request')
       await verifyThemes(window, target, (name) => capture(window, name))
       await verifyPresentation(window, target, (name) => capture(window, name))
     }

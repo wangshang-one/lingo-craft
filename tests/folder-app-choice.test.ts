@@ -425,7 +425,7 @@ for (const stopAt of ['marker', 'saved', 'choice', 'opened'] as Step[])
       assert.deepEqual((await inFolder(a)).texts, ['erste Notiz'])
     }))
 
-test('F2 "Start here" makes one marker with a new library, and its database has the same id', () =>
+test('F2 starting a library binds its database to the marker; switching replaces the choice', () =>
   withLibrary(async (program, a, library) => {
     assert.match(library, UUID)
     assert.equal(await readFile(markerOf(a), 'utf8'), say({ layout: 2, library }))
@@ -435,16 +435,33 @@ test('F2 "Start here" makes one marker with a new library, and its database has 
     assert.equal(record!.root.toLowerCase(), a.toLowerCase())
     const status = await program.app.status()
     assert.deepEqual([status.library, status.state], [library, 'ours'])
+    const next = await program.folder('next')
+    await program.choose(next, 'start')
+    const newRecord = await program.record()
+    assert.equal(newRecord?.root.toLowerCase(), next.toLowerCase())
+    assert.notEqual(newRecord?.library, library)
+    assert.deepEqual(newRecord, {
+      format: 2,
+      root: newRecord?.root,
+      library: program.db.status.libraryId,
+      former: [{ root: record!.root, library }]
+    })
+    assert.deepEqual(
+      (await readdir(program.userData)).filter((name) => name.startsWith('folder.json')),
+      ['folder.json']
+    )
   }))
 
 // --- the record ------------------------------------------------------------------------------
 
 const DAMAGED: Record<string, (library: string, root: string) => string> = {
   empty: () => '',
-  'cut short': (library, root) => say({ format: 1, root, library }).slice(0, -9),
+  'cut short': (library, root) => say({ format: 2, former: [], root, library }).slice(0, -9),
   'not an object': () => '[]',
-  'an id that is no UUID': (_, root) => say({ format: 1, root, library: '../../outside' }),
-  'a folder that is no path': (library) => say({ format: 1, root: 7, library }),
+  'an id that is no UUID': (_, root) =>
+    say({ format: 2, former: [], root, library: '../../outside' }),
+  'a folder that is no path': (library) => say({ format: 2, former: [], root: 7, library }),
+  'a relative folder': (library) => say({ format: 2, former: [], root: 'relative/path', library }),
   'no folder': (library) => say({ format: 1, library })
 }
 for (const [what, damage] of Object.entries(DAMAGED))

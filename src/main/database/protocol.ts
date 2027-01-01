@@ -7,8 +7,8 @@ import type {
   NoteReconcileResult,
   NoteSaveResult
 } from '../../shared/contracts/notes'
-import type { RegisterResult } from '../use-cases/resources'
-import type { FolderReport, RegisteredAsset } from '../modules/resources'
+import type { changeMaterial, materialState } from './material'
+import type { RegisteredAsset } from '../modules/resources'
 import type { ReaderAnchor } from '../../shared/contracts/reader'
 import type { TaskRecord } from '../use-cases/tasks'
 import type {
@@ -101,19 +101,20 @@ export interface DatabaseCommands {
   'notes.seen': { input: { conflictId: string }; output: void }
   'notes.editing': { input: { sessionId: string; noteId: string | null }; output: null }
   'notes.clearEditors': { input: null; output: null }
-  // Source folder registration (M5, 0074). Files come from the host's folder scan.
-  'resources.register': { input: { files: unknown }; output: RegisterResult }
   'resources.list': { input: null; output: readonly RegisteredAsset[] }
-  'resources.check': { input: { files: unknown }; output: FolderReport | null }
-  'resources.relocate': {
-    input: { assetId: string; relativePath: string; size: number }
-    output: { kind: 'moved' } | { kind: 'rejected' | 'unresolved'; reason: string }
+  'material.state': { input: null; output: ReturnType<typeof materialState> }
+  'material.change': {
+    input: Parameters<typeof changeMaterial>[1]
+    output: ReturnType<typeof changeMaterial>
   }
   // Reading (0083): the host resolves a registered asset before serving its file.
   'resources.find': { input: { assetId: string }; output: RegisteredAsset | null }
-  'reader.position': { input: { resourceId: string }; output: ReaderAnchor | null }
+  'reader.position': {
+    input: { resourceId: string }
+    output: { position: ReaderAnchor | null; edition: string | null }
+  }
   'reader.savePosition': {
-    input: { resourceId: string; position: unknown }
+    input: { resourceId: string; position: unknown; edition: string }
     output: { kind: 'saved' | 'unchanged' } | { kind: 'rejected' | 'unresolved'; reason: string }
   }
   // Long tasks (0075 rule 8): records on this computer only.

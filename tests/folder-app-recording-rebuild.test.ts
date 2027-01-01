@@ -2,9 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import path from 'node:path'
 import { readFile } from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
 import { namesIn, withLibrary } from './folder-app-support'
-import { lineText, printOf, put, treeOf } from './folder-support'
+import { assertFileBytes, printOf, put, treeOf } from './folder-support'
 import {
   assessed,
   configure,
@@ -22,7 +21,6 @@ import {
   speechOf,
   view,
   waiting,
-  whole,
   wish,
   withPeer
 } from './recording-support'
@@ -54,7 +52,7 @@ test('A18 rebuild from the folder without a key, switch libraries, and leave leg
     const yes = await line(root, id, 'recording-keep')
     const shared = placement(id, yes.change, true)
     const kept = inDrive(a, root, shared)
-    await whole(kept, request.audio)
+    await assertFileBytes(kept, request.audio)
     const folderBefore = printOf(await treeOf(inDrive(a, root, '')), true)
     const different = await a.folder('another-library')
     await a.choose(different, 'start')
@@ -68,7 +66,7 @@ test('A18 rebuild from the folder without a key, switch libraries, and leave leg
     await a.choose(root)
     assert.equal(a.db.status.libraryId, library)
     await serve(speechOf(a), id, 200, request.audio)
-    await whole(waiting(a, id), null)
+    await assertFileBytes(waiting(a, id), null)
     assert.deepEqual(await old(), before)
     assert.deepEqual(printOf(await treeOf(inDrive(a, root, '')), true), folderBefore)
 
@@ -76,33 +74,14 @@ test('A18 rebuild from the folder without a key, switch libraries, and leave leg
       const otherSpeech = speechOf(b)
       const status = await otherSpeech.api.status()
       assert.ok(status.ok && !status.providers.azure.configured)
-      assert.equal(b.db.status.formatVersion, 20)
+      assert.equal(b.db.status.formatVersion, 21)
       // One file at a time, without copying the local database or any profile settings.
       await copyBytes(kept, inDrive(b, otherRoot, shared))
       await deliver(b, otherRoot, yes)
       const record = await line(root, id)
       await deliver(b, otherRoot, record)
-      // The previous writer did not know recordingDigest. Its valid older record
-      // and a file with its old name can both arrive, but cannot prove a recording.
-      const withoutDigest = sample(71)
-      const data: Record<string, unknown> = {
-        ...record.data,
-        recording: `${withoutDigest.requestId}.wav`
-      }
-      delete data.recordingDigest
-      const legacyRecord = {
-        ...record,
-        id: withoutDigest.requestId,
-        change: randomUUID(),
-        format: 2,
-        data
-      }
-      await deliver(b, otherRoot, { ...legacyRecord, raw: lineText(legacyRecord) })
-      await put(inDrive(b, otherRoot, initial(withoutDigest.requestId)), withoutDigest.audio)
-      await b.pass()
+      await b.sent()
       await serve(otherSpeech, id, 200, request.audio)
-      await serve(otherSpeech, withoutDigest.requestId, 404)
-      assert.equal((await view(otherSpeech, withoutDigest)).recording, null)
       const shown = await view(otherSpeech, request)
       assert.equal(shown.result?.pronunciation, score.pronunciation)
       assert.equal(shown.keep, 'yes')

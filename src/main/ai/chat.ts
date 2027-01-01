@@ -497,6 +497,7 @@ export function createChatHost(deps: {
                     fetched.page !== read.page ||
                     fetched.sourceName !== page.sourceName ||
                     fetched.assetId !== page.assetId ||
+                    fetched.edition !== page.edition ||
                     fetched.pageCount !== page.pageCount
                   ) {
                     results.push(JSON.stringify({ error: 'page_unavailable' }))

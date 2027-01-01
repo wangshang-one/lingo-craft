@@ -7,6 +7,7 @@ import fsPromises, {
   mkdtemp,
   readdir,
   readFile,
+  realpath,
   rm,
   rmdir,
   stat,
@@ -278,6 +279,73 @@ export interface FolderContent {
 }
 
 export type Tree = Map<string, { readonly bytes: Buffer; readonly modified: number }>
+
+// Keep Buffers out of AssertionError.actual/expected: Node can expand a mismatched
+// Buffer into a diff whose memory use is many times the size of the file.
+export function assertBytes(
+  actual: Uint8Array | null,
+  expected: Uint8Array | null,
+  message?: string
+) {
+  if (actual === expected || (actual && expected && Buffer.compare(actual, expected) === 0)) return
+  let offset = 0
+  if (actual && expected) {
+    const common = Math.min(actual.length, expected.length)
+    while (offset < common && actual[offset] === expected[offset]) offset++
+  }
+  const start = Math.max(0, offset - 4)
+  function describe(bytes: Uint8Array | null) {
+    if (bytes === null) return 'null (no file)'
+    const preview = bytes.subarray(start, offset + 5)
+    const hex = [...preview].map((byte) => byte.toString(16).padStart(2, '0')).join(' ')
+    return bytes.length + ' bytes [' + (hex || 'no bytes') + ']'
+  }
+  const prefix = message ? message + ': ' : ''
+  assert.fail(
+    prefix +
+      'first difference at byte ' +
+      offset +
+      ' (0-based); window starts at ' +
+      start +
+      '; actual ' +
+      describe(actual) +
+      '; expected ' +
+      describe(expected)
+  )
+}
+
+export function assertSomeFileBytes(
+  candidates: readonly (Uint8Array | null)[],
+  expected: Uint8Array,
+  message: string
+) {
+  const candidate = candidates.find(
+    (bytes) => bytes !== null && Buffer.compare(bytes, expected) === 0
+  )
+  assertBytes(candidate ?? candidates.find((bytes) => bytes !== null) ?? null, expected, message)
+}
+
+export async function assertFileBytes(
+  file: string,
+  expected: string | Uint8Array | null,
+  message = file
+) {
+  const actual = await readFile(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  assertBytes(actual, typeof expected === 'string' ? Buffer.from(expected) : expected, message)
+}
+
+export function assertTreeBytes(actual: Tree, expected: Tree) {
+  assert.deepEqual([...actual.keys()].sort(), [...expected.keys()].sort(), 'file names')
+  for (const [file, wanted] of expected) {
+    const found = actual.get(file)!
+    assertBytes(found.bytes, wanted.bytes, file)
+    assert.equal(found.modified, wanted.modified, file + ': modification time')
+  }
+}
+
 export async function treeOf(directory: string, prefix = ''): Promise<Tree> {
   const result: Tree = new Map()
   let entries
@@ -1014,20 +1082,29 @@ export class Computer {
     assert.ok(result.kind === 'saved', JSON.stringify(result))
     return result.revision
   }
-  addMaterial(name: string, size = 1234) {
+  // Decision 23: make a real format-2 record through import, with its own bytes.
+  async addMaterial(name: string, size = 1234, bytes = Buffer.alloc(size, 0x61)) {
     this.world.tick()
-    const result = this.resources.register(this.deviceId, [
-      { relativePath: name, name, kind: name.endsWith('.pdf') ? 'pdf' : 'audio', size }
-    ])
-    assert.ok(result.kind === 'registered' && result.registered.length === 1)
-    return { ...result.registered[0], assetSize: size }
-  }
-  readTo(resourceId: string, page: number) {
-    this.world.tick()
-    assert.deepEqual(
-      this.reading.savePosition(this.deviceId, resourceId, { kind: 'pdf-page', page }),
-      { kind: 'saved' }
+    const { expectImport, picked, quietProgress, usingFiles } =
+      await import('./library-files-support')
+    const source = await picked(this, name, bytes)
+    const asset = await usingFiles(this, async ({ imports }) =>
+      expectImport(this, await imports.start([{ source }], quietProgress), source, bytes)
     )
+    assert.ok(asset.fingerprint)
+    return { ...asset, edition: asset.fingerprint }
+  }
+  async readTo(resourceId: string, page: number) {
+    this.world.tick()
+    const { usingFiles } = await import('./library-files-support')
+    const asset = this.resources.list().find((one) => one.resourceId === resourceId)
+    assert.ok(asset?.fingerprint)
+    const edition = asset.fingerprint
+    await usingFiles(this, async ({ bridge }) => {
+      assert.deepEqual(await bridge.savePosition(resourceId, { kind: 'pdf-page', page }, edition), {
+        ok: true
+      })
+    })
   }
   addImage(name = 'picture.png'): Record<string, unknown> {
     this.world.tick()
@@ -1075,7 +1152,12 @@ export class Computer {
   // --- what the user sees ------------------------------------------------------
 
   sql<T = Record<string, unknown>>(query: string, ...params: (string | number)[]): T[] {
-    return this.engine.transaction((db) => db.prepare(query).all(...params)) as T[]
+    return this.engine.transaction((db) =>
+      db
+        .prepare(query)
+        .all(...params)
+        .map((row) => ({ ...row }))
+    ) as T[]
   }
 
   // Everything the pages show, and of the records that are not deleted the time and
@@ -1382,7 +1464,7 @@ export async function copyFolder(from: string, to: string) {
 
 let worlds = 0
 export async function withWorld<T>(run: (world: World) => Promise<T>, seed?: number): Promise<T> {
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'lingo-craft-one-folder-'))
+  const directory = await mkdtemp(path.join(await realpath(os.tmpdir()), 'lingo-craft-one-folder-'))
   const world = new World(directory, seed ?? ++worlds)
   try {
     const result = await run(world)

@@ -158,9 +158,13 @@ function fileCalls() {
       'bool __stdcall ReadFile(intptr_t, _Out_ uint8_t *, uint32_t, _Out_ uint32_t *, void *)'
     ),
     info: kernel.func('bool __stdcall GetFileInformationByHandle(intptr_t, _Out_ uint8_t *)'),
+    basic: kernel.func(
+      'bool __stdcall GetFileInformationByHandleEx(intptr_t, int, _Out_ uint8_t *, uint32_t)'
+    ),
+    seek: kernel.func('bool __stdcall SetFilePointerEx(intptr_t, int64_t, void *, uint32_t)'),
     move: kernel.func('bool __stdcall MoveFileExW(str16, str16, uint32_t)'),
     noAccessTime: kernel.func('bool __stdcall SetFileTime(intptr_t, void *, uint8_t *, void *)'),
-    dispose: kernel.func(
+    setInfo: kernel.func(
       'bool __stdcall SetFileInformationByHandle(intptr_t, int, uint8_t *, uint32_t)'
     )
   }
@@ -171,6 +175,87 @@ export function moveNew(source: string, target: string) {
   if (process.platform !== 'win32') return false
   const calls = (nativeFiles ??= fileCalls())
   return calls.move(path.toNamespacedPath(source), path.toNamespacedPath(target), 0)
+}
+// Publication denies both writes and deletion. A response allows the drive to replace
+// the name while continuing to read the old file through this handle.
+export function materialHandle(file: string, publish: boolean) {
+  const calls = (nativeFiles ??= fileCalls())
+  const handle = calls.open(
+    path.toNamespacedPath(file),
+    publish ? 0x80010000 : 0x80000000,
+    publish ? 1 : 5,
+    null,
+    OPEN_EXISTING,
+    0,
+    null
+  )
+  if (Number(handle) === -1) throw Error('Material busy')
+  let closed = false
+  let reading = false
+  function close() {
+    if (closed) return
+    closed = true
+    if (!reading) calls.close(handle)
+  }
+  return {
+    close,
+    stat() {
+      const id = Buffer.alloc(52)
+      const times = Buffer.alloc(40)
+      if (
+        !calls.info(handle, id) ||
+        !calls.basic(handle, 0, times, times.length) ||
+        id.readUInt32LE(0) & 0x10
+      )
+        throw Error('No material file')
+      const pair = (at: number) =>
+        BigInt(id.readUInt32LE(at)) * 0x100000000n + BigInt(id.readUInt32LE(at + 4))
+      const nanos = (at: number) => (times.readBigInt64LE(at) - 116444736000000000n) * 100n
+      return {
+        dev: BigInt(id.readUInt32LE(28)),
+        ino: pair(44),
+        size: pair(32),
+        mtimeNs: nanos(16),
+        ctimeNs: nanos(24)
+      }
+    },
+    rename(target: string) {
+      // FILE_RENAME_INFO starts with zero flags and a null, aligned RootDirectory.
+      const offset = process.arch === 'ia32' ? 8 : 16
+      const name = Buffer.from(path.toNamespacedPath(target), 'utf16le')
+      const data = Buffer.alloc(offset + 4 + name.length + 2)
+      data.writeUInt32LE(name.length, offset)
+      name.copy(data, offset + 4)
+      if (!publish || !calls.setInfo(handle, 3, data, data.length))
+        throw Error('Material rename failed')
+    },
+    seek(start: number) {
+      if (start && !calls.seek(handle, start, null, 0)) throw Error('Seek failed')
+    },
+    async read(length: number) {
+      if (closed || reading) throw Error('Reader unavailable')
+      const data = Buffer.allocUnsafeSlow(Math.min(256 * 1024, length))
+      const count = [0]
+      reading = true
+      try {
+        const ok = await new Promise<boolean>((resolve, reject) => {
+          calls.read.async(
+            handle,
+            data,
+            data.length,
+            count,
+            null,
+            (error: Error | null, success: boolean) => (error ? reject(error) : resolve(success))
+          )
+        })
+        if (!ok || !count[0]) throw Error('Short read')
+        return data.subarray(0, count[0])
+      } finally {
+        reading = false
+        if (closed) calls.close(handle)
+      }
+    }
+  }
 }
 // Keep a compared destination stable until the source handle has closed.
 // GENERIC_READ, FILE_SHARE_READ, OPEN_REPARSE_POINT, as for takeFile below.
@@ -241,7 +326,7 @@ export async function takeFile(
     }
     if (!may(large ? { sha256: hash.digest('hex'), size } : buffer)) return 'kept'
     // FileDispositionInfo
-    return calls.dispose(handle, 4, Buffer.from([1]), 1) ? 'removed' : 'busy'
+    return calls.setInfo(handle, 4, Buffer.from([1]), 1) ? 'removed' : 'busy'
   } finally {
     calls.close(handle)
   }

@@ -9,7 +9,7 @@ import type {
   JapaneseToken
 } from '../../../../shared/contracts/dictionary'
 import type { AskAssistant } from '../../../../shared/contracts/ai'
-import type { ReaderAnchor } from '../../../../shared/contracts/reader'
+import type { OpenSource } from '../../../../shared/contracts/reader'
 import type { useDictionary } from './useDictionary'
 import { DictionaryResults } from './DictionaryResults'
 
@@ -30,7 +30,7 @@ export function DictionaryPanel({
   speak?: (text: string) => React.ReactNode
   askAssistant?: AskAssistant
   // Back to the place in the text the word came from.
-  onOpenSource?: (assetId: string, anchor: ReaderAnchor) => void
+  onOpenSource?: OpenSource
 }): React.JSX.Element {
   const { t } = useI18n()
   const [tokens, setTokens] = useState<readonly JapaneseToken[]>([])
@@ -85,7 +85,17 @@ export function DictionaryPanel({
         <Button
           size="xs"
           variant="ghost"
-          onClick={() => onOpenSource(request.excerpt!.assetId, request.excerpt!.anchor)}
+          onClick={() =>
+            onOpenSource(
+              {
+                kind: 'excerpt',
+                id: request.excerpt!.assetId,
+                assetId: request.excerpt!.assetId,
+                edition: request.excerpt!.edition
+              },
+              request.excerpt!.anchor
+            )
+          }
           data-lookup-back
         >
           <ArrowLeft aria-hidden="true" />

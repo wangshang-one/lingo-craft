@@ -555,39 +555,30 @@ test('I3 serve refuses an altered object on this computer', () =>
     assert.ok(!existsSync(published(root, pic)))
   }))
 
-for (const naming of ['asset-specific', 'legacy']) {
-  for (const shape of ['damaged', 'cut', 'locked']) {
-    for (const folderHasImage of [true, false]) {
-      test(
-        'I14 ' +
-          naming +
-          ' ' +
-          shape +
-          ' object, folder image ' +
-          (folderHasImage ? 'whole' : 'absent'),
-        { skip: shape === 'locked' && process.platform !== 'win32' },
-        () =>
-          withLibrary(async (p, root) => {
-            const pic = await paste(p)
-            const target = published(root, pic)
-            const local = waitingFile(p, pic)
-            const object = naming === 'legacy' ? path.join(objectDir(p), pic.asset.revision) : local
-            if (object !== local) await rename(local, object)
-            if (shape === 'damaged') await writeFile(object, Buffer.alloc(PNG.length, 5))
-            if (shape === 'cut') await writeFile(object, PNG.subarray(0, -1))
-            if (folderHasImage) await put(target, PNG)
-            assert.equal(existsSync(target), folderHasImage)
-            // Ask through the registered reference without a pass that could repair either copy.
-            const check = async () => {
-              const response = await imagesOf(p).service.serve(new Request(pic.url))
-              assert.equal(response.status, folderHasImage ? 200 : shape === 'locked' ? 503 : 422)
-              if (folderHasImage) assert.deepEqual(Buffer.from(await response.arrayBuffer()), PNG)
-            }
-            if (shape === 'locked') await locked(object, check)
-            else await check()
-          })
-      )
-    }
+for (const shape of ['damaged', 'cut', 'locked']) {
+  for (const folderHasImage of [true, false]) {
+    test(
+      'I14 ' + shape + ' object, folder image ' + (folderHasImage ? 'whole' : 'absent'),
+      { skip: shape === 'locked' && process.platform !== 'win32' },
+      () =>
+        withLibrary(async (p, root) => {
+          const pic = await paste(p)
+          const target = published(root, pic)
+          const object = waitingFile(p, pic)
+          if (shape === 'damaged') await writeFile(object, Buffer.alloc(PNG.length, 5))
+          if (shape === 'cut') await writeFile(object, PNG.subarray(0, -1))
+          if (folderHasImage) await put(target, PNG)
+          assert.equal(existsSync(target), folderHasImage)
+          // Ask through the registered reference without a pass that could repair either copy.
+          const check = async () => {
+            const response = await imagesOf(p).service.serve(new Request(pic.url))
+            assert.equal(response.status, folderHasImage ? 200 : shape === 'locked' ? 503 : 422)
+            if (folderHasImage) assert.deepEqual(Buffer.from(await response.arrayBuffer()), PNG)
+          }
+          if (shape === 'locked') await locked(object, check)
+          else await check()
+        })
+    )
   }
 }
 

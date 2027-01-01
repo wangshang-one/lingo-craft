@@ -22,7 +22,7 @@ import { launchDesktop, stageDesktop, trialApp } from './update-desktop-fixture'
 const title = 'Note while receiving an update'
 const body = '最後の入力を保存する'
 const databaseOf = (profile: string, library: string) =>
-  path.join(profile, 'data', 'libraries', library, 'library.sqlite')
+  path.join(profile, 'data', 'vaults', library, 'library.sqlite')
 
 function savedBody(database: string) {
   const db = new DatabaseSync(database, { readOnly: true })

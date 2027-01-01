@@ -547,7 +547,7 @@ export function picturePhases(t: Tools): Record<string, () => Promise<void>> {
       const { file } = remote(bytes)
       const libraryPage = async () => {
         await press('[data-library-navigation-page]')
-        await shown('[data-library-choose]')
+        await shown('.library-page')
       }
       const oneSentence = async () => {
         await statement(1, 0)
@@ -589,7 +589,7 @@ export function picturePhases(t: Tools): Record<string, () => Promise<void>> {
         await pass()
         assert.equal((await t.status()).gone?.count, 1)
         await oneSentence()
-        assert.ok(await has('[data-library-choose]'), 'the library page is still open')
+        await shown('.library-page')
         const finding = (await t.status()).gone
         assert.ok(finding)
         for (const args of [[0], [1.5], [-1], ['1'], []]) {

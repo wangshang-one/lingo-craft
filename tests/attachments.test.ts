@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { mkdtemp, rm, mkdir, writeFile, readdir, access } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
@@ -133,14 +134,16 @@ test('N2 immutable image publication, fixed references, a legacy copy and empty-
       await writeFile(path.join(target, 'objects', first.revision), PNG)
       const destination = path.join(directory, 'restored')
       assert.equal(await restoreCopy(target, destination), engine.status.libraryId)
+      const file = path.join(
+        destination,
+        'data',
+        'vaults',
+        engine.status.libraryId,
+        'library.sqlite'
+      )
+      assert.ok(existsSync(file), 'the complete copy is published under data/vaults')
       const restored = await openEngine({
-        file: path.join(
-          destination,
-          'data',
-          'libraries',
-          engine.status.libraryId,
-          'library.sqlite'
-        ),
+        file,
         backupDirectory: path.join(destination, 'backups'),
         deviceId: randomUUID()
       })

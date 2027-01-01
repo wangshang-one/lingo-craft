@@ -14,12 +14,7 @@ type TextAnchor = Extract<ReaderAnchor, { kind: 'pdf-text' }>
 
 const LOOKUP_ENTRIES = 5
 
-export interface ReaderSource {
-  readonly resourceId: string
-  readonly assetId: string
-  readonly size: number
-  readonly name?: string
-}
+export type ReaderSource = import('../../../../shared/contracts/reader').ReaderResource
 
 type Lookup =
   | { readonly kind: 'loading' }
@@ -65,7 +60,7 @@ export function SelectionTools({
   const excerpt: ExcerptInput = {
     resourceId: source.resourceId,
     assetId: source.assetId,
-    assetSize: source.size,
+    edition: source.edition,
     anchor
   }
 
@@ -208,7 +203,7 @@ export function SelectionTools({
               source: {
                 resourceId: source.resourceId,
                 assetId: source.assetId,
-                assetSize: source.size,
+                edition: source.edition,
                 anchor,
                 ...(source.name ? { name: source.name } : {})
               }
@@ -234,7 +229,7 @@ export function SelectionTools({
                     source: {
                       resourceId: source.resourceId,
                       assetId: source.assetId,
-                      assetSize: source.size
+                      edition: source.edition
                     }
                   })
                   onClose()

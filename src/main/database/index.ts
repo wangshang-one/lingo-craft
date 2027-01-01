@@ -1,3 +1,4 @@
+export type { PendingFile } from './material'
 export type { RecordingInfo } from './recordings'
 import { emptyMain } from './connection'
 import { Worker } from 'node:worker_threads'
@@ -63,10 +64,9 @@ const savesRecord = {
   'notes.seen': true,
   'notes.editing': false,
   'notes.clearEditors': false,
-  'resources.register': true,
   'resources.list': false,
-  'resources.check': false,
-  'resources.relocate': true,
+  'material.state': false,
+  'material.change': true,
   'resources.find': false,
   'reader.position': false,
   'reader.savePosition': true,

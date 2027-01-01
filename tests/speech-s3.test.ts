@@ -4,12 +4,10 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm, readdir } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { lineText, placeOf, put, readPart } from './folder-support'
+import { lineText, placeOf, put, readPart, withWorld } from './folder-support'
 import { sharedFolder } from './shared-folder'
 import { openEngine } from '../src/main/database/connection'
 import { migrations } from '../src/main/database/migrations'
-import { createResourceStore } from '../src/main/database/resources'
-import { createResourceOperations } from '../src/main/use-cases/resources'
 import { createSpeakingStore } from '../src/main/database/speaking'
 import { createSpeakingOperations, parseSpeakingSource } from '../src/main/use-cases/speaking'
 import { wav } from './folder-app-wav'
@@ -31,80 +29,57 @@ const makeOps = (engine: Awaited<ReturnType<typeof openEngine>>) =>
   })
 
 test('S3 freezes a validated PDF source, rejects changed request intent, and syncs origin without audio', () =>
-  fixture(async (root) => {
-    const a = await openEngine({
-      file: path.join(root, 'a.sqlite'),
-      backupDirectory: path.join(root, 'backup-a'),
-      deviceId: randomUUID()
-    })
-    const b = await openEngine({
-      file: path.join(root, 'b.sqlite'),
-      backupDirectory: path.join(root, 'backup-b'),
-      deviceId: randomUUID(),
-      newLibraryId: a.status.libraryId
-    })
-    try {
-      const resources = createResourceOperations({
-        store: createResourceStore(a),
-        newId: randomUUID,
-        now: () => new Date()
-      })
-      const registration = resources.register(a.status.deviceId, [
-        { relativePath: 'made.pdf', name: 'made.pdf', kind: 'pdf', size: 1234 }
-      ])
-      assert.equal(registration.kind, 'registered')
-      if (registration.kind !== 'registered') throw new Error('fixture')
-      const origin = {
-        resourceId: registration.registered[0].resourceId,
-        assetId: registration.registered[0].assetId,
-        assetSize: 1234,
-        name: '自制资料.pdf',
-        anchor: {
-          kind: 'pdf-text' as const,
-          page: 3,
-          pageLabel: '1',
-          text: '日本語の文。',
-          rects: [[0.1, 0.2, 0.4, 0.1] as const]
-        }
+  withWorld(async (world) => {
+    const local = await world.computer('A')
+    const a = local.engine
+    const b = (await world.join(local, 'B')).engine
+    const asset = await local.addMaterial('speaking-source.pdf')
+    const root = world.directory
+    const origin = {
+      resourceId: asset.resourceId,
+      assetId: asset.assetId,
+      edition: asset.edition,
+      name: '自制资料.pdf',
+      anchor: {
+        kind: 'pdf-text' as const,
+        page: 3,
+        pageLabel: '1',
+        text: '日本語の文。',
+        rects: [[0.1, 0.2, 0.4, 0.1] as const]
       }
-      const ops = makeOps(a),
-        id = randomUUID(),
-        input = {
-          id,
-          text: origin.anchor.text,
-          language: 'ja-JP',
-          durationMs: 1200,
-          digest: createHash('sha256').update(wav()).digest('hex'),
-          source: origin
-        }
-      assert.equal(
-        ops.begin(a.status.deviceId, { ...input, source: { ...origin, assetId: randomUUID() } })
-          .kind,
-        'rejected'
-      )
-      assert.equal(ops.begin(a.status.deviceId, input).kind, 'created')
-      assert.equal(ops.begin(a.status.deviceId, input).kind, 'exists')
-      assert.equal(ops.begin(a.status.deviceId, { ...input, text: '別の文。' }).kind, 'rejected')
-      assert.equal(
-        ops.begin(a.status.deviceId, { ...input, source: { ...origin, name: 'another name' } })
-          .kind,
-        'rejected'
-      )
-      assert.equal(ops.begin(a.status.deviceId, { ...input, durationMs: 1500 }).kind, 'rejected')
-      const { pass } = sharedFolder(root)
-      await pass(a)
-      await pass(b)
-      assert.deepEqual(makeOps(b).get(id)?.source, origin)
-      assert.equal(makeOps(b).get(id)?.status, 'pending')
-      assert.ok(!(await readdir(root)).includes('recordings'))
-      assert.equal(
-        parseSpeakingSource({ ...origin, anchor: { ...origin.anchor, text: 'x'.repeat(501) } }),
-        null
-      )
-    } finally {
-      a.close()
-      b.close()
     }
+    const ops = makeOps(a),
+      id = randomUUID(),
+      input = {
+        id,
+        text: origin.anchor.text,
+        language: 'ja-JP',
+        durationMs: 1200,
+        digest: createHash('sha256').update(wav()).digest('hex'),
+        source: origin
+      }
+    assert.equal(
+      ops.begin(a.status.deviceId, { ...input, source: { ...origin, assetId: randomUUID() } }).kind,
+      'rejected'
+    )
+    assert.equal(ops.begin(a.status.deviceId, input).kind, 'created')
+    assert.equal(ops.begin(a.status.deviceId, input).kind, 'exists')
+    assert.equal(ops.begin(a.status.deviceId, { ...input, text: '別の文。' }).kind, 'rejected')
+    assert.equal(
+      ops.begin(a.status.deviceId, { ...input, source: { ...origin, name: 'another name' } }).kind,
+      'rejected'
+    )
+    assert.equal(ops.begin(a.status.deviceId, { ...input, durationMs: 1500 }).kind, 'rejected')
+    const { pass } = sharedFolder(root)
+    await pass(a)
+    await pass(b)
+    assert.deepEqual(makeOps(b).get(id)?.source, origin)
+    assert.equal(makeOps(b).get(id)?.status, 'pending')
+    assert.ok(!(await readdir(root)).includes('recordings'))
+    assert.equal(
+      parseSpeakingSource({ ...origin, anchor: { ...origin.anchor, text: 'x'.repeat(501) } }),
+      null
+    )
   }))
 test('S3 upgrades an existing format-14 library, preserving old unsourced attempts and refusing old writers', () =>
   fixture(async (root) => {

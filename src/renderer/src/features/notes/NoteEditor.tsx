@@ -63,10 +63,7 @@ export function NoteEditor({
   registerRemove?(remove: (() => Promise<void>) | null): void
   onDeleted(): void
   navigating?: boolean
-  onOpenSource?(
-    assetId: string,
-    anchor: import('../../../../shared/contracts/reader').ReaderAnchor
-  ): void
+  onOpenSource?: import('../../../../shared/contracts/reader').OpenSource
 }): React.JSX.Element {
   const { t } = useI18n()
   const committed = useRef(onCommitted)
@@ -196,7 +193,10 @@ export function NoteEditor({
         session.update({ ...session.current(), bodyJson })
         schedule()
       },
-      onOpenSource
+      onOpenSource: onOpenSource
+        ? (ref, anchor) =>
+            onOpenSource({ ...ref, id: session.snapshot().noteId ?? ref.assetId }, anchor)
+        : undefined
     })
     editorRef.current = editor
     registerGuard(async () => {

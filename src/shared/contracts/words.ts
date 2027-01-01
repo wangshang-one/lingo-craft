@@ -32,7 +32,7 @@ export interface ExcerptInput {
   readonly resourceId: string
   readonly assetId: string
   // Size of the file when the excerpt was taken: the version check (0083).
-  readonly assetSize: number
+  readonly edition: string
   // A text selection in a PDF; the selected text is part of the anchor.
   readonly anchor: Extract<ReaderAnchor, { kind: 'pdf-text' }>
 }
@@ -130,7 +130,7 @@ export interface ExcerptView {
   // From the registration, when the resource is known on this computer.
   readonly resourceName: string | null
   // False when the file's size differs from when the excerpt was taken.
-  readonly sameVersion: boolean | null
+  readonly edition: string
 }
 
 export interface WordDetail {

@@ -169,7 +169,7 @@ export function noteFragment(options: {
     const content: NoteInline[] = [
       { type: 'text', text: `${options.sourceLabel}${ctx.text.slice(0, 2000)} ` }
     ]
-    if (ctx.kind === 'selection' && ctx.source && ctx.anchor?.kind === 'pdf-text') {
+    if (ctx.kind === 'selection' && ctx.source?.edition && ctx.anchor?.kind === 'pdf-text') {
       const source: NoteSourceReference = {
         target: {
           libraryId: options.libraryId,
@@ -178,7 +178,7 @@ export function noteFragment(options: {
           mode: 'fixed',
           revision: ctx.source.assetId
         },
-        carrierRevision: `size:${ctx.source.assetSize}`,
+        carrierRevision: `sha256:${ctx.source.edition}`,
         locator: {
           kind: 'pdf',
           pageIndex: ctx.anchor.page - 1,

@@ -49,13 +49,15 @@ export interface Orders {
   readonly pipe?: string
   // Read beside everything else: such a call too, which only keeps the thread from ending.
   readonly keep?: string
+  readonly auditPaths?: readonly string[]
   // The thread ends itself (only to clean up).
   readonly end: boolean
 }
 export interface Seen {
   readonly when: 'before' | 'after' | 'returned' | 'resumed' | 'failed' | 'opened' | 'stands'
-  readonly what: Call | 'thread'
+  readonly what: Call | 'thread' | 'filesystem'
   readonly file: string
+  readonly operation?: string
 }
 
 const HEAD = 32

@@ -1,19 +1,25 @@
 import assert from 'node:assert/strict'
-import { utimes } from 'node:fs/promises'
+import { rm, utimes } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { createDiskFiles } from '../src/main/folder'
 import { PNG } from './folder-app-images'
-import { latest, lineText, put, withWorld } from './folder-support'
+import {
+  assertFileBytes as unchanged,
+  assertBytes,
+  latest,
+  lineText,
+  put,
+  withWorld
+} from './folder-support'
 import {
   bytesAt,
   confirmedDrive,
   digestOfBytes,
   folderPath,
   libraryAt,
-  marker,
-  unchanged
+  marker
 } from './library-support'
 import { mp3 } from './read-aloud-fixture'
 
@@ -39,7 +45,7 @@ for (const area of ['dictionaries', 'files/pdf'])
       await unchanged(young, 'young')
       await unchanged(unknown, 'unknown')
       await unchanged(finished, 'finished')
-      assert.equal(await bytesAt(stale), null, 'stale transfer temporary in ' + area + ' must go')
+      assertBytes(await bytesAt(stale), null, 'stale transfer temporary in ' + area + ' must go')
     })
   )
 
@@ -50,10 +56,12 @@ for (const situation of ['matching record', 'different target bytes', 'no record
       const old = path.join(world.directory, 'former')
       await marker(old, a.libraryId, 2)
       const bytes = Buffer.from('%PDF-1.7 former original')
-      const record = situation === 'no record' ? null : a.addMaterial('資料.pdf', bytes.length)
-      const name = `files/pdf/${record?.assetId ?? world.newId()}/資料.pdf`
+      const record =
+        situation === 'no record' ? null : await a.addMaterial('material.pdf', bytes.length, bytes)
+      const name = record?.relativePath ?? 'files/pdf/' + world.newId() + '/material.pdf'
       const source = folderPath(old, name)
       const target = a.part(name)
+      if (record) await rm(target)
       if (record) {
         await a.pass(full)
         const original = latest((await a.content()).lines, 'asset', record.assetId)!
@@ -64,7 +72,7 @@ for (const situation of ['matching record', 'different target bytes', 'no record
             ...original,
             time: world.iso(1000),
             change: world.newId(),
-            data: { ...original.data, relativePath: name, fingerprint: digestOfBytes(bytes) }
+            data: original.data
           }) + '\n'
         )
       }
@@ -74,7 +82,7 @@ for (const situation of ['matching record', 'different target bytes', 'no record
       const report = await libraryAt(a, [old], confirmedDrive).pass(full)
       if (situation === 'matching record') {
         await unchanged(target, bytes)
-        assert.equal(
+        assertBytes(
           await bytesAt(source),
           null,
           'the carried PDF was read back before the source went'
@@ -87,7 +95,7 @@ for (const situation of ['matching record', 'different target bytes', 'no record
             report.skipped.some(({ file, reason }) => file === target && reason === 'damaged'),
             'the competing target was reported'
           )
-        } else assert.equal(await bytesAt(target), null)
+        } else assertBytes(await bytesAt(target), null)
       }
     })
   )
@@ -126,7 +134,7 @@ test(
         async take(file, may) {
           const expected = bySource.get(file)
           assert.ok(expected, 'only the three anonymous content files may be taken: ' + file)
-          assert.deepEqual(readFileSync(a.part(expected.name)), expected.bytes)
+          assertBytes(readFileSync(a.part(expected.name)), expected.bytes)
           const result = await disk.take(file, may)
           if (result === 'removed') taken.add(file)
           return result
@@ -141,7 +149,7 @@ test(
       await unchanged(logPath, log)
       for (const [name, bytes] of content) {
         await unchanged(a.part(name), bytes)
-        assert.equal(await bytesAt(b.part(name)), null)
+        assertBytes(await bytesAt(b.part(name)), null)
       }
     })
 )

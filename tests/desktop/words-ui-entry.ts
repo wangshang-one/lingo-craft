@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { startDesktop } from '../../src/main/bootstrap'
 import { click, closeFolderTip, hearPages, recordClosingQuestions } from './ui'
+import { chooseImportFiles, mediaOpener, originalMaterial } from './material-page-contract'
 import { createFakeOpenAi } from './fake-openai'
 import { verifyAssistant } from './assistant'
 import { verifyWebSearch } from './web-search'
@@ -127,6 +128,7 @@ app
     })
     const window = await startDesktop({
       show: false,
+      pickFiles: async () => [originalMaterial(target, '第一课/课本.pdf')],
       fetchPack: async () => {
         const body = readFileSync(source)
         return new Response(body, { headers: { 'content-length': String(body.length) } })
@@ -177,10 +179,8 @@ app
 
     // 2. Register and open the PDF, go to page 3.
     await click(window, '[data-library-navigation-page]')
-    await waitFor(window, `!!document.querySelector('[data-register-all]')`)
-    await click(window, '[data-register-all]')
-    await waitFor(window, `!!document.querySelector('[data-open-resource="第一课/课本.pdf"]')`)
-    await click(window, '[data-open-resource="第一课/课本.pdf"]')
+    await chooseImportFiles(window)
+    await click(window, await mediaOpener(window, '课本.pdf'))
     // Wait until the PDF is loaded (the reader ignores page jumps before that).
     await waitFor(
       window,

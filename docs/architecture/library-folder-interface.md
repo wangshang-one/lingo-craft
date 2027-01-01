@@ -1,6 +1,6 @@
 # The library folder, package 1: interface and rules
 
-For decisions 1 to 14, 21 and 22 of [the design](library-folder.md), which prevails. What the [interface of the one folder](one-folder-interface.md) says of records, notes, passes and tables goes on to hold, with the changes named here. Critical.
+For decisions 1 to 11, 21 and 22 of [the design](library-folder.md), which prevails. What the [interface of the one folder](one-folder-interface.md) says of records, notes, passes and tables goes on to hold, with the changes named here. Critical.
 
 ## The layout: `src/main/folder/layout.ts`
 
@@ -43,33 +43,26 @@ An input of the library whose `library` is missing or another one is **foreign**
 `inspectVault` gives for a whole `vault.json`:
 
 - layout 2 with our library: `ours`; with another: `other`; above 2: `newer`.
-- layout 1 with our library: `{ kind: 'older' }`, with another `{ kind: 'other', libraryId, older: true }`.
+- layout 1, of any library: `{ kind: 'older' }`. Nothing is read, written or removed there, and it is never opened: an offer for it is `{ kind: 'refused', state: 'older' }`, and the page shows the sentence of decision 11.
 
-In `older`, a pass writes, takes in and removes nothing, as in every state but `ours`.
+The marker is looked at for its layout before its id, so an old library of another id is `older` too. A folder inside a `Lingo Craft` whose marker has layout 1 is refused with `older` as well.
 
-```ts
-export function convertVault(files: FolderFiles, root: string, library: string): Promise<boolean>
-```
-
-Only from `older`, looked at once more directly before: the marker is replaced whole by `{"layout":2,"library":"<id>"}`, flushed and read back. True if the state is `ours` afterwards, also when another computer was first. `startVault` and `putVaultBack` write layout 2; `putVaultBack` never where a marker of layout 1 lies.
-
-`FolderApp` gets `convert(): Promise<'done' | 'refused' | 'failed'>`. It is called by an act of the user alone; then a full pass is asked for. `status().state` can be `older`. An offer for a folder with layout 1 is `open`, as today; after opening, the state is `older` and the page asks. `mayWrite()` is null in `older`. The page of package 1 shows the question of decision 11 with both buttons where the state of the folder stands and once at the start as the other questions of the folder; "以后再说" closes it until the next start.
+`folder.json` of format 1 is read as no choice. The databases lie in `data/vaults/<id>/`; nothing opens, lists, copies or cleans `data/libraries/`.
 
 ## Former places
 
 ```ts
 export interface Former {
-  readonly base: string // the folder that holds notes/, records/ or the folders of layout 2: absolute
-  readonly layout: 1 | 2
+  readonly base: string // absolute
 }
 createFolder({ ...as before, former?: readonly string[], drive?: DriveSystem | null })
 ```
 
-`former` are roots from `folder.json` (`<root>/Lingo Craft` in them): each counts for what lies directly in it (layout 2) and for its `<library>/` (layout 1). `Lingo Craft/<library>/` in the present root is always one, without being named.
+`former` are roots from `folder.json` (`<root>/Lingo Craft` in them): each counts for what lies directly in it.
 
-- **Texts and logs.** Read as the library is, by the same reader, in the same pass and the same settlement, before anything is written. In layout 1 (`records/<any>/*.jsonl`, `notes/<note>/*.json`) a line needs no `library`; one that names another is foreign. In layout 2 it has to name ours. An input from a former place is never in `present`, `names`, `observed` or `proof`, its path is never written to, and its `.~….tmp` files are not cleaned. An unreadable former place makes the pass incomplete for everything that needs "complete", with the reason `unopened`.
-- **Whose it is** (decision 7): the marker in the `Lingo Craft` of that root, read at each pass. Another library in layout 2 or 1: the whole root is left alone, but for the folder `<library>/` with our id. No marker: as the design says.
-- **Files with content.** `src/main/folder/carry.ts`. From layout 1 `images/`, `recordings/`, `recordings/kept/`, `speech/` (to `read-aloud/`), `dictionaries/<id>/`; from layout 2 the same names as in the library, and `files/`. Only names that the program writes. What they are checked against: the digest in the name, or the record (a recording). One whose content does not fit stays, with the reason `damaged`. A recording whose record is not here yet, or is held, waits. It does not read a file again in each pass whose size, time and number of the file system are as at the last comparison in this run of the program.
+- **Texts and logs.** Read as the library is, by the same reader, in the same pass and the same settlement, before anything is written. A line has to name our library. An input from a former place is never in `present`, `names`, `observed` or `proof`, its path is never written to, and its `.~….tmp` files are not cleaned. An unreadable former place makes the pass incomplete for everything that needs "complete", with the reason `unopened`.
+- **Whose it is** (decision 7): the marker in the `Lingo Craft` of that root, read at each pass. Another library, or a marker of layout 1: the whole root is left alone. No marker: as the design says.
+- **Files with content.** `src/main/folder/carry.ts`. The same names as in the library, `files/` included. Only names that the program writes. What they are checked against: the digest in the name, or the record (a recording). One whose content does not fit stays, with the reason `damaged`. A recording whose record is not here yet, or is held, waits. It does not read a file again in each pass whose size, time and number of the file system are as at the last comparison in this run of the program.
 - **What is not carried, because the store has let it go:** a recording whose name is marked as expired, one that is not kept any more by the rules of [recordings](one-folder-audio.md); the files of a dictionary that is deleted for good. Their source goes like one that was carried.
 
 ```ts
@@ -93,7 +86,7 @@ take(
 
 A log that stays "in sync" with changed bytes, because the program ended or failed between an append and telling Windows of it ([sent](one-folder-sent.md), decision 6), would never be confirmed when nothing is appended to it any more. So for a log of the library, whatever computer it names, that a source waits for and that is `unconfirmed`, a full pass tells Windows once more (`appended`, which does nothing in any other state). Only a later `confirmed` of the version that was verified counts.
 
-Then empty folders of the former place go (`rmdir`, which fails when something is there), from below, never the root the user chose. The marker of a former place in layout 2 goes only by a move (package 3).
+Then empty folders of the former place go (`rmdir`, which fails when something is there), from below, never the root the user chose. The marker of a former place goes only by a move (package 3).
 
 `PassReport` gets
 
@@ -104,11 +97,11 @@ readonly foreign: number // files of the library folder with something of anothe
 
 ## The choice of the folder
 
-`folder.json` has `former: { root, library }[]` (an entry of format 1 has none). `FolderApp.former()` gives the roots of the open library. Every change of root or library notes the pair that is left, each once, and drops the pair that is opened. `look(waiting?, find?)`: with `find` the pick is for the open library, which is missing, and another one gives `{ kind: 'refused', state: 'other' }`; without it another library is offered as today. The page calls it with `find` from "选择" beside "找不到资料库。" and without it from "改用别的资料库".
+`folder.json` has `former: { root, library }[]`. `FolderApp.former()` gives the roots of the open library. Every change of root or library notes the pair that is left, each once, and drops the pair that is opened. `look(waiting?, find?)`: with `find` the pick is for the open library, which is missing, and another one gives `{ kind: 'refused', state: 'other' }`; without it another library is offered as today. The page calls it with `find` from "选择" beside "找不到资料库。" and without it from "改用别的资料库".
 
 ## Who else builds paths
 
-The dictionaries (`dictionaries/service.ts`), the recordings that are played (`speech`), the space that read-aloud takes, and the drive use `libraryRoot` and the names above. Nobody builds a path with the id of the library but the reader of former places.
+The dictionaries (`dictionaries/service.ts`), the recordings that are played (`speech`), the space that read-aloud takes, and the drive use `libraryRoot` and the names above. Nobody builds a path in the folder with the id of the library.
 
 A file with content that lies in a former place and not yet in the library is there for the user: an image, a recording, read-aloud audio and a dictionary are found in the library first and then in the former places. Their readers share one function:
 
@@ -116,7 +109,6 @@ A file with content that lies in a former place and not yet in the library is th
 // src/main/folder/places.ts
 export interface Place {
   readonly base: string // absolute
-  readonly layout: 1 | 2
 }
 export function placesOf(
   root: string,
@@ -126,11 +118,11 @@ export function placesOf(
 export function contentFolder(
   place: Place,
   home: 'images' | 'recordings' | 'read-aloud' | 'dictionaries'
-): string // absolute; 'speech' in layout 1
+): string // absolute
 ```
 
-`placesOf` gives the places that are ours by their marker (decision 7), the library first; in the state `older` the library (something of layout 2 can lie there when an old marker has come back) and the folder `<library>/` too, so that before "开始" and after "以后再说" images, recordings and dictionaries can still be opened. Nothing is written there. A former place without a marker that names this library is not among them. The readers go on checking every file by its digest or record, and look at the marker again before they say that something is not there. `createAttachments`, `createAudio` and the dictionaries get, beside the root, `former?: () => Promise<readonly string[]>`. A dictionary is opened from the first place that has all its files. While its files are spread over two places, each is taken from the first place that has it.
+`placesOf` gives the places that are ours by their marker (decision 7), the library first. A former place without a marker that names this library is not among them. The readers go on checking every file by its digest or record, and look at the marker again before they say that something is not there. `createAttachments`, `createAudio` and the dictionaries get, beside the root, `former?: () => Promise<readonly string[]>`. A dictionary is opened from the first place that has all its files. While its files are spread over two places, each is taken from the first place that has it.
 
 ## Tests
 
-`placeOf` and `readPart` of `tests/folder-support.ts` follow the new layout; cases that hold for both layouts are not written twice. The helpers write foreign files from the text of these pages with code of their own, as before. The cases are those under "Layout", "From layout 1", "Former places" and "The other computer" of the design; the faults it names are found.
+`placeOf` and `readPart` of `tests/folder-support.ts` follow the layout. The helpers write foreign files from the text of these pages with code of their own, as before. The cases are those under "Layout", "An older library", "Former places" and "The other computer" of the design; the faults it names are found.

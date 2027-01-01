@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { test } from 'node:test'
-import { convertVault, createDiskFiles } from '../src/main/folder'
 import { recordingStore } from '../src/main/database/recordings'
 import { Program, query, until, withLibrary, type Page } from './folder-app-support'
 import { PNG } from './folder-app-images'
@@ -32,19 +31,9 @@ import {
   waiting,
   wish
 } from './recording-support'
-import {
-  bytesAt,
-  digestOfBytes,
-  folderPath,
-  legacyLine,
-  legacyNote,
-  legacyPath,
-  libraryAt,
-  marker,
-  unchanged
-} from './library-support'
+import { bytesAt, digestOfBytes, folderPath, libraryAt, marker, unchanged } from './library-support'
 
-test('LF1 peer: an answer already acknowledged locally, both texts and an unsent kept WAV reach the converted library', () =>
+test('LF1 peer: an answer already acknowledged locally, both texts and a kept WAV reach the other computer on the current layout', () =>
   withWorld(async (world) => {
     const { a, b } = await world.pair()
     const shared = a.createNote('同じノート', '共通')
@@ -67,58 +56,8 @@ test('LF1 peer: an answer already acknowledged locally, both texts and an unsent
     const keep = latest(bData.lines, 'recording-keep', attempt)!
     assert.ok(said && keep)
 
-    for (const side of [a, b]) {
-      const content = await side.content()
-      for (const note of content.notes)
-        await put(legacyPath(side.root, a.libraryId, note.file), legacyNote(note))
-      const grouped = new Map<string, string[]>()
-      for (const row of content.lines) {
-        if (row.change === said.change) continue
-        const file = `records/${side.id}/${row.time.slice(0, 7)}.jsonl`
-        const selected = grouped.get(file) ?? []
-        selected.push(legacyLine(row))
-        grouped.set(file, selected)
-      }
-      for (const [file, lines] of grouped)
-        await put(legacyPath(side.root, a.libraryId, file), lines.join('\n') + '\n')
-      for (const name of ['notes', 'learning', 'settings'])
-        await rm(side.part(name), { recursive: true, force: true })
-      await marker(side.root, a.libraryId, 1)
-    }
-    assert.ok(!(await b.content()).lines.some(({ change }) => change === said.change))
     const kept = placement(attempt, keep.change, true)
-    await put(legacyPath(b.root, a.libraryId, kept), wav())
-    const image = `images/${digestOfBytes(PNG)}.png`
-    const imageRecord = {
-      kind: 'managed-asset',
-      id: world.newId(),
-      change: world.newId(),
-      time: world.iso(),
-      data: {
-        revision: digestOfBytes(PNG),
-        mime: 'image/png',
-        size: PNG.length,
-        width: 1,
-        height: 1,
-        name: '図.png'
-      }
-    }
-    await put(
-      legacyPath(b.root, a.libraryId, 'records/late/image.jsonl'),
-      legacyLine(imageRecord) + '\n'
-    )
-    await Promise.all(
-      [a, b].map(async (side) =>
-        assert.equal(await convertVault(createDiskFiles(), side.root, a.libraryId), true)
-      )
-    )
-    await Promise.all([libraryAt(a).pass({ full: true }), libraryAt(b).pass({ full: true })])
-    const exported = latest((await b.content()).lines, 'review-event', answer.eventId)
-    assert.ok(exported)
-    assert.equal(exported.raw, said.raw)
-    await unchanged(b.part(kept), wav())
-    // The drive can bring old-layout bytes even after both markers changed.
-    await put(legacyPath(b.root, a.libraryId, image), PNG)
+    await put(b.part(kept), wav())
     await copyFolder(b.root, a.root)
     const pass = libraryAt(a)
     await pass.pass({ full: true })
@@ -127,7 +66,6 @@ test('LF1 peer: an answer already acknowledged locally, both texts and an unsent
     assert.equal(a.answersCounted(), 1)
     assert.equal(latest((await a.content()).lines, 'review-event', answer.eventId)?.raw, said.raw)
     await unchanged(a.part(kept), wav())
-    await unchanged(a.part(image), PNG)
   }))
 
 for (const oldPlace of ['empty', 'half emptied', 'drive gone'] as const)
@@ -295,74 +233,13 @@ for (const where of ['its previous root', 'a new root'])
       )
     }))
 
-test('LF1 peer: FolderApp opens layout 1 read-only until the user converts', () =>
-  withLibrary(async (a, current, library) => {
-    const old = await a.folder('legacy folder')
-    await marker(old, library, 1)
-    const text = {
-      id: '00000000-0000-4000-a000-000000000012',
-      counts: { '00000000-0000-4000-a000-000000000013': 1 },
-      title: '旧構成',
-      body: bodyOf('変換を待つ本文'),
-      savedAt: a.clock.now().toISOString()
-    }
-    await put(legacyPath(old, library, `notes/${text.id}/older.json`), legacyNote(text))
-    const b = new Program(a.directory, path.join(a.directory, 'legacy profile'))
-    try {
-      await b.start()
-      await b.choose(old)
-      await b.close()
-      await put(b.recordFile, JSON.stringify({ format: 1, root: old, library }))
-      await b.open()
-      assert.equal((await b.app.status()).state, 'older')
-      assert.equal(await b.app.mayWrite(), null)
-      assert.deepEqual(await b.texts(), [])
-      const before = printOf(await treeOf(old), true)
-      await b.note('端末', '待つ間のノート')
-      assert.equal((await b.pass('full')).state, 'older')
-      assert.deepEqual(printOf(await treeOf(old), true), before)
-      assert.equal(await b.app.convert(), 'done')
-      await b.sent()
-      assert.deepEqual(await b.texts(), ['変換を待つ本文', '待つ間のノート'].sort())
-      assert.equal(await b.app.mayWrite(), old)
-      assert.equal(await a.app.mayWrite(), current)
-    } finally {
-      if (b.app && !b.ended) await b.close()
-      await b.clean()
-    }
-  }))
-
-test('LF1 peer: an image and recording created in older wait locally until convert publishes them', () =>
-  withLibrary(async (p, root, library) => {
-    await marker(root, library, 1)
-    assert.equal((await p.pass('full')).state, 'older')
-    const before = printOf(await treeOf(root), true)
-    const picture = await paste(p)
-    await savePicture(p, picture)
-    const speech = speechOf(p)
-    const recording = sample(23)
-    await configure(speech)
-    await assessed(speech, recording)
-    const localImage = waitingFile(p, picture)
-    const localRecording = waiting(p, recording.requestId)
-    const remoteImage = published(root, picture)
-    const remoteRecording = folderPath(root, initial(recording.requestId))
-    assert.equal((await p.pass('full')).state, 'older')
-    await unchanged(localImage, PNG)
-    await unchanged(localRecording, recording.audio)
-    assert.equal(await bytesAt(remoteImage), null)
-    assert.equal(await bytesAt(remoteRecording), null)
-    assert.deepEqual(printOf(await treeOf(root), true), before)
-    assert.equal(await p.app.convert(), 'done')
-    await p.sent()
-    await unchanged(remoteImage, PNG)
-    await unchanged(remoteRecording, recording.audio)
-    assert.equal(await bytesAt(localImage), null)
-    assert.equal(await bytesAt(localRecording), null)
-  }))
-
-test('LF1 peer: on the first converted pass only a truly missing image is reported gone', () =>
-  withLibrary(async (p, root, library) => {
+test('LF1 peer: the first full pass with a former location reports only the image absent from both places', () =>
+  withLibrary(async (p, old, library) => {
+    const current = await p.folder('current library')
+    await marker(current, library, 2)
+    // Register the former location before removing any of the test content.
+    await p.choose(current)
+    assert.deepEqual(await p.app.former(), [old])
     await paste(p)
     const missing = await paste(p, png(92))
     const speech = speechOf(p)
@@ -374,53 +251,43 @@ test('LF1 peer: on the first converted pass only a truly missing image is report
     await p.sent()
     await wish(p, kept.requestId, true, null)
     await p.sent()
-    const keep = await line(root, kept.requestId, 'recording-keep')
+    const keep = await line(current, kept.requestId, 'recording-keep')
     const present = [
       [`images/${digestOfBytes(PNG)}.png`, PNG],
       [initial(ordinary.requestId), ordinary.audio],
       [placement(kept.requestId, keep.change, true), kept.audio]
     ] as const
     assert.equal((await p.app.status()).gone, null)
-    await marker(root, library, 1)
-    assert.equal((await p.pass('full')).state, 'older')
-    // Keeping can leave a plain copy behind. The kept recording, too, must
-    // have no usable WAV outside the legacy subtree when the pass starts.
-    await rm(folderPath(root, initial(kept.requestId)), { force: true })
     assert.equal(await bytesAt(waiting(p, kept.requestId)), null)
     assert.equal(await bytesAt(waiting(p, ordinary.requestId)), null)
+    await p.close()
+    await rm(folderPath(current, initial(kept.requestId)), { force: true })
     for (const [name, bytes] of present) {
-      await unchanged(folderPath(root, name), bytes)
-      await put(legacyPath(root, library, name), bytes)
-      await rm(folderPath(root, name))
+      await unchanged(folderPath(current, name), bytes)
+      await put(folderPath(old, name), bytes)
+      await rm(folderPath(current, name))
     }
-    await unchanged(published(root, missing), png(92))
-    await rm(published(root, missing))
-    const before = p.messages.length
-    assert.equal(await p.app.convert(), 'done')
-    const convertedPass = () =>
-      p.messages.slice(before).find(({ status }) => status.state === 'ours' && !status.running)
-    await until('first converted pass', () => !!convertedPass())
-    const converted = convertedPass()!
+    const absent = published(current, missing)
+    await unchanged(absent, png(92))
+    await rm(absent)
+    await p.start()
+    const first = await p.pass('full')
     assert.ok(
-      converted.status.former?.some(({ left }) => left > 0),
+      first.former?.some(({ left }) => left > 0),
       'former files still wait for the order'
     )
-    for (const [name, bytes] of present) await unchanged(folderPath(root, name), bytes)
-    assert.deepEqual(
-      [converted.status.gone?.count, converted.status.gone?.recordings],
-      [1, 0],
-      'the only disappearance is the image absent from both places'
-    )
+    for (const [name, bytes] of present) await unchanged(folderPath(current, name), bytes)
+    assert.deepEqual([first.gone?.count, first.gone?.recordings], [1, 0])
     assert.deepEqual(
       await query(p.db.status.file, "SELECT name FROM folder_images WHERE state='gone'"),
-      [{ name: path.basename(published(root, missing)) }]
+      [{ name: path.basename(absent) }]
     )
     assert.deepEqual(
       (await p.pass('full')).gone,
-      converted.status.gone,
+      first.gone,
       'the same loss keeps its finding number'
     )
-    await p.app.noted(converted.status.gone!.upTo)
+    await p.app.noted(first.gone!.upTo)
     assert.equal((await p.pass('full')).gone, null, 'the acknowledged loss is not announced again')
   }))
 

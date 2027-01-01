@@ -790,9 +790,9 @@ export const messages = {
   myDictionaries: ['我的词典', 'My dictionaries', 'マイ辞書'],
   importDictionary: ['导入 MDX 词典', 'Import an MDX dictionary', 'MDX 辞書をインポート'],
   importDictionaryHint: [
-    '选择一本 MDX 词典（例如日汉词典）。同一文件夹里的 MDD（图片、声音）和 CSS（样式）会列出来让你确认。词典会复制到资料文件夹的 .lingo-craft 中，网盘会把它带到你的其他电脑。',
-    'Choose an MDX dictionary (for example Japanese–Chinese). MDD (images, sound) and CSS (style) files in the same folder are listed for you to confirm. The dictionary is copied into .lingo-craft in the source folder, so your cloud drive brings it to your other computers.',
-    'MDX 辞書（日中辞書など）を選びます。同じフォルダーの MDD（画像・音声）と CSS（スタイル）は確認用に表示されます。辞書は資料フォルダーの .lingo-craft にコピーされ、クラウドドライブがほかのコンピューターに届けます。'
+    '选择一本 MDX 词典（例如日汉词典）。同一文件夹里的 MDD（图片、声音）和 CSS（样式）会列出来让你确认。词典会复制到资料库中，网盘会把它带到你的其他电脑。',
+    'Choose an MDX dictionary (for example Japanese–Chinese). MDD (images, sound) and CSS (style) files in the same folder are listed for you to confirm. The dictionary is copied into the library, so your cloud drive brings it to your other computers.',
+    'MDX 辞書（日中辞書など）を選びます。同じフォルダーの MDD（画像・音声）と CSS（スタイル）は確認用に表示されます。辞書はライブラリにコピーされ、クラウドドライブがほかのコンピューターに届けます。'
   ],
   dictionaryNotHere: [
     '这台电脑上还没有全部文件（网盘可能还在同步）',
@@ -834,9 +834,9 @@ export const messages = {
     'ローカルデータベースを利用できないため、インポートできません。'
   ],
   dictionaryImport_no_library: [
-    '请先在资料库选择资料文件夹，词典会保存在那里。',
-    'Choose a source folder in the library first; dictionaries are kept there.',
-    '先にライブラリで資料フォルダーを選んでください。辞書はそこに保存されます。'
+    '请先选择资料库，词典会保存在那里。',
+    'Choose a library first. Dictionaries are stored there.',
+    '先にライブラリを選んでください。辞書はそこに保存されます。'
   ],
   dictionaryImport_not_mdx: [
     '这不是 MDX 词典文件。',
@@ -910,9 +910,9 @@ export const messages = {
     '「{title}」を完全に削除しますか？'
   ],
   dictionaryPurgeBody: [
-    '会删除这本词典，以及它在资料文件夹里的文件（约 {size} MB；其他词典也在用的文件会保留）。网盘同步后，其他电脑上也会删除。删除后不能恢复。',
-    'This deletes the dictionary and its files in the source folder (about {size} MB; files another dictionary also uses are kept). After your cloud drive syncs, it is deleted on your other computers too. This cannot be undone.',
-    'この辞書と、資料フォルダー内のファイル（約 {size} MB。ほかの辞書も使うファイルは残ります）を削除します。クラウドドライブの同期後はほかのコンピューターからも削除されます。元に戻せません。'
+    '会删除这本词典，以及它在资料库里的文件（约 {size} MB；其他词典也在用的文件会保留）。网盘同步后，其他电脑上也会删除。删除后不能恢复。',
+    'This deletes the dictionary and its files in the library (about {size} MB; files another dictionary also uses are kept). After your cloud drive syncs, it is deleted on your other computers too. This cannot be undone.',
+    'この辞書と、ライブラリ内のファイル（約 {size} MB。ほかの辞書も使うファイルは残ります）を削除します。クラウドドライブの同期後はほかのコンピューターからも削除されます。元に戻せません。'
   ],
   dictionaryPurged: [
     '已永久删除《{title}》。',
@@ -1181,16 +1181,9 @@ export const messages = {
   folderSwitchLibrary: ['改用别的资料库', 'Use another library', '別のライブラリに切り替える'],
   folderSelect: ['选择', 'Choose', '選択'],
   folderOlder: [
-    '资料库要换成新的结构。请先让另一台电脑上的 Dropbox 同步完成，并在那里关闭 Lingo Craft。',
-    'The library needs a new folder structure. First let Dropbox finish syncing on the other computer and close Lingo Craft there.',
-    'ライブラリを新しい構成に変更します。先にもう一台のパソコンで Dropbox の同期が終わるのを待ち、そちらの Lingo Craft を閉じてください。'
-  ],
-  folderConvert: ['开始', 'Start', '開始'],
-  folderLater: ['以后再说', 'Later', '後で'],
-  folderPostponed: [
-    '资料库仍使用旧结构。',
-    'This library still uses the old layout.',
-    'ライブラリはまだ古い構成です。'
+    '这里是旧版本 Lingo Craft 的资料库，这个版本不使用它。请选另一个文件夹，或先把里面的“Lingo Craft”文件夹移到别处。',
+    'This library belongs to an older version of Lingo Craft. Choose another folder or move the “Lingo Craft” folder elsewhere first.',
+    'ここには旧バージョンの Lingo Craft のライブラリがあります。別のフォルダーを選ぶか、中の「Lingo Craft」フォルダーを先に移動してください。'
   ],
   folderRetained: [
     '旧位置还有 {count} 个文件暂时无法删除。',
@@ -1852,7 +1845,6 @@ export const messages = {
     '対応していないシステム言語の場合は English を使います。'
   ],
   library: ['资料库', 'Library', 'ライブラリ'],
-  localLibrary: ['本地资料库', 'Local library', 'ローカルライブラリ'],
   mainNavigation: ['主导航', 'Main navigation', 'メインナビゲーション'],
   navigation: ['导航', 'Navigation', 'ナビゲーション'],
   navigationDescription: [
@@ -1866,7 +1858,6 @@ export const messages = {
     'Toggle left navigation (Ctrl+B)',
     '左ナビゲーションを切り替え（Ctrl+B）'
   ],
-  currentLocation: ['当前位置', 'Current location', '現在の場所'],
   filesStayLocal: [
     '文件留在你的电脑',
     'Your files stay on your computer',
@@ -1877,170 +1868,148 @@ export const messages = {
   closePanel: ['关闭面板', 'Close panel', 'パネルを閉じる'],
   files: ['文件', 'Files', 'ファイル'],
   fileNavigation: ['资料文件导航', 'Library file navigation', '資料ファイルのナビゲーション'],
-  incomplete: ['扫描未完整', 'Scan incomplete', 'スキャン未完了'],
-  expandFolder: ['展开文件夹 {path}', 'Expand folder {path}', 'フォルダーを展開：{path}'],
-  collapseFolder: ['收起文件夹 {path}', 'Collapse folder {path}', 'フォルダーを折りたたむ：{path}'],
-  showNext: ['再显示 {count} 项', 'Show {count} more items', 'さらに {count} 件表示'],
-  switchLibrary: ['切换资料库', 'Switch library', 'ライブラリを変更'],
-  allResources: ['全部资料', 'All resources', 'すべての資料'],
-  itemsUnit: ['份', 'items', '件'],
-  itemsUnitSingle: ['份', 'item', '件'],
-  documents: ['书籍与文档', 'Books and documents', '書籍・文書'],
-  audioResources: ['音频素材', 'Audio resources', '音声資料'],
-  audioUnit: ['段', 'clips', '件'],
-  audioUnitSingle: ['段', 'clip', '件'],
-  truncated: [
-    '资料较多，本次扫描达到上限。可选择范围更小的文件夹；以下列表不完整。',
-    'The scan reached its limit. Choose a smaller folder; this list is incomplete.',
-    'スキャンの上限に達しました。より小さなフォルダーを選んでください。この一覧は不完全です。'
-  ],
-  warnings: [
-    '部分文件无法读取（{count} 条提示）',
-    'Some files could not be read ({count} notices)',
-    '一部のファイルを読み込めませんでした（{count} 件）'
-  ],
-  'file-unreadable': ['无法读取：{path}', 'Could not read: {path}', '読み込めません：{path}'],
-  'directory-unreadable': [
-    '跳过无法访问的文件夹：{path}',
-    'Skipped an inaccessible folder: {path}',
-    'アクセスできないフォルダーをスキップしました：{path}'
-  ],
-  warningUnavailable: [
-    '部分资料未能读取，请检查目录和访问权限。',
-    'Some resources could not be read. Check the folder and its permissions.',
-    '一部の資料を読み込めません。フォルダーとアクセス権限を確認してください。'
-  ],
-  refresh: ['刷新', 'Refresh', '更新'],
-  returnAll: ['返回全部资料', 'Back to all resources', 'すべての資料に戻る'],
+  currentLocation: ['当前位置', 'Current location', '現在の場所'],
   resourceCategories: ['资料分类', 'Resource categories', '資料の種類'],
   all: ['全部', 'All', 'すべて'],
   audio: ['音频', 'Audio', '音声'],
   searchResources: ['搜索资料', 'Search resources', '資料を検索'],
-  searchPlaceholder: [
-    '搜索文件名或文件夹…',
-    'Search files or folders…',
-    'ファイル名やフォルダーを検索…'
-  ],
-  loadingLibrary: ['正在读取资料库', 'Loading your library', 'ライブラリを読み込んでいます'],
-  libraryNotSelected: ['尚未选择资料库', 'No library selected', 'ライブラリが未選択です'],
-  chooseFolder: ['选择本地文件夹', 'Choose a local folder', 'ローカルフォルダーを選択'],
+  searchPlaceholder: ['搜索文件名…', 'Search file names…', 'ファイル名を検索…'],
   supportedFormats: [
     '支持 PDF · MP3 · WAV · M4A · FLAC 等格式',
     'Supports PDF, MP3, WAV, M4A, FLAC and more',
     'PDF・MP3・WAV・M4A・FLAC などに対応'
   ],
   noMatches: ['没有匹配的资料', 'No matching resources', '一致する資料がありません'],
-  emptyFolder: [
-    '这个文件夹里还没有 PDF 或音频',
-    'No PDF or audio files in this folder yet',
-    'このフォルダーには PDF や音声がありません'
+  emptyLibrary: [
+    '资料库里还没有 PDF 或音频',
+    'No PDFs or audio in the library yet',
+    'ライブラリに PDF や音声はまだありません'
   ],
   noMatchesHint: [
     '试试其他关键词或切换分类。',
     'Try another search term or category.',
     '別の検索語や種類を試してください。'
   ],
-  emptyFolderHint: [
-    '添加文件后点击刷新，也可以切换到其他资料库。',
-    'Add files and refresh, or choose another library.',
-    'ファイルを追加して更新するか、別のライブラリを選んでください。'
-  ],
   resourceList: ['资料列表', 'Resource list', '資料一覧'],
   resourceName: ['资料名称', 'Resource name', '資料名'],
   fileSize: ['大小', 'Size', 'サイズ'],
-  modifiedDate: ['修改日期', 'Modified', '更新日'],
   showingItems: [
     '显示 {shown} / {total} 份资料',
     'Resources shown: {shown} / {total}',
     '{total} 件中 {shown} 件を表示'
   ],
   showMore: ['显示更多', 'Show more', 'さらに表示'],
-  'settings-unreadable': [
-    '资料库设置无法读取，请重新选择文件夹。',
-    'Library settings could not be read. Choose the folder again.',
-    'ライブラリ設定を読み込めません。フォルダーを選び直してください。'
+
+  materialImport: ['导入…', 'Import…', '取り込む…'],
+  materialPickFiles: ['选择文件…', 'Choose files…', 'ファイルを選択…'],
+  materialPickFolder: ['选择文件夹…', 'Choose a folder…', 'フォルダーを選択…'],
+  materialSelectAll: ['全选', 'Select all', 'すべて選択'],
+  materialSelection: [
+    '已选 {count} 个，共 {size}',
+    '{count} selected · {size}',
+    '{count} 件選択中、合計 {size}'
   ],
-  'library-unavailable': [
-    '上次使用的资料库暂时不可用，请连接磁盘或重新选择。',
-    'The last library is unavailable. Connect the drive or choose it again.',
-    '前回のライブラリを利用できません。ドライブを接続するか、選び直してください。'
+  materialBegin: ['导入', 'Import', '取り込む'],
+  materialTruncated: [
+    '文件太多，只列出了一部分。',
+    'Only part of this folder is listed because it has too many entries.',
+    'ファイルが多いため一部だけを表示しています。'
   ],
-  busy: [
-    '正在读取资料库，请稍候。',
-    'The library is loading. Please wait.',
-    'ライブラリを読み込んでいます。しばらくお待ちください。'
+  materialImportProgress: [
+    '正在收进 {done} / {of}',
+    'Importing {done} / {of}',
+    '取り込み中 {done} / {of}'
   ],
-  'read-failed': [
-    '读取失败。请检查文件夹或磁盘是否可用，再重新选择或刷新。',
-    'Could not read the library. Check the folder or drive, then choose it again or refresh.',
-    '読み込みに失敗しました。フォルダーやドライブを確認し、選び直すか更新してください。'
+  materialCancelImport: ['取消', 'Cancel', 'キャンセル'],
+  materialCancelled: ['已取消。', 'Cancelled. ', 'キャンセルしました。'],
+  materialNothingImported: [
+    '没有收进任何文件。原来的文件没有动。',
+    'Nothing was imported. The originals are unchanged.',
+    'ファイルは取り込まれませんでした。元のファイルは変更していません。'
   ],
-  'invalid-request': [
-    '无效的资料库请求。',
-    'Invalid library request.',
-    'ライブラリへのリクエストが無効です。'
+  materialImportDetails: ['查看详情', 'Details', '詳細'],
+  materialCloseEnd: ['关闭', 'Close', '閉じる'],
+  materialUnfinished: ['没有收完的文件', 'Unfinished imports', '取り込みが終わっていないファイル'],
+  materialUnfinishedWhole: [
+    '大小与原件相同，尚未核实内容。',
+    'Full size. The contents are unverified.',
+    '元と同じサイズですが、内容は未確認です。'
   ],
-  importFiles: ['导入文件', 'Import files', 'ファイルを取り込む'],
-  registerAll: ['全部登记（{count}）', 'Register all ({count})', 'すべて登録（{count}）'],
-  registerOne: ['登记', 'Register', '登録'],
-  unregisteredBadge: ['未登记', 'Not registered', '未登録'],
-  changedBadge: [
-    '大小与登记时不同',
-    'Size differs from when it was registered',
-    '登録時とサイズが異なります'
+  materialUnfinishedPartial: [
+    '大小与原件不同，内容可能不完整。',
+    'The size differs. The file may be incomplete.',
+    'サイズが異なり、一部が欠けている可能性があります。'
   ],
-  registeredNotice: [
-    '已登记 {count} 个文件。文件仍在原处，应用不会改动它们。',
-    'Registered {count} files. They stay where they are; the app does not change them.',
-    '{count} 件のファイルを登録しました。ファイルは元の場所のまま変更されません。'
+  materialKeep: ['作为新资料收进', 'Import as a new item', '新しい資料として取り込む'],
+  materialUnrecorded: [
+    '没有记录的文件（{count}）',
+    'Files without records ({count})',
+    '記録のないファイル（{count} 件）'
+  ],
+  materialProblemChanged: [
+    '原文件已更改，请重新选择。',
+    'The source changed. Choose it again.',
+    '元のファイルが変わりました。選び直してください。'
+  ],
+  materialProblemUnreadable: [
+    '无法读取，请检查文件和访问权限。',
+    'Check the file and its read permissions.',
+    '読み込めません。ファイルとアクセス権を確認してください。'
+  ],
+  materialProblemUnsupported: [
+    '不支持这种文件格式。',
+    'This file type is unsupported.',
+    'この形式には対応していません。'
+  ],
+  materialProblemNoSpace: [
+    '磁盘空间不足。',
+    'There is not enough disk space.',
+    'ディスクの空き容量が足りません。'
+  ],
+  materialProblemPathTooLong: [
+    '文件位置的名称过长。',
+    'The file path is too long.',
+    'ファイルのパスが長すぎます。'
+  ],
+  materialProblemInside: [
+    '文件已在资料库文件夹内。',
+    'The file is already inside the library folder.',
+    'ファイルはすでにライブラリ内にあります。'
+  ],
+  materialProblemNewer: [
+    '这条记录需要用较新版本的程序打开。',
+    'This record requires a newer version of the app.',
+    'この記録には新しいバージョンのアプリが必要です。'
+  ],
+  materialProblemRefused: [
+    '现在无法写入这个资料库。',
+    'This library cannot be written to right now.',
+    '現在このライブラリに書き込めません。'
+  ],
+  materialProblemFailed: [
+    '未能收进，请保留原件。',
+    'Import failed. Keep the original.',
+    '取り込めませんでした。元のファイルを残してください。'
+  ],
+  materialProblemBusy: [
+    '请等本次导入结束。',
+    'Wait for this import to finish.',
+    '取り込みが終わるまでお待ちください。'
+  ],
+  materialProblemNoLibrary: [
+    '请先选择资料库。',
+    'Choose a library first.',
+    '先にライブラリを選択してください。'
   ],
   importedNotice: [
-    '已把 {count} 个文件复制到资料文件夹的“导入的资料”中并登记，原文件没有移动。',
-    'Copied {count} files into “导入的资料” in the source folder and registered them; the originals were not moved.',
-    '{count} 件を資料フォルダーの「导入的资料」にコピーして登録しました。元のファイルは移動していません。'
+    '已收进 {count} 个文件，都核对过。原来的文件没有动。',
+    'Imported and verified {count} of the selected files. The originals are unchanged.',
+    '{count} 件を取り込み、確認しました。元のファイルは変更していません。'
   ],
   importedUnregistered: [
-    '{count} 个文件没有登记：扫描时没有找到，或者文件名（或所在文件夹的名称）的字符形式不受支持。请刷新列表后再登记；仍然不行时，先给它重新命名。',
-    '{count} files were not registered. The scan missed them, or the file or folder names use an unsupported character form. Refresh the list and try again. If that fails, rename the affected files or folders first.',
-    '{count} 件のファイルを登録できませんでした。スキャンで見つからなかったか、ファイル名やフォルダー名に対応していない文字形式が使われています。一覧を更新してから、もう一度登録してください。それでも登録できない場合は、先にファイル名やフォルダー名を変更してください。'
-  ],
-  importedUnsupported: [
-    '{count} 个文件类型不支持，已跳过。',
-    '{count} unsupported files were skipped.',
-    '対応していない {count} 件をスキップしました。'
-  ],
-  movedNotice: [
-    '已更新文件位置。',
-    'The file location was updated.',
-    'ファイルの場所を更新しました。'
-  ],
-  registrationFolderUnconfirmed: [
-    '暂时无法确认这个文件夹属于当前学习库，操作没有完成。请稍后再试。',
-    'We can’t confirm right now that this folder belongs to the current library, so the action did not complete. Please try again later.',
-    '現在、このフォルダーが今のライブラリに属しているか確認できないため、操作は完了しませんでした。しばらくしてからもう一度お試しください。'
-  ],
-  registrationError: [
-    '操作没有完成（{code}）。',
-    'The action did not complete ({code}).',
-    '操作は完了しませんでした（{code}）。'
-  ],
-  missingTitle: ['找不到的资料', 'Missing files', '見つからない資料'],
-  missingHint: [
-    '这些文件已经登记，但不在原来的位置，可能在网盘里被挪动或改名了。确认后才会更新位置。',
-    'These registered files are not where they were; they may have been moved or renamed in the cloud drive. The location changes only after you confirm.',
-    '登録済みのファイルが元の場所にありません。クラウドドライブで移動・名前変更された可能性があります。確認するまで場所は変わりません。'
-  ],
-  missingItem: ['{name}（原位置：{path}）', '{name} (was at {path})', '{name}（元の場所：{path}）'],
-  relocateTo: ['确认已挪到 {path}', 'Confirm moved to {path}', '{path} への移動を確認'],
-  noCandidates: [
-    '文件夹里没有同名、同大小的文件。',
-    'No file with the same name and size is in the folder.',
-    '同じ名前・サイズのファイルがフォルダーにありません。'
-  ],
-  'library-other': [
-    '这个文件夹已经属于另一个资料库，没有切换。请选择本资料库的文件夹。',
-    'This folder already belongs to another library, so it was not opened. Choose this library’s folder.',
-    'このフォルダーは別のライブラリに属しているため、切り替えませんでした。このライブラリのフォルダーを選んでください。'
+    '有 {count} 个文件未能收进。请保留原件。',
+    'Could not import {count} of the selected files. Keep the originals.',
+    '{count} 件を取り込めませんでした。元のファイルは残してください。'
   ],
   connection: [
     '无法连接本地资料库服务，请重启应用后再试。',
@@ -2051,20 +2020,26 @@ export const messages = {
   openAudio: ['播放', 'Play', '再生'],
   readerBack: ['返回资料库', 'Back to library', 'ライブラリに戻る'],
   readerLoading: ['正在打开…', 'Opening…', '開いています…'],
-  readerSizeChanged: [
-    '这个文件的大小和登记时不同，可能被替换过；以前记下的位置不一定还对得上。',
-    'This file’s size differs from when it was registered; it may have been replaced, so saved positions may no longer match.',
-    'このファイルは登録時とサイズが異なります。差し替えられた可能性があり、保存した位置が合わないかもしれません。'
+
+  reader_other_content: [
+    '文件内容与资料库的记录不同。',
+    'The file differs from the library record.',
+    'ファイルの内容がライブラリの記録と異なります。'
+  ],
+  reader_other_edition: [
+    '这是在另一个版本里记下的。',
+    'This was saved in another edition.',
+    'これは別の版で記録されました。'
   ],
   reader_not_found: [
-    '这份资料没有登记，或已被移除。',
-    'This item is not registered or was removed.',
-    'この資料は登録されていないか、削除されています。'
+    '找不到这份资料。',
+    'This item could not be found.',
+    'この資料が見つかりません。'
   ],
   reader_missing_file: [
-    '在资料文件夹里找不到这个文件。它可能被挪动了，请回到资料库确认位置。',
-    'The file is not in the source folder. It may have moved; confirm its location in the library.',
-    '資料フォルダーにファイルが見つかりません。移動された可能性があります。ライブラリで場所を確認してください。'
+    '还没有到这台电脑。',
+    'The file has not arrived on this computer yet.',
+    'このファイルはまだこのパソコンに届いていません。'
   ],
   reader_database_unavailable: [
     '本机数据库暂时不可用，无法打开资料。',
@@ -2072,9 +2047,9 @@ export const messages = {
     'ローカルデータベースを利用できないため、開けません。'
   ],
   reader_no_library: [
-    '还没有选择资料文件夹。',
-    'No source folder is selected yet.',
-    '資料フォルダーがまだ選ばれていません。'
+    '还没有选择资料库。',
+    'No library is selected yet.',
+    'ライブラリがまだ選ばれていません。'
   ],
   reader_invalid_request: ['无效的请求。', 'Invalid request.', '無効なリクエストです。'],
   reader_load_failed: [

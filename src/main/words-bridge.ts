@@ -18,7 +18,7 @@ type Excerpt = {
   readonly excerptId: string
   readonly resourceId: string
   readonly assetId: string
-  readonly assetSize: number
+  readonly edition: string
   readonly anchor: ExcerptView['anchor']
   readonly text: string
   readonly createdAt: string
@@ -57,11 +57,11 @@ export function createWordsBridge(deps: {
   }
 
   async function views(client: DatabaseClient, excerpts: readonly Excerpt[]) {
-    const assets = new Map<string, { name: string; size: number } | null>()
+    const assets = new Map<string, { name: string } | null>()
     for (const excerpt of excerpts)
       if (!assets.has(excerpt.assetId)) {
         const asset = await client.call('resources.find', { assetId: excerpt.assetId })
-        assets.set(excerpt.assetId, asset ? { name: asset.resourceName, size: asset.size } : null)
+        assets.set(excerpt.assetId, asset ? { name: asset.resourceName } : null)
       }
     return excerpts.map((excerpt): ExcerptView => {
       const asset = assets.get(excerpt.assetId) ?? null
@@ -73,7 +73,7 @@ export function createWordsBridge(deps: {
         resourceId: excerpt.resourceId,
         assetId: excerpt.assetId,
         resourceName: asset?.name ?? null,
-        sameVersion: asset ? asset.size === excerpt.assetSize : null
+        edition: excerpt.edition
       }
     })
   }

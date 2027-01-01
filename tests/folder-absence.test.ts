@@ -49,11 +49,11 @@ function lineOf(first: FoundNote, second: FoundNote): string {
 
 async function full(world: World) {
   const { a, b, drive } = await world.pair()
-  const material = a.addMaterial('本.pdf')
+  const material = await a.addMaterial('本.pdf')
   const source = {
     resourceId: material.resourceId,
     assetId: material.assetId,
-    assetSize: material.assetSize,
+    edition: material.edition,
     anchor: { kind: 'pdf-text', page: 3, text: '桜の庭', rects: [[0.1, 0.1, 0.2, 0.1]] }
   }
   const word = a.saveWord('桜', 1000, source)
@@ -61,7 +61,7 @@ async function full(world: World) {
   a.deleteExample(a.saveExample(word, '消した例文。'))
   a.unsaveWord(a.saveWord('梅', 1001))
   a.answer(word, 3)
-  a.readTo(material.resourceId, 4)
+  await a.readTo(material.resourceId, 4)
   const dictionaries = ['一', '二', '三'].map((title) => a.addDictionary(title))
   a.saveLook(dictionaries[0], { css: 'a{}' })
   a.saveLook(dictionaries[0], { css: 'b{}' })

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import type { Answer, System } from '../src/main/drive/look'
 import { createDiskFiles } from '../src/main/folder'
-import { put, withWorld, type World } from './folder-support'
+import { assertFileBytes, put, withWorld, type World } from './folder-support'
 import { bytesAt, digestOfBytes, folderPath, libraryAt, marker, unchanged } from './library-support'
 import { mp3 } from './read-aloud-fixture'
 
@@ -225,6 +225,115 @@ function sharingRefusal(operation: () => void) {
     return true
   }
 }
+
+for (const when of ['before the removal check', 'after hashing under the removal handle'] as const)
+  test(`LF1 release: a foreign marker arriving ${when} keeps every source`, windows, () =>
+    withWorld(async (world) => {
+      const { a, old, target, source, first, second } = await journalFixture(world)
+      const another = folderPath(old, 'learning/words/another.jsonl')
+      const originals = [first.raw + '\n', second.raw + '\n']
+      await put(another, originals[1])
+      const formerMarker = folderPath(old, 'vault.json')
+      const ourMarker = await readFile(formerMarker)
+      const foreignMarker = JSON.stringify({ layout: 2, library: world.newId() })
+      const incoming = path.join(world.directory, 'incoming marker.json')
+      await put(incoming, foreignMarker)
+      let arrived = false
+      let underHandle = false
+      function arrive() {
+        renameSync(incoming, formerMarker)
+        arrived = true
+      }
+      // This pass verifies a newly written local journal after the scan and
+      // before carry considers any removal.
+      if (when === 'before the removal check') a.saveWord('local work still to publish')
+      const disk = createDiskFiles((step, file) => {
+        if (
+          !arrived &&
+          when === 'before the removal check' &&
+          step === 'verified' &&
+          file === a.part(first.file)
+        )
+          arrive()
+      })
+      const sources = [source, another]
+      const pass = libraryAt(
+        a,
+        [old],
+        {
+          drive: () => ({ name: 'Fixture Drive' }),
+          ask: () => 'confirmed'
+        },
+        {
+          ...disk,
+          take(file, may) {
+            return disk.take(file, (bytes) => {
+              if (
+                !arrived &&
+                sources.includes(file) &&
+                when === 'after hashing under the removal handle'
+              ) {
+                underHandle = true
+                arrive()
+              }
+              return may(bytes)
+            })
+          }
+        }
+      )
+      const report = await pass.pass(full)
+      assert.ok(arrived, 'the drive replaced the marker in this pass')
+      assert.equal(underHandle, when === 'after hashing under the removal handle')
+      assert.equal(
+        report.former.find(({ place }) => place === folderPath(old))?.left,
+        2,
+        'both former sources stay'
+      )
+      for (const [index, file] of sources.entries()) await unchanged(file, originals[index])
+      await unchanged(formerMarker, foreignMarker)
+      await unchanged(target, originals.join(''))
+      // Both candidates really had sufficient proof to be removed once our marker returns.
+      await put(formerMarker, ourMarker)
+      await pass.pass(full)
+      for (const file of sources) await assertFileBytes(file, null)
+    })
+  )
+
+test(
+  'LF1 release: an order with no named drive holds the proof against writers through removal',
+  windows,
+  () =>
+    withWorld(async (world) => {
+      const { a, old, target, source, first, second } = await journalFixture(world)
+      const disk = createDiskFiles()
+      const refused: boolean[] = []
+      const pass = libraryAt(a, [old], null, {
+        ...disk,
+        take(file, may) {
+          if (file !== source) return disk.take(file, may)
+          refused.push(sharingRefusal(() => probeWrite(target)))
+          return disk.take(file, (bytes) => {
+            const decision = may(bytes)
+            refused.push(sharingRefusal(() => probeWrite(target)))
+            return decision
+          })
+        }
+      })
+      probeWrite(target)
+      assert.equal(waiting(await pass.pass(full)), 1)
+      await unchanged(source, first.raw + '\n')
+      assert.deepEqual(refused, [], 'counting alone does not remove the source')
+      await pass.pass(release)
+      await assertFileBytes(source, null)
+      await unchanged(target, first.raw + '\n' + second.raw + '\n')
+      assert.deepEqual(
+        refused,
+        [true, true],
+        'the proof denies writing before the source is opened and after the removal decision'
+      )
+      probeWrite(target)
+    })
+)
 
 async function proveReleased(file: string, incoming: string) {
   await appendFile(file, 'drive write after the pass\n')

@@ -12,15 +12,9 @@ import {
   unlink
 } from 'node:fs/promises'
 import { readFolderBinding, startDatabase, loadDeviceId, type DatabaseClient } from '../database'
-import {
-  convertVault,
-  createDiskFiles,
-  inspectVault,
-  startVault,
-  part,
-  uuid,
-  type PassReport
-} from '../folder'
+import { createDiskFiles, inspectVault, startVault, part, uuid, type PassReport } from '../folder'
+import { outsideOldDatabases } from '../folder/layout'
+import { olderLibrary } from '../folder/disk'
 import { liesIn } from '../update'
 
 import type {
@@ -70,7 +64,6 @@ export interface FolderApp {
     lose?: true
   ): Promise<'done' | 'not-saved' | 'refused' | 'failed'>
   former(): Promise<readonly string[]>
-  convert(): Promise<'done' | 'refused' | 'failed'>
   release(report?: number): Promise<'done' | 'refused' | 'failed'>
   putBack(): Promise<boolean> // the marker of the open library, only by an act of its own of the user
   request(moment: Moment): void
@@ -154,7 +147,8 @@ async function record(file: string): Promise<Choice | null> {
   try {
     const value = JSON.parse(await readFile(file, 'utf8'))
     if (
-      (value?.format === 1 || (value?.format === 2 && !value.move)) &&
+      value?.format === 2 &&
+      !value.move &&
       typeof value.root === 'string' &&
       path.isAbsolute(value.root) &&
       !value.root.includes('\0') &&
@@ -164,7 +158,7 @@ async function record(file: string): Promise<Choice | null> {
         root: value.root,
         library: value.library,
         format: 2,
-        former: value.format === 1 ? [] : formerRoots(value.former, value.root, value.library)
+        former: formerRoots(value.former, value.root, value.library)
       }
   } catch {
     /* Ask for the folder again. */
@@ -224,8 +218,8 @@ class Change {
 export function createFolderApp(host: Host): FolderApp {
   const { userData, clock } = host
   const file = path.join(userData, 'folder.json')
-  const libraries = path.join(userData, 'data', 'libraries')
-  const databaseOf = (id: string) => path.join(libraries, id, 'library.sqlite')
+  const vaults = path.join(userData, 'data', 'vaults')
+  const databaseOf = (id: string) => path.join(vaults, id, 'library.sqlite')
   let db: DatabaseClient | null = null
   let history: FormerRoot[] = []
   const formerRootsOfLibrary = () => history.filter((p) => p.library === library).map((p) => p.root)
@@ -261,8 +255,10 @@ export function createFolderApp(host: Host): FolderApp {
     const drive = host.drive?.() ?? { state: 'unknown' }
     return drive.state === 'confirmed' && drive !== counted ? { state: 'unknown' } : drive
   }
+  let material: PassReport['material'] = null
   const snapshot = (): FolderStatus => ({
     drive: driveNow(),
+    material,
     former: remaining,
     foreign,
     report: revision,
@@ -312,6 +308,12 @@ export function createFolderApp(host: Host): FolderApp {
       path: at,
       state
     })
+    try {
+      if (!outsideOldDatabases(userData, at)) return refuse('program')
+      if (await olderLibrary(at)) return refuse('older')
+    } catch {
+      return refuse('unreadable')
+    }
     const program = await inProgram(at)
     if (program) return refuse('program')
     const found = await inspect(at)
@@ -320,7 +322,7 @@ export function createFolderApp(host: Host): FolderApp {
     if (found.kind !== 'none' && found.kind !== 'arriving') return refuse(found.kind)
     let known: string | undefined
     try {
-      const names = await readdir(libraries).catch((error) => {
+      const names = await readdir(vaults).catch((error) => {
         if (error.code === 'ENOENT') return []
         throw error
       })
@@ -376,6 +378,7 @@ export function createFolderApp(host: Host): FolderApp {
           ...(release ? { release: true } : {})
         })
         if (ended) return
+        material = report.material
         remaining = report.former
         foreign = report.foreign
         revision++
@@ -433,8 +436,17 @@ export function createFolderApp(host: Host): FolderApp {
   async function start() {
     void removeOldSyncFiles(userData)
     const choice = await record(file)
-    if (!choice) return
-    history = choice.former
+    if (!choice || !outsideOldDatabases(userData, choice.root)) return
+    try {
+      if (await olderLibrary(choice.root)) {
+        state = 'older'
+        return
+      }
+    } catch {
+      state = 'unreadable'
+      return
+    }
+    history = choice.former.filter(({ root }) => outsideOldDatabases(userData, root))
     root = choice.root
     library = choice.library
     if (library) {
@@ -707,8 +719,9 @@ export function createFolderApp(host: Host): FolderApp {
       if (!root || !library) return 'this'
       try {
         const marker = JSON.parse(await readFile(path.join(root, part, 'vault.json'), 'utf8'))
+        if (marker?.layout === 1) return 'other'
         if (
-          (marker?.layout === 1 || marker?.layout > 1) &&
+          marker?.layout > 1 &&
           typeof marker.library === 'string' &&
           uuid.test(marker.library) &&
           marker.library !== library
@@ -732,13 +745,6 @@ export function createFolderApp(host: Host): FolderApp {
       return !ending && current.kind === 'ours' ? root : null
     },
     former: async () => formerRootsOfLibrary(),
-    async convert() {
-      if (!db || ending || closing || choosing || !root || !library || state !== 'older')
-        return 'refused'
-      if (!(await convertVault(files, root, library))) return 'failed'
-      request('full')
-      return 'done'
-    },
     async release(report) {
       if (
         !db ||

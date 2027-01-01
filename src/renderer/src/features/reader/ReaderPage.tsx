@@ -3,7 +3,7 @@ import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/ui/button'
 import { Alert } from '@/ui/alert'
 import { useI18n } from '@/i18n'
-import type { ReaderAnchor, ReaderOpenResult } from '../../../../shared/contracts/reader'
+import type { PlaceRef, ReaderAnchor, ReaderOpenResult } from '../../../../shared/contracts/reader'
 import { AudioReader } from './AudioReader'
 import { PdfReader } from './PdfReader'
 import { usePositionSaver } from './position'
@@ -27,7 +27,10 @@ export function ReaderPage({
 }: {
   assetId: string
   // Open at this place instead of the saved position (e.g. an excerpt, 0086).
-  startAt?: ReaderAnchor | null
+  startAt?: {
+    anchor: ReaderAnchor
+    ref: PlaceRef
+  } | null
   onBack(): void
   askAssistant?: AskAssistant
   openDictionary?: OpenDictionary
@@ -38,24 +41,39 @@ export function ReaderPage({
 }): React.JSX.Element {
   const { t } = useI18n()
   const [state, setState] = useState<
-    { kind: 'loading' } | { kind: 'error'; code: string } | { kind: 'open'; value: Opened }
+    | { kind: 'loading' }
+    | { kind: 'error'; code: string }
+    | { kind: 'open'; value: Opened; anchor: ReaderAnchor | null }
   >({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let current = true
     setState({ kind: 'loading' })
-    window.reader
-      .open(assetId)
+    async function load(): Promise<typeof state> {
+      const ref = startAt?.ref
+      let id = assetId
+      if (ref) {
+        const answer = await window.reader.place(ref)
+        if (answer.kind !== 'here')
+          return { kind: 'error', code: answer.kind === 'gone' ? 'not_found' : 'other_edition' }
+        id = answer.assetId
+      }
+      const result = await window.reader.open(id)
+      if (!result.ok) return { kind: 'error', code: result.code }
+      if (ref && ref.edition !== result.resource.edition)
+        return { kind: 'error', code: 'other_edition' }
+      return { kind: 'open', value: result, anchor: startAt?.anchor ?? null }
+    }
+    load()
       .then((result) => {
-        if (!current) return
-        setState(result.ok ? { kind: 'open', value: result } : { kind: 'error', code: result.code })
+        if (current) setState(result)
       })
       .catch(() => current && setState({ kind: 'error', code: 'database_unavailable' }))
     return () => {
       current = false
     }
-  }, [assetId, attempt])
+  }, [assetId, attempt, startAt])
 
   const name = state.kind === 'open' ? state.value.resource.name : ''
   return (
@@ -99,11 +117,14 @@ export function ReaderPage({
           opened={state.value}
           readingSpeech={readingSpeech}
           registerAudio={registerAudio}
-          startAt={startAt}
+          startAt={state.anchor}
           askAssistant={askAssistant}
           openDictionary={openDictionary}
           shareReaderPage={shareReaderPage}
-          onError={() => setState({ kind: 'error', code: 'load_failed' })}
+          onError={() => {
+            if (!attempt) setAttempt(1)
+            else setState({ kind: 'error', code: 'load_failed' })
+          }}
         />
       )}
     </section>
@@ -131,23 +152,18 @@ function OpenReader({
 }): React.JSX.Element {
   const { t } = useI18n()
   const { resource, position } = opened
-  const { save, held } = usePositionSaver(resource.resourceId, position)
+  const { save, held } = usePositionSaver(resource.resourceId, position, resource.edition)
   const onPosition = useCallback(save, [save])
   return (
     <>
       {held && <Alert>{t('recordNewer')}</Alert>}
-      {resource.sizeChanged && (
-        <div className="px-3 pt-2">
-          <Alert data-reader-size-changed>{t('readerSizeChanged')}</Alert>
-        </div>
-      )}
+
       {resource.kind === 'pdf' ? (
         <PdfReader
           readingSpeech={readingSpeech}
           openDictionary={openDictionary}
           askAssistant={askAssistant}
           shareReaderPage={shareReaderPage}
-          url={resource.url}
           initialPage={
             startAt && startAt.kind !== 'audio-time'
               ? startAt.page
@@ -156,12 +172,7 @@ function OpenReader({
                 : null
           }
           highlight={startAt?.kind === 'pdf-text' ? startAt : null}
-          source={{
-            resourceId: resource.resourceId,
-            assetId: resource.assetId,
-            size: resource.size,
-            name: resource.name
-          }}
+          source={resource}
           onPosition={onPosition}
           onError={onError}
         />

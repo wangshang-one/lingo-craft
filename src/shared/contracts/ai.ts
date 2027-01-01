@@ -332,6 +332,7 @@ export interface AiReaderPage {
   readonly text: string
   readonly pageCount?: number
   readonly assetId?: string
+  readonly edition?: string
 }
 export const AI_READER_PAGE_LIMIT = 20_000
 // The open reader offers its current page; the returned function withdraws it.
@@ -415,7 +416,11 @@ export interface AiConsultedSource {
   readonly kind: AiConsultedKind
   readonly id: string
   readonly title: string
-  readonly pdfLocation?: { readonly assetId: string; readonly page: number }
+  readonly pdfLocation?: {
+    readonly edition?: string
+    readonly assetId: string
+    readonly page: number
+  }
 }
 
 export interface AiProviderReply {

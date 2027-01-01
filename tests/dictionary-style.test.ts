@@ -23,7 +23,6 @@ import {
   DICTIONARY_CSS_LIMIT,
   type DictionaryStyle
 } from '../src/shared/contracts/dictionary'
-import type { LibrarySnapshot } from '../src/shared/contracts/library'
 
 // D2 step 2 (0108): display styles of imported dictionaries.
 
@@ -77,11 +76,10 @@ async function computer(
   const client = connectDatabase(port1, engine.status, once(port1, 'close'))
   let picked: string | null = null
   let pickedCss: string | null = null
-  const snapshot = { name: 'source', root, files: [], warnings: [], truncated: false }
   const worker = inProcessWorker()
   const library = createDictionaryLibrary({
     database: Promise.resolve(client),
-    library: { current: async () => ({ ok: true, library: snapshot as LibrarySnapshot }) },
+    library: { current: async () => ({ ok: true, library: { root } }) },
     worker,
     pickMdx: async () => picked,
     pickCss: async () => pickedCss

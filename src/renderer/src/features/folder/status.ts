@@ -1,9 +1,9 @@
 import type { DriveStatus, FolderStatus } from '../../../../shared/contracts/folder'
 
 export function statusLine(status: FolderStatus, long: boolean) {
+  if (status.state === 'older') return 'folderOlder'
   if (!status.root) return 'folderNone'
   if (!status.library) return 'folderWaiting'
-  if (status.state === 'older') return 'folderOlder'
   if (status.state === 'arriving' || status.state === 'missing' || status.state === 'none')
     return 'folderMissing'
   if (status.state === 'other') return 'folderOther'

@@ -10,6 +10,7 @@ import { PNG } from './folder-app-images'
 import { mp3 } from './read-aloud-fixture'
 import { locked } from './image-lock'
 import {
+  assertFileBytes,
   bodyOf,
   copyIdOf,
   latest,
@@ -29,11 +30,12 @@ import {
   digestOfBytes,
   folderPath,
   legacyLine,
-  legacyNote,
   libraryAt,
   marker,
   unchanged
 } from './library-support'
+import { assertUnchanged, inventory } from './library-older-support'
+import { expectImport, picked, quietProgress, usingFiles } from './library-files-support'
 
 const windows = { skip: process.platform !== 'win32' }
 
@@ -107,36 +109,6 @@ test(
     })
 )
 
-test('LF1 former: matching layout-1 child is an input even under a foreign marker', windows, () =>
-  withWorld(async (world) => {
-    const a = await world.computer('A')
-    const old = path.join(world.directory, 'shared former')
-    const another = world.newId()
-    await marker(old, another, 2)
-    const id = world.newId()
-    const text = {
-      id,
-      counts: { [world.newId()]: 1 },
-      savedAt: world.iso(),
-      title: '旧構成の本文',
-      body: bodyOf('正しい資料庫の本文')
-    }
-    const legacy = folderPath(old, a.libraryId, `notes/${id}/version.json`)
-    const other = folderPath(old, `notes/${id}/version.json`)
-    await put(legacy, legacyNote(text))
-    // Even a signed line or text of ours in the direct tree is barred by this marker.
-    const foreign = noteFileText({ ...text, library: a.libraryId, body: bodyOf('別の本文') })
-    await put(other, foreign)
-    const pass = libraryAt(a, [old], confirmedDrive)
-    await pass.pass({ full: true })
-    await pass.pass({ full: true })
-    assert.deepEqual(a.texts(), ['正しい資料庫の本文'])
-    assert.equal(await bytesAt(legacy), null, 'the covered layout-1 source was taken')
-    await unchanged(other, foreign)
-    await unchanged(folderPath(old, 'vault.json'), JSON.stringify({ layout: 2, library: another }))
-  })
-)
-
 async function earlier(world: World) {
   const a = await world.computer('A')
   const old = path.join(world.directory, 'former')
@@ -165,6 +137,48 @@ async function earlier(world: World) {
   await put(source, PNG)
   return { a, old, file, source, log, line, target: a.part(file) }
 }
+
+test('LF1 former: damaged image and material bytes stay at their former paths without publication', () =>
+  withWorld(async (world) => {
+    const { a, old, source: image, target: imageTarget } = await earlier(world)
+    const bytes = 'recorded material bytes'
+    const original = await picked(a, 'damaged.pdf', bytes)
+    const asset = await usingFiles(a, async ({ imports }) =>
+      expectImport(a, await imports.start([{ source: original }], quietProgress), original, bytes)
+    )
+    await a.pass({ full: true })
+    const materialTarget = a.part(asset.relativePath)
+    const material = folderPath(old, asset.relativePath)
+    const badImage = Buffer.alloc(PNG.length, 0x49)
+    const badMaterial = Buffer.alloc(Buffer.byteLength(bytes), 0x4d)
+    await rm(materialTarget)
+    await put(image, badImage)
+    await put(material, badMaterial)
+    const pass = libraryAt(a, [old], confirmedDrive)
+    const report = await pass.pass({ full: true, release: true })
+    const cases = [
+      { file: image, invalid: badImage, target: imageTarget },
+      { file: material, invalid: badMaterial, target: materialTarget }
+    ]
+    assert.deepEqual(
+      cases.map(({ file, target }) => ({
+        file: path.basename(file),
+        sourceStays: existsSync(file),
+        published: existsSync(target),
+        damaged: report.skipped.some((skip) => skip.file === file && skip.reason === 'damaged')
+      })),
+      cases.map(({ file }) => ({
+        file: path.basename(file),
+        sourceStays: true,
+        published: false,
+        damaged: true
+      }))
+    )
+    for (const { file, invalid, target } of cases) {
+      await unchanged(file, invalid)
+      await assertFileBytes(target, null)
+    }
+  }))
 
 test(
   'LF1 former: an input never serves as the current name, presence or deletion proof',
@@ -499,6 +513,32 @@ test(
       await unchanged(folderPath(old, readAloud), unrelatedAudio)
     })
 )
+
+test('LF1 former: our layout-1 marker protects the entire former place', () =>
+  withWorld(async (world) => {
+    const { a, old, file, line, target } = await earlier(world)
+    await marker(old, a.libraryId, 1)
+    await put(folderPath(old, a.libraryId, file), PNG)
+    await put(folderPath(old, a.libraryId, 'records/images/old.jsonl'), lineText(line) + '\n')
+    await mkdir(folderPath(old, a.libraryId, 'speech'))
+    const before = await inventory(old)
+    const disk = createDiskFiles()
+    const read: string[] = []
+    const pass = libraryAt(a, [old], confirmedDrive, {
+      ...disk,
+      read(file) {
+        if (file.startsWith(folderPath(old) + path.sep) && file !== folderPath(old, 'vault.json'))
+          read.push(path.relative(old, file))
+        return disk.read(file)
+      }
+    })
+    await pass.pass({ full: true })
+    await pass.pass({ full: true, release: true })
+    assert.deepEqual(read, [], 'only the layout-1 marker may be read')
+    assert.equal(await bytesAt(target), null)
+    assert.ok(!(await readPart(a.root)).lines.some(({ id }) => id === line.id))
+    await assertUnchanged(old, before)
+  }))
 
 test(
   'LF1 former: removing a log requires confirmation of every destination that accounts for it',

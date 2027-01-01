@@ -128,7 +128,7 @@ export type SpeakingStatus =
 export interface SpeechSource {
   readonly resourceId: string
   readonly assetId: string
-  readonly assetSize: number
+  readonly edition: string
   readonly anchor: Extract<import('./reader').ReaderAnchor, { kind: 'pdf-text' }>
   readonly name?: string
 }

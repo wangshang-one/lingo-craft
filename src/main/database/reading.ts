@@ -3,7 +3,7 @@ import type { ReadingStore, ReadingTransaction } from '../use-cases/reading'
 import type { DatabaseEngine } from './connection'
 
 // Row format of the synchronized reading_positions table (0083).
-export const READING_FORMAT = 1
+export const READING_FORMAT = 2
 
 export function createReadingStore(engine: DatabaseEngine): ReadingStore {
   const statements = new Map<string, StatementSync>()
@@ -24,21 +24,27 @@ export function createReadingStore(engine: DatabaseEngine): ReadingStore {
           },
           readPosition(resourceId) {
             const row = get(
-              'SELECT position_json FROM reading_positions WHERE id = ? AND deleted = 0',
+              'SELECT position_json,edition FROM reading_positions WHERE id = ? AND deleted = 0',
               resourceId
             )
-            return row ? String(row.position_json) : null
+            return row
+              ? {
+                  json: String(row.position_json),
+                  edition: row.edition === null ? null : String(row.edition)
+                }
+              : null
           },
-          writePosition(resourceId, positionJson, meta) {
+          writePosition(resourceId, positionJson, edition, meta) {
             run(
-              `INSERT INTO reading_positions (id, position_json, server_seq, change_id, dirty,
+              `INSERT INTO reading_positions (id, position_json,edition, server_seq, change_id, dirty,
                deleted, device_id, updated_at, format_version)
-               VALUES (?, ?, NULL, ?, 1, 0, ?, ?, ?)
-               ON CONFLICT (id) DO UPDATE SET position_json = excluded.position_json,
+               VALUES (?, ?, ?, NULL, ?, 1, 0, ?, ?, ?)
+               ON CONFLICT (id) DO UPDATE SET edition=excluded.edition,format_version=excluded.format_version,position_json = excluded.position_json,
                change_id = excluded.change_id, dirty = 1, deleted = 0,
                device_id = excluded.device_id, updated_at = excluded.updated_at`,
               resourceId,
               positionJson,
+              edition,
               meta.changeId,
               meta.deviceId,
               meta.at,

@@ -30,6 +30,7 @@ import os from 'node:os'
 import type { AddressInfo } from 'node:net'
 import { verifyPreview } from '../tests/desktop/folder-preview'
 import { verifyFolderLibrary } from '../tests/desktop/run-folder-library'
+import { mp3 } from '../tests/read-aloud-fixture'
 import { endChild, endOwn, ownBelow } from '../tests/desktop/own-processes'
 import { defaultDesktopJobs, runDesktopSuite, selectDesktopGroups } from './desktop-suite'
 import {
@@ -106,13 +107,16 @@ async function chosen(data: string, root: string, library: string = randomUUID()
     path.join(root, 'Lingo Craft', 'vault.json'),
     JSON.stringify({ layout: 2, library })
   )
-  await writeFile(path.join(data, 'folder.json'), JSON.stringify({ format: 1, root, library }))
+  await writeFile(
+    path.join(data, 'folder.json'),
+    JSON.stringify({ format: 2, root, library, former: [] })
+  )
   return library
 }
 // Decision 2: each library has a folder of its own for its database and its copies.
 function databaseOf(data: string): string {
   const { library } = JSON.parse(readFileSync(path.join(data, 'folder.json'), 'utf8'))
-  return path.join(data, 'data', 'libraries', library, 'library.sqlite')
+  return path.join(data, 'data', 'vaults', library, 'library.sqlite')
 }
 // These page groups do not set Keep. A pass writes the folder copy before removing the waiting one.
 function recordingBytes(data: string, root: string, library: string, id: string): number {
@@ -349,8 +353,8 @@ async function verifyLibrary(runtime: string, groupDirectory: string) {
     const fixture = path.join(data, '资料库')
     await mkdir(path.join(fixture, '入门'), { recursive: true })
     await mkdir(path.join(fixture, 'empty'), { recursive: true })
-    await writeFile(path.join(fixture, '入门', '第 1 课.pdf'), 'test fixture, not a real PDF')
-    await writeFile(path.join(fixture, '入门', '01-01.mp3'), 'test fixture, not real audio')
+    await writeFile(path.join(fixture, '入门', '第 1 课.pdf'), samplePdf())
+    await writeFile(path.join(fixture, '入门', '01-01.mp3'), mp3())
     const root = scenario === 'no-files' ? path.join(fixture, 'empty') : fixture
     const known = ['library', 'missing', 'no-files'].includes(scenario)
     if (known) await chosen(data, root)
@@ -386,7 +390,7 @@ async function verifyLibrary(runtime: string, groupDirectory: string) {
       result.locale,
       scenario === 'system-ja' ? 'ja' : scenario.startsWith('system-') ? 'en' : 'zh-CN'
     )
-    if (known) assert.match(result.text, /本地资料库/)
+    if (known) assert.match(result.text, /资料库/)
     if (scenario === 'library') {
       assert.equal(result.snapshot.library.files.length, 2)
       // Decision 1: the marker alone says whose folder it is, and the database is that library.
@@ -405,10 +409,8 @@ async function verifyLibrary(runtime: string, groupDirectory: string) {
       // Decisions 1 and 9: no old marker and no copy in the user's folder; the user's own
       // files are untouched. (The copy beside the database: tests/folder-app-copies.test.ts.)
       assert.deepEqual((await readdir(fixture)).sort(), ['Lingo Craft', 'empty', '入门'])
-      assert.equal(
-        await readFile(path.join(fixture, '入门', '第 1 课.pdf'), 'utf8'),
-        'test fixture, not a real PDF'
-      )
+      assert.ok((await readFile(path.join(fixture, '入门', '第 1 课.pdf'))).equals(samplePdf()))
+      assert.ok((await readFile(path.join(fixture, '入门', '01-01.mp3'))).equals(mp3()))
       assert.match(result.text, /第 1 课.pdf/)
       assert.match(result.text, /01-01.mp3/)
     } else if (scenario === 'empty') {
@@ -416,8 +418,8 @@ async function verifyLibrary(runtime: string, groupDirectory: string) {
       // Decision 5: the choice stands in place of the list.
       assert.match(result.text, /选择文件夹/)
     } else if (scenario === 'missing') {
-      assert.equal(result.snapshot.ok, false)
-      assert.match(result.text, /暂时不可用/)
+      assert.deepEqual(result.snapshot, { ok: true, library: { files: [] } })
+      assert.match(result.text, /找不到资料库/)
     } else if (scenario === 'no-files') {
       assert.equal(result.snapshot.library.files.length, 0)
       assert.match(result.text, /还没有 PDF 或音频/)
@@ -2041,7 +2043,7 @@ async function verifyFolder(runtime: string): Promise<void> {
       }))
     )
   const bodyOf = (title: string, library: string) => {
-    const db = new DatabaseSync(path.join(a, 'data', 'libraries', library, 'library.sqlite'), {
+    const db = new DatabaseSync(path.join(a, 'data', 'vaults', library, 'library.sqlite'), {
       readOnly: true
     })
     try {
@@ -2347,7 +2349,7 @@ async function verifyFolderPages(
     await writeFile(path.join(arriving, '第一课', '课本.pdf'), samplePdf())
     await writeFile(
       path.join(waiting, 'folder.json'),
-      JSON.stringify({ format: 1, root: arriving, library: null })
+      JSON.stringify({ format: 2, root: arriving, library: null, former: [] })
     )
 
     await run(a, 'pages-seed')
@@ -3247,7 +3249,7 @@ async function verifyReader(runtime: string, root: string): Promise<void> {
   console.log(`PASS desktop reader PDF and audio, positions kept across restart: ${root}`)
 }
 
-// M5: register on the library page, move a file on disk, confirm the move, import.
+// Import on the library page, then reopen after moving an original.
 async function verifyResources(runtime: string, root: string): Promise<void> {
   const data = path.join(root, 'profile')
   const folder = path.join(root, '网盘', '日语资料')
@@ -3255,9 +3257,12 @@ async function verifyResources(runtime: string, root: string): Promise<void> {
   await mkdir(path.join(folder, '第一册'), { recursive: true })
   await mkdir(path.dirname(outside), { recursive: true })
   await mkdir(data, { recursive: true })
-  await writeFile(path.join(folder, '第一册', 'a.pdf'), 'pdf a')
-  await writeFile(path.join(folder, '第一册', 'b.mp3'), 'audio b')
-  await writeFile(outside, 'outside original')
+  const first = samplePdf()
+  const audio = mp3()
+  const second = samplePdf(true)
+  await writeFile(path.join(folder, '第一册', 'a.pdf'), first)
+  await writeFile(path.join(folder, '第一册', 'b.mp3'), audio)
+  await writeFile(outside, second)
   await chosen(data, folder)
   const run = async (phase: string) => {
     const env: NodeJS.ProcessEnv = {
@@ -3271,67 +3276,53 @@ async function verifyResources(runtime: string, root: string): Promise<void> {
     await launch(path.join(runtime, 'main/resources.js'), env, 90_000).exited
     return JSON.parse(await readFile(path.join(data, `resources-${phase}.json`), 'utf8'))
   }
-  const registered = await run('register')
-  assert.equal(registered.before, 2)
-  assert.match(registered.notice, /已登记 2 个文件/)
-  // The user reorganizes the cloud folder while the app is closed.
+  const imported = await run('import')
+  assert.equal(imported.before, 0)
+  assert.deepEqual(imported.end.done.map(({ name }: { name: string }) => name).sort(), [
+    'a.pdf',
+    'b.mp3'
+  ])
   await mkdir(path.join(folder, '归档'))
   await rename(path.join(folder, '第一册', 'a.pdf'), path.join(folder, '归档', 'a.pdf'))
-  const relocated = await run('relocate')
-  assert.match(relocated.missingBefore, /a\.pdf/)
-  assert.match(relocated.notice, /导入的资料/)
-  assert.equal(relocated.already.elsewhere.registered, 1)
-  assert.match(
-    relocated.already.notice,
-    /已登记 1 个文件/,
-    'a file that was registered in the meantime is told as registered'
+  const reopened = await run('reopen')
+  assert.equal(reopened.before, 2)
+  assert.deepEqual(
+    reopened.end.done.map(({ name }: { name: string }) => name),
+    ['outside.pdf']
   )
-  const { inside, mixed, unsupported, partly, unregistered, none, all } = relocated.notices
-  assert.match(inside, /1 个文件.*原处/)
-  assert.doesNotMatch(inside, /复制/, 'what lies in the folder is not told as a copy')
-  assert.match(mixed, /1 个文件复制/)
-  assert.match(mixed, /1 个文件.*原处/)
-  assert.match(mixed, /1 个文件类型不支持/)
-  assert.match(unsupported, /1 个文件类型不支持/)
-  assert.doesNotMatch(unsupported, /复制|登记/)
-  assert.match(partly, /已登记 1 个文件/)
-  assert.match(partly, /1 个文件没有登记/, 'what is not registered is told, with its number')
-  assert.match(unregistered, /1 个文件没有登记/)
-  assert.doesNotMatch(unregistered, /已登记|复制/, 'and counted nowhere else')
-  assert.equal(none, null, 'nothing was chosen')
-  assert.match(all, /1 个文件没有登记/)
-  assert.doesNotMatch(all, /已登记/, 'the button registers nothing in its place')
-  for (const told of [partly, unregistered, all])
-    assert.match(told, /文件夹的名称.*字符形式不受支持.*重新命名/, 'why, and what to do')
-  assert.equal(relocated.left, 1)
+  assert.deepEqual(reopened.end.problems, [])
   const db = new DatabaseSync(databaseOf(data), { readOnly: true })
   try {
-    const paths = db
-      .prepare('SELECT relative_path FROM assets WHERE deleted = 0 ORDER BY relative_path')
+    const records = db
+      .prepare(
+        'SELECT original_name, relative_path, format_version FROM assets WHERE deleted = 0 ORDER BY original_name'
+      )
       .all()
-      .map((row) => row.relative_path)
     assert.deepEqual(
-      paths,
-      [
-        '导入的资料/outside (2).pdf',
-        '导入的资料/outside.pdf',
-        '归档/a.pdf',
-        '第一册/b.mp3',
-        '第一册/late.pdf',
-        '第二册/\u304c.pdf'
-      ].sort()
+      records.map((row) => row.original_name),
+      ['a.pdf', 'b.mp3', 'outside.pdf']
     )
-    assert.equal(db.prepare('SELECT count(*) AS n FROM resources').get()?.n, 6)
+    for (const [index, record] of records.entries()) {
+      assert.equal(record.format_version, 2)
+      assert.match(String(record.relative_path), /^files\/(?:pdf|audio)\/[a-f0-9-]+\//)
+      const published = await readFile(
+        path.join(folder, 'Lingo Craft', String(record.relative_path))
+      )
+      assert.ok(
+        published.equals([first, audio, second][index]),
+        `the published ${record.original_name} has its original bytes`
+      )
+    }
+    assert.equal(db.prepare('SELECT count(*) AS n FROM resources').get()?.n, 3)
   } finally {
     db.close()
   }
-  assert.equal(await readFile(outside, 'utf8'), 'outside original', 'the original is not moved')
-  assert.equal(await readFile(path.join(folder, '归档', 'a.pdf'), 'utf8'), 'pdf a')
-  assert.equal(
-    await readFile(path.join(folder, '导入的资料', 'outside.pdf'), 'utf8'),
-    'outside original'
+  assert.ok((await readFile(outside)).equals(second), 'the external original remains whole')
+  assert.ok(
+    (await readFile(path.join(folder, '归档', 'a.pdf'))).equals(first),
+    'the renamed original remains whole'
   )
-  console.log(`PASS desktop resources register, move, confirm and import: ${root}`)
+  console.log('PASS desktop import and reopen after the original moves: ' + root)
 }
 
 // M3: write a note in the real app, quit, reopen it; and an unreadable database.

@@ -34,7 +34,6 @@ import { openEngine } from '../src/main/database/connection'
 import { connectDatabase } from '../src/main/database'
 import { serveDatabase } from '../src/main/database/worker'
 import type { ServerPort } from '../src/main/database/worker'
-import type { LibrarySnapshot } from '../src/shared/contracts/library'
 
 // Imported MDict dictionaries (0085). Plain Node with generated MDX/MDD files.
 
@@ -255,19 +254,12 @@ async function computer(directory: string, name: string, root: string, join?: st
   serveDatabase(port2 as unknown as ServerPort, engine)
   const client = connectDatabase(port1, engine.status, once(port1, 'close'))
   let picked: string | null = null
-  const snapshot = {
-    name: 'source',
-    root,
-    files: [],
-    warnings: [],
-    truncated: false
-  } as LibrarySnapshot
   const moments: Moments = {}
   // One start of the program.
   function start() {
     const { end, ...stands } = endable(
       client,
-      async () => ({ ok: true, library: snapshot }),
+      async () => ({ ok: true, library: { root } }),
       moments
     )
     const library = createDictionaryLibrary({

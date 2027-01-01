@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
-import { bodyOf, put } from './folder-support'
+import { assertFileBytes, bodyOf, put } from './folder-support'
 import { answered, bytes, type DesktopTask, type Said } from './folder-app-desktop'
 import { hash } from '../src/main/attachments/files'
 import { PNG, imagesOf } from './folder-app-images'
@@ -192,7 +192,7 @@ for (const [what, { table, calls, timing, channel, rows }] of Object.entries(REF
         db.exec(`CREATE TRIGGER refused BEFORE INSERT ON ${table}
                  BEGIN SELECT RAISE(ABORT, 'refused (test)'); END`)
         db.close()
-        const record = await readFile(program.recordFile, 'utf8')
+        const record = await readFile(program.recordFile)
         const id = randomUUID()
         const goOn = [call('folder:status'), { ...newNote(library), wait: true }]
         const { answer, asked, ended, sent } = await desktop(program, {
@@ -217,7 +217,7 @@ for (const [what, { table, calls, timing, channel, rows }] of Object.entries(REF
         assert.equal(answer('notes:save')?.kind, 'committed', 'and takes the next note')
         assert.equal(sent, 0, 'nothing was sent for it')
         assert.equal(ended, true, 'nothing is left that would stop the next closing')
-        assert.equal(await readFile(program.recordFile, 'utf8'), record, 'the choice is the same')
+        await assertFileBytes(program.recordFile, record, 'the choice is the same')
         assert.deepEqual(await rows(program, library), [])
         const notes = await query(program.databaseOf(library), 'SELECT title FROM notes')
         assert.deepEqual(notes, [{ title: 'danach' }])
@@ -354,7 +354,7 @@ test('I10 the main process makes only the database copy and keeps old copies', (
     const result = await desktop(p, { calls: [], every: 300, runFor: 1200 })
     assert.ok(result.ended)
     assert.ok(result.passes >= 1)
-    assert.equal(await readFile(old, 'utf8'), 'existing copy')
+    await assertFileBytes(old, 'existing copy')
     assert.equal((await namesIn(path.join(home, 'image-backups'))).length, 1)
     assert.ok(
       (await namesIn(path.join(home, 'backups'))).some((name) =>
@@ -365,7 +365,7 @@ test('I10 the main process makes only the database copy and keeps old copies', (
 
 // --- the first choice waits --------------------------------------------------------------------------
 
-test('F8 while the first choice waits the main process shows the material and gives no path to what writes', () =>
+test('F8 while the first choice waits the main process gives no path to what writes', () =>
   withProgram(async (program) => {
     const a = await program.folder('A')
     await program.start()
@@ -382,20 +382,16 @@ test('F8 while the first choice waits the main process shows the material and gi
       file,
       every: 300,
       runFor: 1000,
-      calls: [
-        call('library:current'),
-        call('library:refresh'),
-        call('resources:import'),
-        call('resources:register', ['講義.pdf']),
-        call('dictionary:propose-import')
-      ]
+      calls: [call('resources:import'), call('dictionary:propose-import')]
     })
     assert.ok(ended)
-    assert.match(say(answer('library:current')), /講義\.pdf/, 'the material is seen')
-    for (const channel of ['resources:import', 'resources:register'])
-      assert.equal(answer(channel)?.ok, false, channel)
+    assert.equal(answer('resources:import')?.ok, false)
     assert.deepEqual(await printOfFolder(a), there, 'nothing is written')
-    assert.ok(!existsSync(path.join(program.userData, 'data', 'libraries')), 'and no library made')
+    assert.ok(!existsSync(path.join(program.userData, 'data', 'vaults')), 'and no library made')
+    assert.ok(
+      !existsSync(path.join(program.userData, 'data', 'libraries')),
+      'the old database directory was not created'
+    )
   }))
 
 test('I10 neither API offers a manual or a scheduled copy with images', () =>

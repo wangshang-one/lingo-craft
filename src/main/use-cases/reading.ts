@@ -1,3 +1,4 @@
+import { isEdition } from '../modules/resources'
 import { isNewerRecord } from './refusal'
 import { parsePosition } from '../modules/reader'
 import type { ReaderAnchor } from '../../shared/contracts/reader'
@@ -11,8 +12,13 @@ export interface ReadingChangeMeta {
 // One synchronous transaction on the database thread (0075).
 export interface ReadingTransaction {
   resourceKind(resourceId: string): string | null
-  readPosition(resourceId: string): string | null
-  writePosition(resourceId: string, positionJson: string, meta: ReadingChangeMeta): void
+  readPosition(resourceId: string): { json: string; edition: string | null } | null
+  writePosition(
+    resourceId: string,
+    positionJson: string,
+    edition: string,
+    meta: ReadingChangeMeta
+  ): void
 }
 
 export interface ReadingStore {
@@ -31,26 +37,34 @@ function parseStored(json: string | null, kind: 'pdf' | 'audio'): ReaderAnchor |
   }
 }
 
-// Reading positions (0083): where to reopen each resource. Last write wins on this
-// computer; across computers the server's accepted version wins (0076 simple entity).
 export function createReadingOperations(deps: {
   readonly store: ReadingStore
   readonly newId: () => string
   readonly now: () => Date
 }) {
-  function position(resourceId: string): ReaderAnchor | null {
+  function savedPosition(resourceId: string) {
     return deps.store.transaction((tx) => {
       const kind = readerKind(tx.resourceKind(resourceId))
-      return kind ? parseStored(tx.readPosition(resourceId), kind) : null
+      const row = kind ? tx.readPosition(resourceId) : null
+      return {
+        position: row && kind ? parseStored(row.json, kind) : null,
+        edition: row?.edition ?? null
+      }
     })
   }
 
   function savePosition(
     deviceId: string,
     resourceId: unknown,
-    value: unknown
+    value: unknown,
+    edition: unknown
   ): { kind: 'saved' | 'unchanged' } | { kind: 'rejected' | 'unresolved'; reason: string } {
-    if (typeof resourceId !== 'string' || !resourceId || resourceId.length > 64)
+    if (
+      !isEdition(edition) ||
+      typeof resourceId !== 'string' ||
+      !resourceId ||
+      resourceId.length > 64
+    )
       return { kind: 'rejected', reason: 'invalid_request' }
     try {
       return deps.store.transaction((tx) => {
@@ -60,8 +74,9 @@ export function createReadingOperations(deps: {
         if (!parsed) return { kind: 'rejected', reason: 'invalid_position' }
         const json = JSON.stringify(parsed)
         // Reopening at the same place is not a change worth syncing.
-        if (tx.readPosition(resourceId) === json) return { kind: 'unchanged' }
-        tx.writePosition(resourceId, json, {
+        const previous = tx.readPosition(resourceId)
+        if (previous?.json === json && previous.edition === edition) return { kind: 'unchanged' }
+        tx.writePosition(resourceId, json, edition, {
           deviceId,
           changeId: deps.newId(),
           at: deps.now().toISOString()
@@ -74,5 +89,5 @@ export function createReadingOperations(deps: {
     }
   }
 
-  return { position, savePosition }
+  return { position: (id: string) => savedPosition(id).position, savedPosition, savePosition }
 }

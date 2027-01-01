@@ -38,8 +38,6 @@ type State = {
   choose(): void
   findLibrary(): void
   openWaiting(): void
-  later: boolean
-  setLater(value: boolean): void
   looking: boolean
   long: boolean
   ready: boolean
@@ -293,7 +291,6 @@ export function FolderProvider({ children }: { children: ReactNode }) {
     else if (result === 'refused') setPrompt({ offer, error: 'folderChanged' })
     else if (result !== 'done') setPrompt({ offer, error: 'folderFailed' })
   }
-  const [later, setLater] = useState(false)
   const offer = prompt?.offer
   // Data are in use already: another folder brings none of them along.
   const inUse = !!status?.library
@@ -308,38 +305,11 @@ export function FolderProvider({ children }: { children: ReactNode }) {
         busy,
         run,
         looking,
-        later,
-        setLater,
         openWaiting: () => void look('waiting')
       }}
     >
       {children}
       <DriveNotice />
-      {status?.state === 'older' && !later && !prompt && !offline && !error && (
-        <AlertDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setLater(true)
-          }}
-        >
-          <AlertDialogContent>
-            <AlertDialogTitle>{t('folderSettings')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('folderOlder')}</AlertDialogDescription>
-            <AlertDialogFooter>
-              <AlertDialogCancel>{t('folderLater')}</AlertDialogCancel>
-              <Button
-                disabled={busy}
-                onClick={() => {
-                  setLater(true)
-                  void run(async () => (await window.folder.convert()) === 'done')
-                }}
-              >
-                {t('folderConvert')}
-              </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      )}
       {(offline || error) && !prompt && (
         <AlertDialog
           open
@@ -432,20 +402,8 @@ export function FolderProvider({ children }: { children: ReactNode }) {
   )
 }
 
-export function FolderPage({ first = false }: { first?: boolean }) {
-  const {
-    status,
-    choose,
-    findLibrary,
-    busy,
-    long,
-    ready,
-    run,
-    looking,
-    openWaiting,
-    later,
-    setLater
-  } = useFolder()
+export function FolderPage({ first = false, children }: { first?: boolean; children?: ReactNode }) {
+  const { status, choose, findLibrary, busy, long, ready, run, looking, openWaiting } = useFolder()
   const { t, locale } = useI18n()
   const [order, setOrder] = useState<number>()
   const retained = status?.former?.reduce((total, item) => total + item.left - item.waiting, 0) ?? 0
@@ -473,7 +431,7 @@ export function FolderPage({ first = false }: { first?: boolean }) {
           )}
           <div className="flex flex-wrap items-center gap-2">
             <p role="status" data-folder-status={line}>
-              {t(later && line === 'folderOlder' ? 'folderPostponed' : line, {
+              {t(line, {
                 time,
                 count: status?.waiting ?? 0
               })}
@@ -484,25 +442,6 @@ export function FolderPage({ first = false }: { first?: boolean }) {
               </Button>
             )}
           </div>
-          {status?.state === 'older' && (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  later
-                    ? setLater(false)
-                    : run(async () => (await window.folder.convert()) === 'done')
-                }
-              >
-                {t('folderConvert')}
-              </Button>
-              {!later && (
-                <Button variant="outline" disabled={busy} onClick={() => setLater(true)}>
-                  {t('folderLater')}
-                </Button>
-              )}
-            </div>
-          )}
           {!!status?.foreign && <p>{t('folderForeign', { count: status.foreign })}</p>}
           {retained > 0 && status?.state === 'ours' && (
             <p>{t('folderRetained', { count: retained })}</p>
@@ -629,6 +568,7 @@ export function FolderPage({ first = false }: { first?: boolean }) {
           )}
         </CardContent>
       </Card>
+      {children}
     </Page>
   )
 }

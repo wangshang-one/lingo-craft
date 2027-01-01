@@ -14,8 +14,7 @@ import {
   noteSections
 } from '../src/renderer/src/features/assistant/note-markdown'
 import type { OperationRequest } from '../src/shared/contracts/operations'
-import { createResourceStore } from '../src/main/database/resources'
-import { createResourceOperations } from '../src/main/use-cases/resources'
+import { withWorld } from './folder-support'
 
 const markdown =
   '# 意思\n\n**吃**东西。\n\n## 用法\n\n- 食べる\n- 食べます\n\n| 词 | 意思 |\n|---|---|\n|パン|面包|\n\n```ja\n食べる\n```'
@@ -153,25 +152,11 @@ test('confirmed note creation and append share receipts, reject busy/stale targe
   }
 })
 
-test('PDF source references validate the registered carrier and preserve the original quote and location', async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'lingo-a3-source-'))
-  const engine = await openEngine({
-    file: path.join(directory, 'library.sqlite'),
-    backupDirectory: path.join(directory, 'backups'),
-    deviceId: randomUUID()
-  })
-  try {
-    const resources = createResourceOperations({
-      store: createResourceStore(engine),
-      newId: randomUUID,
-      now: () => new Date()
-    })
-    const registered = resources.register(engine.status.deviceId, [
-      { relativePath: '第3课.pdf', name: '第3课.pdf', kind: 'pdf', size: 1200 }
-    ])
-    assert.equal(registered.kind, 'registered')
-    if (registered.kind !== 'registered') return
-    const asset = registered.registered[0]
+test('PDF source references validate the registered carrier and preserve the original quote and location', () =>
+  withWorld(async (world) => {
+    const a = await world.computer('A')
+    const { engine } = a
+    const asset = await a.addMaterial('notes-source.pdf')
     const bodyJson = noteFragment({
       text: '## 解释\n\n吃。',
       contexts: [
@@ -181,7 +166,7 @@ test('PDF source references validate the registered carrier and preserve the ori
           text: '食べる',
           sourceName: '第3课.pdf',
           page: 3,
-          source: { resourceId: asset.resourceId, assetId: asset.assetId, assetSize: 1200 },
+          source: { resourceId: asset.resourceId, assetId: asset.assetId, edition: asset.edition },
           anchor: { kind: 'pdf-text', page: 3, text: '食べる', rects: [[0.1, 0.2, 0.3, 0.1]] }
         }
       ],
@@ -211,14 +196,22 @@ test('PDF source references validate the registered carrier and preserve the ori
       input: { contractVersion: 1, libraryId: caller.libraryId, title: '出处', bodyJson: json }
     })
     assert.equal(ops.submit(caller, request(bodyJson)).kind, 'committed')
-    const bad = ops.submit(caller, request(bodyJson.replace('size:1200', 'size:1201')))
-    assert.ok(bad.kind === 'not_committed' && bad.reason === 'reference_target_missing')
+    const staleEdition = bodyJson.replace(asset.edition, 'f'.repeat(64))
+    assert.equal(ops.submit(caller, request(staleEdition)).kind, 'committed')
+    for (const invalid of [
+      bodyJson.replace(asset.assetId, randomUUID()),
+      bodyJson.replace('sha256:' + asset.edition, 'sha256:broken'),
+      bodyJson.replace('sha256:' + asset.edition, 'size:1200')
+    ]) {
+      assert.notEqual(invalid, bodyJson)
+      const bad = ops.submit(caller, request(invalid))
+      assert.ok(
+        bad.kind === 'not_committed' && bad.reason === 'reference_target_missing',
+        JSON.stringify(bad)
+      )
+    }
     assert.ok(!notePlainText(bodyJson, defaultNoteBudgets.body)?.includes(asset.assetId))
     engine.transaction((db) =>
-      assert.equal(db.prepare('SELECT count(*) AS n FROM note_references').get()?.n, 1)
+      assert.equal(db.prepare('SELECT count(*) AS n FROM note_references').get()?.n, 2)
     )
-  } finally {
-    await engine.close()
-    await rm(directory, { recursive: true, force: true })
-  }
-})
+  }))

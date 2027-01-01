@@ -474,6 +474,16 @@ export const migrations: readonly Migration[] = [
         ) STRICT;
         CREATE INDEX recording_attempt ON recording_files(id);`)
     }
+  },
+  {
+    version: 21,
+    up(db) {
+      // One row per unfinished file.
+      db.exec(`ALTER TABLE excerpts ADD COLUMN edition TEXT;
+ ALTER TABLE reading_positions ADD COLUMN edition TEXT;
+ ALTER TABLE excerpts DROP COLUMN asset_size;
+ CREATE TABLE file_imports(copy TEXT PRIMARY KEY,asset_id TEXT UNIQUE NOT NULL,resource_id TEXT NOT NULL,staged TEXT UNIQUE NOT NULL,source TEXT NOT NULL,source_file TEXT NOT NULL,source_size INTEGER NOT NULL,source_modified TEXT NOT NULL,name TEXT NOT NULL,kind TEXT NOT NULL,digest TEXT,started_at TEXT NOT NULL,original TEXT NOT NULL,kept TEXT) STRICT;`)
+    }
   }
 ]
 

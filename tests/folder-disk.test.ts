@@ -833,7 +833,7 @@ for (const [what, marker] of Object.entries(theirs))
         else assert.equal(await text(own), mark)
       }))
 
-test('T10 a damaged marker is never touched: no pass, no start and no writing back', () =>
+test('T10 a damaged or older marker is never touched: no pass, no start and no writing back', () =>
   withWorld(async (world) => {
     const a = await world.computer('A')
     fill(a)
@@ -852,7 +852,7 @@ test('T10 a damaged marker is never touched: no pass, no start and no writing ba
       const before = printOf(await a.tree(), true)
       a.forget()
       const report = await a.folder.pass({ full: true })
-      assert.equal(report.state, 'arriving', damaged)
+      assert.equal(report.state, bytes === '{"layout":1}' ? 'older' : 'arriving', damaged)
       assert.ok(report.waiting > 0, 'what waits is told')
       assert.equal(await a.folder.putVaultBack(), false, damaged)
       assert.equal(await startVault(a.files, a.root, a.libraryId), false, damaged)

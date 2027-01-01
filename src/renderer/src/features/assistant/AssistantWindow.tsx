@@ -109,7 +109,7 @@ export interface AssistantLinks {
   speak?: (text: string) => React.ReactNode
   onOpenWord(entryId: string): void
   onOpenNote(noteId: string): void
-  onOpenPdfPage(assetId: string, page: number): void
+  onOpenPdfPage(assetId: string, page: number, edition?: string): void
 }
 
 // Menus and dialogs opened from inside the assistant take Escape first.
@@ -818,9 +818,9 @@ function Conversation({
                   <>
                     <ReplyDetails
                       message={message}
-                      onOpenPdfPage={(assetId, page) => {
+                      onOpenPdfPage={(assetId, page, edition) => {
                         leaveFor()
-                        onOpenPdfPage(assetId, page)
+                        onOpenPdfPage(assetId, page, edition)
                       }}
                       onOpenWord={(id) => {
                         leaveFor()
@@ -1697,7 +1697,7 @@ function ReplyDetails({
   message: AssistantMessage
   onOpenWord(id: string): void
   onOpenNote(id: string): void
-  onOpenPdfPage(assetId: string, page: number): void
+  onOpenPdfPage(assetId: string, page: number, edition?: string): void
 }): React.JSX.Element | null {
   const { t } = useI18n()
   const sources = [...new Map(message.webSources?.map((source) => [source.url, source])).values()]
@@ -1747,7 +1747,7 @@ function ReplyDetails({
                   : source.kind === 'word'
                     ? () => onOpenWord(source.id)
                     : page
-                      ? () => onOpenPdfPage(page.assetId, page.page)
+                      ? () => onOpenPdfPage(page.assetId, page.page, page.edition)
                       : undefined
               return (
                 <li className="[overflow-wrap:anywhere]" key={`${source.kind}:${source.id}`}>

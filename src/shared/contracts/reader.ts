@@ -1,18 +1,16 @@
-// Reading registered material (PDF/audio, 0083). A page names only a registered
-// asset ID; the host finds the file in the bound source folder and streams it
-// through the asset scheme. Pages never send file paths.
-
+// The host streams the verified copy. The page never needs its path.
 export const readerChannels = {
   open: 'reader:open',
+  place: 'reader:place',
   savePosition: 'reader:save-position'
 } as const
 
-// Privileged scheme served by the host: `lingo-asset://asset/<assetId>` for a
+// Privileged scheme served by the host: `lingo-asset://asset/<assetId>/<copy>` for a
 // registered file, `lingo-asset://pdfjs/<folder>/<file>` for the PDF reader's
 // bundled data (character maps, standard fonts, decoders, colour profiles).
 export const ASSET_SCHEME = 'lingo-asset'
-export const assetUrl = (assetId: string): string =>
-  `${ASSET_SCHEME}://asset/${encodeURIComponent(assetId)}`
+export const assetUrl = (assetId: string, copy: string): string =>
+  `${ASSET_SCHEME}://asset/${encodeURIComponent(assetId)}/${encodeURIComponent(copy)}`
 export const PDFJS_DATA_URL = `${ASSET_SCHEME}://pdfjs/`
 
 // Where in one carrier something is (storage.md "多种资料载体"). Positions are in
@@ -33,13 +31,10 @@ export type ReaderAnchor =
   // Seconds from the start; `end` is absent for a single point in time.
   | { readonly kind: 'audio-time'; readonly start: number; readonly end?: number }
 
-// The fixed carrier an anchor belongs to. Files are registered in place without
-// reading their content (0081), so the size is the version check until a
-// fingerprint exists: a different size means the anchor may no longer match.
 export interface ReaderSource {
   readonly resourceId: string
   readonly assetId: string
-  readonly assetSize: number
+  readonly edition: string
 }
 
 export interface ReaderResource {
@@ -47,10 +42,9 @@ export interface ReaderResource {
   readonly assetId: string
   readonly name: string
   readonly kind: 'pdf' | 'audio'
-  readonly relativePath: string
-  // Size recorded at registration, and whether the file on disk now differs.
   readonly size: number
-  readonly sizeChanged: boolean
+  readonly edition: string
+  readonly copy: string
   readonly url: string
 }
 
@@ -64,7 +58,12 @@ export type ReaderOpenResult =
   | {
       readonly ok: false
       readonly code:
-        'database_unavailable' | 'no_library' | 'not_found' | 'missing_file' | 'invalid_request'
+        | 'database_unavailable'
+        | 'no_library'
+        | 'not_found'
+        | 'missing_file'
+        | 'other_content'
+        | 'invalid_request'
     }
 
 export type ReaderSaveResult =
@@ -74,7 +73,24 @@ export type ReaderSaveResult =
       readonly code: 'database_unavailable' | 'invalid_request' | 'record_newer' | 'failed'
     }
 
-export interface ReaderApi {
-  open(assetId: string): Promise<ReaderOpenResult>
-  savePosition(resourceId: string, position: ReaderAnchor): Promise<ReaderSaveResult>
+export interface PlaceRef {
+  readonly kind: 'excerpt' | 'position' | 'note' | 'speaking-attempt'
+  readonly id: string // of the record; of the item for a position
+  readonly assetId: string
+  readonly edition: string | null
 }
+export type PlaceAnswer =
+  | { readonly kind: 'here'; readonly assetId: string } // also another entry with this digest
+  | { readonly kind: 'other-edition' }
+  | { readonly kind: 'gone' } // no such entry, or its file is not in the library
+export interface ReaderApi {
+  place(ref: PlaceRef): Promise<PlaceAnswer>
+  open(assetId: string): Promise<ReaderOpenResult>
+  savePosition(
+    resourceId: string,
+    position: ReaderAnchor,
+    edition: string
+  ): Promise<ReaderSaveResult>
+}
+
+export type OpenSource = (ref: PlaceRef, anchor: ReaderAnchor) => void

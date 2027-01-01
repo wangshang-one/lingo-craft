@@ -3,7 +3,15 @@ type VaultState =
   | { kind: 'older' | 'ours' | 'none' | 'arriving' | 'newer' | 'missing' | 'unreadable' }
   | { kind: 'other'; libraryId: string }
 type Skip = { file: string; line?: number; reason: 'unopened' | 'newer' | 'damaged' | 'refused' }
+export interface MaterialPresence {
+  readonly here: readonly string[]
+  readonly missing: readonly string[]
+  readonly size: readonly string[]
+  readonly unknown: readonly string[]
+  readonly unrecorded: readonly string[]
+}
 export interface PassReport {
+  readonly material: MaterialPresence | null
   readonly former: readonly { place: string; left: number; waiting: number }[]
   readonly foreign: number
   state: VaultState['kind']
@@ -25,6 +33,7 @@ export interface DriveWaiting {
   readonly saved: boolean
 }
 export interface FolderStatus {
+  readonly material?: PassReport['material']
   readonly former?: PassReport['former']
   readonly foreign?: number
   readonly report?: number
@@ -70,7 +79,6 @@ export interface FolderApi {
     answer: 'open' | 'start' | 'wait',
     lose?: true
   ): Promise<'done' | 'not-saved' | 'refused' | 'failed'>
-  convert(): Promise<'done' | 'refused' | 'failed'>
   release(report?: number): Promise<'done' | 'refused' | 'failed'>
   putBack(): Promise<boolean>
   request(moment: 'full' | 'saved-note' | 'leave'): Promise<void>

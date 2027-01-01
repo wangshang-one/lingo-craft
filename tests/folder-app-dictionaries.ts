@@ -3,8 +3,6 @@ import path from 'node:path'
 import { createDictionaryLibrary } from '../src/main/dictionaries/service'
 import { handle } from '../src/main/dictionaries/worker'
 import type { DictionaryRequest, DictionaryWorker } from '../src/main/dictionaries/worker-client'
-import { scanLibrary } from '../src/main/modules/library'
-import type { LibraryResult } from '../src/shared/contracts/library'
 import { endable, type Moments } from './dictionary-support'
 import { say, type Program } from './folder-app-support'
 import { put, treeOf } from './folder-support'
@@ -14,12 +12,15 @@ import { makeDictionary } from './mdict-fixtures.mjs'
 
 // `asked` stands before each such question: the moment at which a test exchanges the folder.
 export const folderOf = (mayWrite: () => Promise<string | null>, asked?: () => Promise<void>) => {
-  const current = async (): Promise<LibraryResult> => {
+  const current = async () => {
     await asked?.()
     const root = await mayWrite()
-    return { ok: true, library: root ? await scanLibrary(root) : null }
+    return {
+      ok: true,
+      library: root ? { root } : null
+    }
   }
-  return { current, known: current, refresh: current }
+  return { current }
 }
 
 // Decision 1: the files of dictionaries lie in the folder of their library, each dictionary in a

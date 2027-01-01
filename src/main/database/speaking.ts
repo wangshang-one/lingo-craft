@@ -36,9 +36,9 @@ export function createSpeakingStore(engine: DatabaseEngine): SpeakingStore {
           validSource(source) {
             const row = sql(
               db,
-              "SELECT a.resource_id,a.size FROM assets a JOIN resources r ON r.id=a.resource_id AND r.deleted=0 WHERE a.id=? AND r.kind='pdf' AND a.deleted=0"
+              "SELECT a.resource_id FROM assets a JOIN resources r ON r.id=a.resource_id AND r.deleted=0 WHERE a.id=? AND r.kind='pdf' AND a.deleted=0"
             ).get(source.assetId)
-            return !!row && row.resource_id === source.resourceId && row.size === source.assetSize
+            return !!row && row.resource_id === source.resourceId
           },
           find(id) {
             const row = sql(

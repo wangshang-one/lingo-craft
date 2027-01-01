@@ -20,10 +20,19 @@ export function registerReaderIpc(
   ipcMain.handle(readerChannels.open, (event, assetId: unknown) =>
     trusted(event) && id(assetId) ? api.open(assetId) : { ok: false, code: 'invalid_request' }
   )
-  ipcMain.handle(readerChannels.savePosition, (event, resourceId: unknown, position: unknown) =>
-    trusted(event) && id(resourceId) && !!position && typeof position === 'object'
-      ? api.savePosition(resourceId, position as ReaderAnchor)
-      : { ok: false, code: 'invalid_request' }
+  ipcMain.handle(readerChannels.place, (event, ref) =>
+    trusted(event) ? api.place(ref) : { kind: 'gone' }
+  )
+  ipcMain.handle(
+    readerChannels.savePosition,
+    (event, resourceId: unknown, position: unknown, edition: unknown) =>
+      trusted(event) &&
+      typeof edition === 'string' &&
+      id(resourceId) &&
+      !!position &&
+      typeof position === 'object'
+        ? api.savePosition(resourceId, position as ReaderAnchor, edition)
+        : { ok: false, code: 'invalid_request' }
   )
   return () => {
     for (const channel of Object.values(readerChannels)) ipcMain.removeHandler(channel)

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { SpeechLanguage, SpeechSource } from '../../../../shared/contracts/speech'
 import { SPEECH_MAX_TEXT } from '../../../../shared/contracts/speech'
-import type { ReaderAnchor } from '../../../../shared/contracts/reader'
+import type { OpenSource } from '../../../../shared/contracts/reader'
 import { useI18n } from '@/i18n'
 import { Button } from '@/ui/button'
 import { SpeakButton } from './SpeakButton'
@@ -15,7 +15,7 @@ export function ReadingSpeechControls({
 }: {
   text: string
   source: SpeechSource
-  onOpenSource?(assetId: string, anchor: ReaderAnchor): void
+  onOpenSource?: OpenSource
 }): React.JSX.Element {
   const { t } = useI18n()
   const [language, setLanguage] = useState<SpeechLanguage>(() => {

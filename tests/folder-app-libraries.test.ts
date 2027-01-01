@@ -622,7 +622,7 @@ for (const format of [migrations.length, 18, 17])
 test('F1 a new database has the id it was given, and knows its folder before it is ready', () =>
   withTemp(async (directory) => {
     const libraryId = randomUUID()
-    const file = path.join(directory, 'libraries', libraryId, 'library.sqlite')
+    const file = path.join(directory, 'data', 'vaults', libraryId, 'library.sqlite')
     const folderRoot = path.join(directory, 'nicht da')
     let seen: unknown
     const messages = await started({ file, libraryId, folderRoot }, undefined, async () => {

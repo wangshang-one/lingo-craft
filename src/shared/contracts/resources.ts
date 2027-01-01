@@ -1,63 +1,54 @@
-// Registration of files in the source folder (M5, 0074/0081). Pages send relative
-// paths taken from the current folder scan; the host looks up the file details.
-
-export const resourcesChannels = {
-  status: 'resources:status',
-  register: 'resources:register',
-  relocate: 'resources:relocate',
-  importFiles: 'resources:import'
-} as const
-
-export interface MissingResource {
-  readonly assetId: string
-  readonly relativePath: string
-  readonly name: string
-  // Unregistered files in the folder with the same name and size: likely the moved file.
-  readonly candidates: readonly string[]
+export type ImportProblem =
+  | 'changed' // the source changed while it was copied
+  | 'unreadable'
+  | 'unsupported'
+  | 'no-space'
+  | 'path-too-long'
+  | 'inside' // the source lies in the library
+  | 'refused' // the library is not ours now, or must not be written
+  | 'failed'
+export interface Choice {
+  readonly id: string
+  readonly files: readonly {
+    readonly name: string
+    readonly folder: string
+    readonly size: number
+  }[]
+  readonly directory?: boolean
+  readonly truncated: boolean
 }
-
-export type ResourcesStatus =
-  | {
-      readonly available: true
-      // Registered files found at their path; the asset ID opens them (0083).
-      readonly registered: readonly { readonly relativePath: string; readonly assetId: string }[]
-      // Registered files whose size differs from when they were registered.
-      readonly changed: readonly string[]
-      readonly missing: readonly MissingResource[]
-    }
-  | { readonly available: false; readonly reason: 'database_unavailable' | 'no_library' }
-
-export type ResourceActionResult =
-  | {
-      readonly ok: true
-      readonly registered: number
-      readonly skipped: number
-      // Files registered now, including existing registrations, in selection order.
-      readonly imported: readonly string[]
-      readonly unsupported: readonly string[]
-    }
-  | {
-      readonly ok: false
-      readonly code:
-        | 'database_unavailable'
-        | 'no_library'
-        | 'invalid_request'
-        | 'not_found'
-        | 'path_taken'
-        | 'record_newer'
-        | 'failed'
-    }
-
-export type ResourceImportResult =
-  | (Extract<ResourceActionResult, { ok: true }> & {
-      readonly copied: number
-      readonly unregistered: readonly string[]
-    })
-  | Extract<ResourceActionResult, { ok: false }>
-
+export interface ImportEnd {
+  readonly done: readonly { assetId: string; name: string }[]
+  readonly problems: readonly { name: string; problem: ImportProblem | 'busy' | 'no_library' }[]
+  readonly cancelled: boolean
+}
+export interface ImportState {
+  readonly running: { readonly done: number; readonly of: number } | null
+  /* rows with a temporary file alone */ readonly unfinished: readonly {
+    readonly copy: string
+    readonly name: string
+    readonly whole: boolean
+  }[]
+  readonly unrecorded: readonly string[]
+  readonly end: ImportEnd | null
+}
 export interface ResourcesApi {
-  status(): Promise<ResourcesStatus>
-  register(relativePaths: readonly string[]): Promise<ResourceActionResult>
-  relocate(assetId: string, relativePath: string): Promise<ResourceActionResult>
-  importFiles(): Promise<ResourceImportResult>
+  pick(what: 'files' | 'folder'): Promise<Choice | null>
+  drop(files: File[]): Promise<Choice | null> // the preload asks Electron for the path of each (`webUtils.getPathForFile`); an object that the page has made has none and is left out
+  begin(id: string, picked: readonly number[]): Promise<ImportEnd>
+  keep(copy: string): Promise<ImportEnd>
+  cancel(): Promise<void>
+  state(): Promise<ImportState>
+  onState(listener: (state: ImportState) => void): () => void
+  closeEnd(): Promise<void>
 }
+export const resourcesChannels = {
+  pick: 'resources:pick',
+  drop: 'resources:drop',
+  begin: 'resources:import',
+  keep: 'resources:keep',
+  cancel: 'resources:cancel',
+  state: 'resources:state',
+  closeEnd: 'resources:close-end',
+  changed: 'resources:changed'
+} as const

@@ -39,7 +39,6 @@ import {
   type DictionaryPurgeResult,
   type ImportedDictionaries
 } from '../../shared/contracts/dictionary'
-import type { LibraryApi } from '../../shared/contracts/library'
 import type { DatabaseClient } from '../database'
 import type { DictionaryRecord } from '../use-cases/dictionaries'
 import { serveFolderFile, textResponse } from '../asset-files'
@@ -122,7 +121,7 @@ export function createDictionaryLibrary(deps: {
   readonly database: Promise<DatabaseClient | null>
   readonly root?: () => Promise<string | null>
   readonly former?: () => Promise<readonly string[]>
-  readonly library: Pick<LibraryApi, 'current'>
+  readonly library: { current(): Promise<{ ok: boolean; library?: { root: string } | null }> }
   readonly worker: DictionaryWorker
   // Asks the user for one .mdx file; null when cancelled.
   readonly pickMdx: () => Promise<string | null>

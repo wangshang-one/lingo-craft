@@ -18,7 +18,15 @@ import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
 import type { Tools } from './folder-entry'
 import { homeOf, logFile } from '../../src/main/folder/layout'
-import { writeFileSync } from './ui'
+import { closeFolderTip, writeFileSync } from './ui'
+import {
+  chooseImportFiles,
+  material,
+  mediaOpener,
+  message,
+  problems,
+  selector
+} from './material-page-contract'
 import {
   AGAIN,
   DELETED,
@@ -46,8 +54,6 @@ const FULL = '这段对话已满。请开始新对话。'
 const FILE_GONE = '附件已经不在了，请重新上传后再发送。'
 // `exampleResolveBeforeRegenerate`: a card waits, so no answer is made anew.
 const CARD_FIRST = '先保存或取消确认卡片，再重新生成。'
-// `library-other`: what the page of the material says of the folder of another library.
-const OTHER_LIBRARY = '这个文件夹已经属于另一个资料库'
 // `assistantHistoryUnavailable`: the list of the conversations cannot be read.
 const NO_LIST = '对话记录暂时读不出来。'
 // `chatCurrentExcluded`: what the question about clearing the history says.
@@ -83,7 +89,7 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
     JSON.parse(readFileSync(path.join(root, 'folder.json'), 'utf8'))
   const databaseFile = () => {
     const { library } = choice()
-    return path.join(root, 'data', 'libraries', library, 'library.sqlite')
+    return path.join(root, 'data', 'vaults', library, 'library.sqlite')
   }
   function database<T>(work: (db: DatabaseSync) => T): T {
     const db = new DatabaseSync(databaseFile())
@@ -784,14 +790,28 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
     await gone('[data-speaking-record], [data-speaking-finish]')
   }
   const DISCARD = '[data-speaking-discard]'
+  const published = (title: string) =>
+    database((db) =>
+      db
+        .prepare(
+          'SELECT id, relative_path FROM assets WHERE original_name=? AND deleted=0 AND format_version=2'
+        )
+        .get(title)
+    ) as { id: string; relative_path: string } | undefined
+  async function importOnPage(relative: string) {
+    await press('[data-library-navigation-page]')
+    t.pickMaterial([path.join(folder, relative)])
+    await chooseImportFiles(t.window())
+  }
+  async function openPublished(relative: string) {
+    const title = path.basename(relative)
+    await press('[data-library-navigation-page]')
+    if (!published(title)) await importOnPage(relative)
+    return mediaOpener(t.window(), title)
+  }
   // The source of the recording goes while it is made: another computer deletes the material.
   async function recordWithoutSource(file: string, ...kinds: string[]) {
-    const opens = `[data-open-resource="${file}"]`
-    await press('[data-library-navigation-page]')
-    // An earlier phase may have registered it.
-    await until('the list', () => has(`${opens}, [data-register-all]:not(:disabled)`))
-    if (!(await has(opens))) await press('[data-register-all]')
-    await until('registered', () => has(opens))
+    const opens = await openPublished(file)
     await pass()
     await press(opens)
     const span = `[...document.querySelectorAll('.page .textLayer span')].find((at) => at.textContent === 'Lingo page 1')`
@@ -3687,12 +3707,8 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
       })
       // "The rounds for a request are put together after the last wait before it is sent."
       await test('F13: a page of the open book is being read for a question, and the late answer of a save takes the first round away: the request does not have it', async () => {
-        const opens = '[data-open-resource$=".pdf"]'
+        const opens = await openPublished(pdf)
         const span = "document.querySelector('.page .textLayer span')"
-        await press('[data-library-navigation-page]')
-        await until('the list', () => has(`${opens}, [data-register-all]:not(:disabled)`))
-        if (!(await has(opens))) await press('[data-register-all]')
-        await until('registered', () => has(opens))
         await press(opens)
         await until('the page of the book', () => js(`!!${span}`))
         await newConversation()
@@ -4432,12 +4448,11 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
         throw new Error('EIO: the earlier look')
       }
       await open()
-      await test('C7: the library page says that a folder is being looked at', async () => {
-        await press('[data-library-navigation-page]')
-        await until('the list', () => js(`document.querySelectorAll('tbody tr').length === 1`))
+      await test('C7: folder settings says that a folder is being looked at', async () => {
+        await t.folderPage()
         assert.ok(!(await visible()).includes(LOOKING))
         const release = late()
-        await press('[data-library-choose]')
+        await press('[data-folder-choose]')
         await delay(500)
         const during = await visible()
         release()
@@ -5021,10 +5036,7 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
         await press('[data-dictionary-navigation]')
         await gone(PANEL)
         await press('[data-library-navigation-page]')
-        // The list as it is now, by its button to refresh it.
-        await js(
-          `[...document.querySelectorAll('main button')].find((at) => at.textContent.trim() === '刷新').click(); true`
-        )
+        await pass()
         await until('the material that cannot be opened', async () => !(await has(opens)))
         await press('[data-dictionary-navigation]')
       })
@@ -5234,418 +5246,117 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
     // another computer." That one registers it with its own program, and it comes by the files.
     async 'pages-material-a'() {
       await open()
-      await test('a file is registered on the other computer', async () => {
+      await closeFolderTip(t.window())
+      await test('the other computer imports the book on the material page', async () => {
         await hear('b-material')
-        const reply = await js(`window.resources.register([${JSON.stringify(NEW_BOOK)}])`)
-        assert.ok(reply.ok, JSON.stringify(reply))
+        await openPublished(NEW_BOOK)
         await pass()
-        await until('nothing waits', async () => (await status()).waiting === 0)
         tell('a-registered')
       })
-      await test('a file comes and is registered on the other computer', async () => {
+      await test('the next record arrives before its file', async () => {
         await hear('b-searched')
-        const file = path.join(folder, LATE_BOOK)
-        writeFileSync(file, readFileSync(path.join(folder, NEW_BOOK)))
-        assert.ok((await js('window.library.refresh()')).ok)
-        const reply = await js(`window.resources.register([${JSON.stringify(LATE_BOOK)}])`)
-        assert.ok(reply.ok && reply.registered === 1, JSON.stringify(reply))
-        await pass()
-        await until('nothing waits', async () => (await status()).waiting === 0)
-        tell('a-registered-late')
-      })
-      await test('two more come there, one after the other', async () => {
-        for (const [index, name] of MORE_BOOKS.entries()) {
-          await hear(`b-more-${index}`)
-          writeFileSync(path.join(folder, name), readFileSync(path.join(folder, NEW_BOOK)))
-          assert.ok((await js('window.library.refresh()')).ok)
-          const reply = await js(`window.resources.register([${JSON.stringify(name)}])`)
-          assert.ok(reply.ok && reply.registered === 1, JSON.stringify(reply))
+        writeFileSync(path.join(folder, LATE_BOOK), readFileSync(path.join(folder, NEW_BOOK)))
+        await openPublished(LATE_BOOK)
+        const record = published(path.basename(LATE_BOOK))!
+        const copy = t.part(record.relative_path)
+        const held = path.join(root, 'late-copy-held.pdf')
+        renameSync(copy, held)
+        try {
           await pass()
-          await until('nothing waits', async () => (await status()).waiting === 0)
-          tell(`a-more-${index}`)
+          tell('a-registered-late')
+          await hear('b-saw-missing')
+        } finally {
+          renameSync(held, copy)
+          tell('a-delivered-late')
+        }
+      })
+      await test('successive imports are sent to the other computer', async () => {
+        for (const [index, name] of MORE_BOOKS.entries()) {
+          await hear('b-more-' + index)
+          writeFileSync(path.join(folder, name), readFileSync(path.join(folder, NEW_BOOK)))
+          await openPublished(name)
+          await pass()
+          tell('a-more-' + index)
         }
       })
       quit()
     },
-    // Z1, decision 11: "whenever the marker names another one, the page gets no list and says that the
-    // folder belongs to another library". From the start of the program on, without a reply of the test.
     async 'pages-material-other'() {
-      const marker = path.join(folder, 'Lingo Craft', 'vault.json')
+      const marker = t.part('vault.json')
       const own = readFileSync(marker)
-      const other = () =>
-        writeFileSync(marker, JSON.stringify({ layout: 2, library: randomUUID() }))
-      const book = path.basename(pdf)
-      const listed = async () => (await text('main')).includes(book)
-      const refused = async (when: string) => {
-        const reply = await js('window.library.current()')
-        assert.deepEqual([reply.ok, reply.code], [false, 'library-other'], when)
-        assert.equal(await listed(), false, when)
-        assert.ok((await visible()).includes(OTHER_LIBRARY), `${when}: ${await visible()}`)
-      }
+      let changedDuringSelection = false
+      await open({
+        pickFiles: async () => {
+          if (changedDuringSelection)
+            writeFileSync(marker, JSON.stringify({ layout: 2, library: randomUUID() }))
+          return [path.join(folder, NEW_BOOK)]
+        }
+      })
+      await closeFolderTip(t.window())
       try {
-        other()
-        await open()
-        await test('F8: the folder belongs to another library at the start: no search gives its list, and the page says why', async () => {
+        await test('the import action refuses a marker of another library', async () => {
+          const title = path.basename(NEW_BOOK)
+          const records = () =>
+            database((db) =>
+              db
+                .prepare(
+                  'SELECT id, relative_path FROM assets WHERE original_name=? AND deleted=0 ORDER BY id'
+                )
+                .all(title)
+            )
+          const ownRecords = records()
+          assert.equal(ownRecords.length, 1)
           await press('[data-library-navigation-page]')
-          await until('it is told', async () => (await visible()).includes(OTHER_LIBRARY), 6000)
-          await refused('the first search')
-          await pass()
-          await delay(1000)
-          await refused('after a message')
-          const reply = await js('window.library.refresh()')
-          assert.deepEqual([reply.ok, reply.code], [false, 'library-other'], 'a search by hand')
-        })
-        await test('F8: the own marker is back: the next message brings the list', async () => {
-          writeFileSync(marker, own)
-          await pass()
-          await until('the list', listed, 6000)
-          assert.equal((await visible()).includes(OTHER_LIBRARY), false)
-        })
-        await test('F8: another library lies under the path while the program runs: a search gives no list any more', async () => {
-          other()
-          await js(
-            `[...document.querySelectorAll('main button')].find((at) => at.textContent.trim() === '刷新').click(); true`
+          await press(material.menu)
+          changedDuringSelection = true
+          await press(material.files)
+          const problem = selector('data-import-problem', 'refused')
+          await until('the import is refused', async () =>
+            (await text(problem)).includes(message(problems.refused, 'zh-CN'))
           )
-          await until(
-            'the page says why',
-            async () => (await visible()).includes(OTHER_LIBRARY),
-            6000
-          )
-          await refused('on the page')
-          writeFileSync(marker, own)
-          await pass()
-          await until('the list again', listed, 6000)
-          assert.equal((await visible()).includes(OTHER_LIBRARY), false)
+          assert.deepEqual(records(), ownRecords)
         })
-        // Decision 11: the assistant gets the list, and a file is registered, "only while the marker is
-        // there, whole, and names this library, asked after the list has been taken".
-        for (const [name, change, given] of [
-          ['the folder is exchanged after the list was made', other, false],
-          ['the marker is missing', () => rmSync(marker), false],
-          ['the own marker is there', () => {}, true]
-        ] as const)
-          await test(`F1: ${name}: the assistant is told ${given ? 'the material' : 'no name of a file, and nothing is registered'}`, async () => {
-            writeFileSync(marker, own)
-            assert.equal((await js('window.library.refresh()')).ok, true)
-            change()
-            if (name === 'the marker is missing') {
-              assert.equal((await js('window.library.refresh()')).ok, true, 'the page has the list')
-              assert.ok(await listed())
-            }
-            if (!given) {
-              const reply = await js(`window.resources.register(${JSON.stringify([book])})`)
-              assert.ok(!reply.ok || !reply.registered, JSON.stringify(reply))
-            }
-            await t.signIn()
-            await t.assistant()
-            const sent = openai.requests.length
-            await t.ask(`这里有哪些资料？（${name}）`, [
-              { calls: [{ name: 'list_library_files', args: { query: '' } }] },
-              { text: '好的。' }
-            ])
-            const outputs = openai.requests
-              .slice(sent)
-              .flatMap(({ body }) => JSON.parse(body).input as { type?: string; output?: string }[])
-              .filter((item) => item.type === 'function_call_output')
-            assert.ok(outputs.length, 'the case is met: the tool was asked')
-            assert.equal(JSON.stringify(outputs.at(-1)).includes(book), given)
-            if (!given) assert.equal(JSON.stringify(outputs).includes(book), false)
-            await press('[data-assistant-close]')
-          })
       } finally {
         writeFileSync(marker, own)
       }
-      await js('window.library.refresh()')
+      await pass()
       quit()
     },
     async 'pages-material-b'() {
-      // How often the page has had the folder searched; its answer can be late.
-      const searched = { count: 0 }
-      const searching = replies('library:refresh', undefined, () => void searched.count++)
-      const asking = replies('resources:status')
-      const starting = replies('library:current')
-      const opens = `[data-open-resource="${NEW_BOOK}"]`
-      const isRegistered = async () => {
-        const { registered } = await js('window.resources.status()')
-        return registered.some((one: { relativePath: string }) => one.relativePath === NEW_BOOK)
-      }
-      const FIRST = 20
-      starting.push(
-        ...Array(FIRST).fill(async () => ({
-          ok: false,
-          code: 'library-unavailable',
-          message: 'the drive is away (test)'
-        }))
-      )
       await open()
-      // Decision 11: "as long as a folder is chosen and the last search of it failed (the drive was away at
-      // the start), each message has it searched again".
-      await test('F8: the first search after the start has failed, and the drive comes back: a pass that brings nothing has the folder searched, and the list is there without a click', async () => {
+      await closeFolderTip(t.window())
+      await test('the original alone is absent; importing on A adds a record and file', async () => {
         await press('[data-library-navigation-page]')
-        await until('the start has failed', () => starting.length < FIRST)
-        await delay(500)
-        await pass()
-        await until('the list', async () => (await text('main')).includes(NEW_BOOK), 5000)
-        assert.equal((await visible()).includes('上次使用的资料库暂时不可用'), false)
-        starting.length = 0
-      })
-      starting.length = 0
-      await test('V8: another computer registers a file while the page of the material is open: it is shown without a click', async () => {
-        await press('[data-library-navigation-page]')
-        await until('the list', async () => (await text('main')).includes(NEW_BOOK))
-        await until('what is registered', () => has('[data-unregistered]'))
-        await pass()
-        assert.deepEqual([await isRegistered(), await has(opens)], [false, false], 'not yet')
+        const title = path.basename(NEW_BOOK)
+        assert.equal((await text('main')).includes(title), false)
         tell('b-material')
         await hear('a-registered')
-        await until('a pass has brought it', async () => {
-          await pass()
-          return isRegistered()
-        })
-        await until('it is shown as registered', () => has(opens), 5000)
+        await pass()
+        await mediaOpener(t.window(), title)
       })
-      // Q9, decision 11: "as long as a registered file is not in the list that the last search of the
-      // folder gave, each such message, also of a pass that brought no record, has the folder searched
-      // again by itself, because the file can come at any time after its record".
-      await test('Q9: a file and its registration come after the page has searched the folder: it is shown as registered without a click', async () => {
-        const late = `[data-open-resource="${LATE_BOOK}"]`
-        assert.equal((await text('main')).includes(LATE_BOOK), false, 'not there yet')
+      await test('a missing row becomes readable on a pass that brings only its file', async () => {
         tell('b-searched')
         await hear('a-registered-late')
-        await until('a pass has brought it', async () => {
-          await pass()
-          const id = database((db) =>
-            db.prepare('SELECT id FROM assets WHERE relative_path = ?').get(LATE_BOOK)
-          )
-          return !!id
-        })
-        await until('it is shown as registered', () => has(late), 5000)
-      })
-      await test('Q9: two more come one after the other: each message has a search of its own, and each file is shown', async () => {
-        let shownNow = 0
-        try {
-          await js('window.heard = 0; void window.folder.onChanged(() => { window.heard++ })')
-          for (const [index, name] of MORE_BOOKS.entries()) {
-            assert.equal((await text('main')).includes(name), false, 'not there yet')
-            await js('window.heard = 0')
-            searched.count = 0
-            tell(`b-more-${index}`)
-            await hear(`a-more-${index}`)
-            await until('a pass has brought it', async () => {
-              await pass()
-              return !!database((db) =>
-                db.prepare('SELECT id FROM assets WHERE relative_path = ?').get(name)
-              )
-            })
-            await until(`${name} is shown`, () => has(`[data-open-resource="${name}"]`), 5000)
-            await delay(1000)
-            const heard = await js('window.heard')
-            assert.ok(heard > 0, 'the case is met: a message has come')
-            assert.ok(searched.count > 0, 'it was searched for this one')
-            assert.ok(searched.count <= heard, `${searched.count} searches for ${heard} messages`)
-            shownNow = index + 1
-          }
-        } finally {
-          // The other computer goes on, also when this has failed.
-          for (let index = shownNow; index < MORE_BOOKS.length; index++) {
-            tell(`b-more-${index}`)
-            await hear(`a-more-${index}`)
-          }
-          await pass()
-        }
-      })
-      // T19-8: the same path, two messages; the file comes between them.
-      await test('Q9: a registered file is not in the list: the folder is searched once for each message, and not again and again, and when the file has come the next message finds it', async () => {
-        const late = `[data-open-resource="${LATE_BOOK}"]`
-        // Something of the other computer has come that says nothing of this file.
-        const message = async () => {
-          await js('window.told = 0')
-          searched.count = 0
-          foreignLine(linesOf('asset', path.posix.basename(NEW_BOOK))[0])
-          await pass()
-          await delay(2000)
-          const told = await js('window.told')
-          assert.ok(told > 0, 'the case is met: a pass has brought something')
-          return told
-        }
-        const bytes = readFileSync(path.join(folder, LATE_BOOK))
-        rmSync(path.join(folder, LATE_BOOK))
-        try {
-          await js('window.library.refresh()')
-          assert.ok(searched.count > 0, 'a search is seen')
-          await js('void window.folder.onChanged(() => { window.told++ })')
-          for (const time of ['first', 'second']) {
-            const told = await message()
-            assert.ok(searched.count > 0, `it is searched again for the ${time} message`)
-            assert.ok(searched.count <= told, `${searched.count} searches for ${told} messages`)
-          }
-          await until('it is not shown as there', async () => !(await has(late)), 3000)
-          writeFileSync(path.join(folder, LATE_BOOK), bytes)
-          await message()
-          await until('it is shown as registered', () => has(late), 3000)
-        } finally {
-          writeFileSync(path.join(folder, LATE_BOOK), bytes)
-        }
-      })
-      // A record of the other computer comes that says nothing of this file.
-      const record = async () => {
-        foreignLine(linesOf('asset', path.posix.basename(NEW_BOOK))[0])
         await pass()
-      }
-      // The record was here first, a search did not find the file, and no other record comes.
-      await test('W6: a registered file comes after its record and after a search: a pass that brings no record has the folder searched, and the file is shown', async () => {
-        const late = `[data-open-resource="${LATE_BOOK}"]`
-        const file = path.join(folder, LATE_BOOK)
-        const bytes = readFileSync(file)
-        rmSync(file)
-        try {
-          await js('window.library.refresh()')
-          await record()
-          await until('it is not shown as there', async () => !(await has(late)), 4000)
-          await delay(1000)
-          writeFileSync(file, bytes)
-          await delay(300)
-          assert.equal(await has(late), false, 'the case is met: no search has found it')
-          await js('window.told = 0; void window.folder.onChanged(() => { window.told++ })')
-          searched.count = 0
-          await pass()
-          await until('it is shown as registered', () => has(late), 4000)
-          assert.ok((await js('window.told')) > 0, 'by a message of the pass')
-          assert.ok(searched.count > 0)
-          // With every file there a message needs no search.
-          await delay(1000)
-          searched.count = 0
-          await pass()
-          await delay(1500)
-          assert.equal(searched.count, 0, 'and then nothing is searched')
-        } finally {
-          writeFileSync(file, bytes)
-        }
-      })
-      // "messages that come during a search lead to one more when it has ended, and the page shows what
-      // the last one found."
-      await test('W6: two messages come while the folder is searched slowly: one more search follows, and what it finds is shown', async () => {
-        const late = `[data-open-resource="${LATE_BOOK}"]`
-        const file = path.join(folder, LATE_BOOK)
-        const bytes = readFileSync(file)
-        let slow: ReturnType<typeof hold> | null = null
-        rmSync(file)
-        try {
-          await js('window.library.refresh()')
-          await record()
-          await until('it is not shown as there', async () => !(await has(late)), 4000)
-          await delay(1000)
-          await js('window.told = 0; void window.folder.onChanged(() => { window.told++ })')
-          const message = async () => {
-            const before = await js('window.told')
-            await record()
-            await until('a message', async () => (await js('window.told')) > before)
-          }
-          slow = hold(searching)
-          searched.count = 0
-          await message()
-          await until('it has read what lies there', () => slow!.out, 6000)
-          writeFileSync(file, bytes)
-          await message()
-          await message()
-          await delay(500)
-          assert.equal(searched.count, 1, 'the first search is still under way')
-          slow.release()
-          await until('it is shown as registered', () => has(late), 6000)
-          await delay(1500)
-          assert.equal(searched.count, 2, 'one more search, not one for each message')
-          assert.ok(await has(late), 'and it stays')
-        } finally {
-          slow?.release()
-          writeFileSync(file, bytes)
-        }
-      })
-      // F8: "The list of the material: a search by hand and one by itself at the same time; a message
-      // while the state of the registration is asked for, and after it could not be learned."
-      // A registered file that the list does not have, and which lies there again.
-      const comesUnseen = async (work: (file: string, bytes: Buffer) => Promise<void>) => {
-        const late = `[data-open-resource="${LATE_BOOK}"]`
-        const file = path.join(folder, LATE_BOOK)
-        const bytes = readFileSync(file)
-        rmSync(file)
-        try {
-          await js('window.library.refresh()')
-          await record()
-          await until('it is not shown as there', async () => !(await has(late)), 4000)
-          await delay(1000)
-          await work(file, bytes)
-          await until('it is shown as registered', () => has(late), 6000)
-          await delay(500)
-          assert.ok(await has(late), 'and it stays')
-        } finally {
-          writeFileSync(file, bytes)
-        }
-      }
-      const byHand = () =>
-        js(
-          `(() => { const one = [...document.querySelectorAll('main button')].find((one) => one.innerText.trim() === '刷新'); one?.click(); return !!one && !one.disabled })()`
-        )
-      await test('F8: the folder is searched slowly by itself, a file comes, and the user has it searched too: the file is shown', async () => {
-        await comesUnseen(async (file, bytes) => {
-          const slow = hold(searching)
-          try {
-            await record()
-            await until('it has read what lies there', () => slow.out, 6000)
-            writeFileSync(file, bytes)
-            await byHand()
-            await js('void window.library.refresh()')
-            await delay(500)
-          } finally {
-            slow.release()
-          }
-        })
-      })
-      await test('F8: the user has the folder searched slowly, a file comes and a message with it: the file is shown', async () => {
-        await comesUnseen(async (file, bytes) => {
-          const slow = hold(searching)
-          try {
-            assert.ok(await byHand(), 'the user can do it')
-            await until('it has read what lies there', () => slow.out, 6000)
-            writeFileSync(file, bytes)
-            await pass()
-            await delay(500)
-          } finally {
-            slow.release()
-          }
-        })
-      })
-      await test('F8: a message comes while the state of the registration is asked for: the file that came with it is shown', async () => {
-        await comesUnseen(async (file, bytes) => {
-          const slow = hold(asking)
-          try {
-            await record()
-            await until('the state is known, and not told', () => slow.out, 6000)
-            writeFileSync(file, bytes)
-            await pass()
-            await delay(500)
-          } finally {
-            slow.release()
-          }
-        })
-      })
-      await test('F8: the state of the registration could not be learned: the next message asks again, and what is registered is shown', async () => {
-        const known = `[data-open-resource="${NEW_BOOK}"]`
-        await until('it is shown', () => has(known))
-        let failed = 0
-        // Every one fails until it is seen: any message has the page ask again, also the one that
-        // tells the end of the same pass.
-        const fails = async () => {
-          failed++
-          asking.push(fails)
-          return { available: false, reason: 'database_unavailable' }
-        }
-        asking.push(fails)
-        await record()
-        await until('it is not known', async () => failed > 0 && !(await has(known)), 6000)
-        asking.length = 0
-        // One that brings nothing of another computer.
+        const title = path.basename(LATE_BOOK)
+        const record = published(title)
+        assert.ok(record)
+        const row = selector('data-library-asset', record.id)
+        await shown(row + selector('data-library-state', 'missing'))
+        assert.equal(await has(row + ' ' + material.opens), false)
+        tell('b-saw-missing')
+        await hear('a-delivered-late')
         await pass()
-        await until('it is shown again', () => has(known), 6000)
+        await mediaOpener(t.window(), title)
+        await shown(row + selector('data-library-state', 'here'))
+      })
+      await test('the open list updates after two successive imports on A', async () => {
+        for (const [index, file] of MORE_BOOKS.entries()) {
+          tell('b-more-' + index)
+          await hear('a-more-' + index)
+          await pass()
+          await mediaOpener(t.window(), path.basename(file))
+        }
       })
       quit()
     },
@@ -5656,7 +5367,7 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
     // this. A marker that is missing or cannot be read hinders no reading."
     async 'pages-reading'() {
       const [name, title] = ['第四课/读过的书.pdf', '读过的书.pdf']
-      const opens = `[data-open-resource="${name}"]`
+      let opens = ''
       const marker = path.join(folder, 'Lingo Craft', 'vault.json')
       const own = readFileSync(marker)
       const putBack = () => {
@@ -5680,19 +5391,17 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
       await open()
       try {
         await test('a registered book is opened, and its place is kept', async () => {
-          await list()
-          if (await has('[data-register-all]:not(:disabled)')) await press('[data-register-all]')
-          await until('registered', () => has(opens))
-          const { registered } = await js('window.resources.status()')
-          assetId = registered.find(
-            (one: { relativePath: string }) => one.relativePath === name
-          ).assetId
+          opens = await openPublished(name)
+          assetId = published(title)!.id
           const { ok, resource } = await opened()
           assert.ok(ok)
           const at = JSON.stringify({ kind: 'pdf-page', page: 2 })
           assert.ok(
-            (await js(`window.reader.savePosition(${JSON.stringify(resource.resourceId)}, ${at})`))
-              .ok
+            (
+              await js(
+                `window.reader.savePosition(${JSON.stringify(resource.resourceId)}, ${at}, ${JSON.stringify(resource.edition)})`
+              )
+            ).ok
           )
           await pass()
           place = places()
@@ -5709,7 +5418,7 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
         })
         await test('V4: it is open, and the folder becomes that of another library: the next reading of its content gives nothing of it, and its place stays', async () => {
           writeFileSync(marker, own)
-          const file = path.join(folder, name)
+          const file = t.part(published(title)!.relative_path)
           const book = readFileSync(file)
           const { ok, resource } = await opened()
           assert.ok(ok)
@@ -5770,44 +5479,11 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
             await test(`V4: while the marker ${what} it is opened as before, ${when}`, async () => {
               putBack()
               await pass()
-              // Something to register, so that the page can be refused.
-              const other = path.join(folder, 'nicht angemeldet.mp3')
-              writeFileSync(other, 'mp3')
-              assert.equal((await js('window.library.refresh()')).ok, true)
               await list()
               await until('the book', () => has(opens))
-              const { registered } = await js('window.resources.status()')
               change()
               assert.equal((await opened()).ok, true)
-              if (when === 'the page is read anew') {
-                // Decision 11: what is registered is told "without asking whose the folder is", and the
-                // rest is refused. The page searches and asks; when nothing can be read, there is no list.
-                const unread = what === 'cannot be read'
-                await js(
-                  `[...document.querySelectorAll('main button')].find((at) => at.textContent.trim() === '刷新').click(); true`
-                )
-                await until(
-                  'the page has searched',
-                  async () => (await js('window.library.current()')).ok === !unread
-                )
-                await delay(800)
-                assert.deepEqual((await js('window.resources.status()')).registered, registered)
-                assert.deepEqual(await js(`window.resources.register(${JSON.stringify([name])})`), {
-                  ok: false,
-                  code: 'no_library'
-                })
-                assert.equal(await has(opens), !unread, 'the button for opening')
-                if (unread) return
-                await press('[data-register-all]')
-                await until('the refusal', async () =>
-                  (await has('[data-registration-notice]'))
-                    ? (await text('[data-registration-notice]')).includes(
-                        '暂时无法确认这个文件夹属于当前学习库，操作没有完成。'
-                      )
-                    : false
-                )
-                assert.deepEqual((await js('window.resources.status()')).registered, registered)
-              }
+              if (when === 'the page is read anew') await list()
               await press(opens)
               await shown('[data-pdf-container]')
             })
@@ -5838,8 +5514,15 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
         mkdirSync(marker)
         await open()
         await test('V4: the marker cannot be read when the program starts: the registered book is opened and read', async () => {
+          await until(
+            'the unreadable marker is reported',
+            async () => (await status()).state === 'unreadable'
+          )
           const list = await js('window.library.current()')
-          assert.deepEqual([list.ok, list.code], [false, 'library-unavailable'], 'the case is met')
+          assert.ok(
+            list.ok && list.library.files.some((file: { assetId: string }) => file.assetId === id),
+            'the database still lists the recorded book'
+          )
           const { ok, resource, position } = await js(`window.reader.open(${JSON.stringify(id)})`)
           assert.ok(ok)
           assert.deepEqual([position.kind, position.page], ['pdf-page', 2])
@@ -5957,32 +5640,27 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
       )
       await open()
       const page = () => js(`document.querySelector('main')?.innerText ?? document.body.innerText`)
-      await test('W7: the material is on its page while the first choice waits', async () => {
+      await test('W7: the original is absent from the list while the first choice waits', async () => {
         assert.deepEqual(await status().then(({ root, library }) => ({ root, library })), {
           root: folder,
           library: null
         })
         await press('[data-library-navigation-page]')
-        await until('the file in the list', async () => (await page()).includes(path.basename(pdf)))
+        assert.equal((await page()).includes(path.basename(pdf)), false)
       })
       for (const locale of ['en', 'ja', 'zh-CN'] as const)
         await test(`W7: it cannot be opened or registered, and the page says why, ${locale}`, async () => {
           await language(locale)
           await press('[data-library-navigation-page]')
           await delay(800)
-          for (const action of [
-            '[data-open-resource]',
-            '[data-register-all]',
-            '[data-import-files]',
-            '[data-unregistered] button'
-          ])
+          for (const action of ['[data-open-resource]', material.menu, '[data-import-files]'])
             assert.equal(await has(`${action}:not(:disabled)`), false, action)
           assert.equal(await has('[data-pdf-container]'), false)
           const said = await page()
-          assert.ok(said.includes(path.basename(pdf)), 'beside the list')
+          assert.equal(said.includes(path.basename(pdf)), false)
           assert.ok(saidIn(OPENS_LATER[locale], said), said.slice(0, 600))
         })
-      await test('W7: the assistant is told the material as well', async () => {
+      await test('W7: the assistant does not learn names from unimported files', async () => {
         await t.signIn()
         await t.assistant()
         const sent = openai.requests.length
@@ -5991,36 +5669,30 @@ export function pagePhases(t: Tools): Record<string, () => Promise<void>> {
           { text: '有一本课本。' }
         ])
         const answers = openai.requests.slice(sent).map(({ body }) => body)
-        assert.ok(
-          answers.some(
-            (body) => body.includes('"function_call_output"') && body.includes('课本.pdf')
-          ),
-          'the answer of the tool names the file'
-        )
+        assert.ok(answers.some((body) => body.includes('"function_call_output"')))
+        assert.ok(!answers.some((body) => body.includes('课本.pdf')))
         await press('[data-assistant-close]')
       })
       await test('W7: nothing of the folder is changed while it waits', async () => {
         await pass()
         assert.deepEqual(treeOf(folder), before)
         assert.equal(existsSync(path.join(folder, 'Lingo Craft')), false)
-        assert.equal(existsSync(path.join(root, 'data', 'libraries')), false)
+        assert.equal(existsSync(path.join(root, 'data', 'vaults')), false)
       })
       quit()
     },
-    // The side bar offers the choice while no folder is chosen.
+    // Folder settings offers the choice while no folder is chosen.
     async 'pages-first'() {
       const looks = replies('folder:look')
       await open()
-      await test('C7: a look asked for in the side bar is said there or on the page', async () => {
-        await press('[data-dictionary-navigation]')
-        if (!(await js(`${q('[data-files-navigation]')}.ariaExpanded === 'true'`)))
-          await press('[data-files-navigation]')
+      await test('C7: folder settings shows that the first look is still out', async () => {
+        await t.folderPage()
         const { opened, release } = gate()
         looks.push(async (reply) => {
           await opened
           return reply
         })
-        await press('[data-files-choose]')
+        await press('[data-folder-choose]')
         await delay(500)
         const during = await visible()
         release()

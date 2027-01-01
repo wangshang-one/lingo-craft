@@ -5,6 +5,7 @@ import { Board, KEY, type Call, type Creation, type Order } from './folder-app-b
 import type { ServerPort } from '../src/main/database/worker'
 import type { WorkerOptions } from '../src/main/database/protocol'
 import type { Migration } from '../src/main/database/migrations'
+import { watchPathAccess, withinPath } from './path-access-probe'
 
 // One folder (0136), package 1b: the entry of the database thread for tests. It opens the real
 // database and serves the real commands and passes. It hands in the real disk, which a test can
@@ -116,6 +117,12 @@ async function standInWish() {
 }
 
 async function open() {
+  const audited = board.orders().auditPaths
+  if (audited?.length)
+    watchPathAccess((operation, file) => {
+      if (audited.some((root) => withinPath(file, root)))
+        board.tell({ when: 'before', what: 'filesystem', file: plain(file), operation })
+    })
   const { startDatabase } = await import('../src/main/database/worker')
   const { createDiskFiles } = await import('../src/main/folder')
   const { migrations } = await import('../src/main/database/migrations')

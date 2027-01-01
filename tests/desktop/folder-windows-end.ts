@@ -22,7 +22,7 @@ export function windowsEndPhases(
 
   function database<T>(work: (db: DatabaseSync) => T, readOnly = true): T {
     const { library } = JSON.parse(readFileSync(path.join(t.root, 'folder.json'), 'utf8'))
-    const db = new DatabaseSync(path.join(t.root, 'data', 'libraries', library, 'library.sqlite'), {
+    const db = new DatabaseSync(path.join(t.root, 'data', 'vaults', library, 'library.sqlite'), {
       readOnly,
       timeout: 2000
     })
@@ -303,7 +303,8 @@ export function windowsEndPhases(
 
   // Ask the real FolderProvider to show the choice over the note, then let its button submit.
   async function folderOffer() {
-    await js('window.library.choose()')
+    await t.folderPage()
+    await press('[data-folder-choose]')
     await shown('[data-folder-offer="open"] [data-folder-open]:not(:disabled)')
   }
 

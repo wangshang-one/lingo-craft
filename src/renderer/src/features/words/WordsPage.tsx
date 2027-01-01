@@ -6,7 +6,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/ui/tabs'
 import { Button } from '@/ui/button'
 import { Card } from '@/ui/card'
 import { EmptyState, Page, PageHeader } from '@/ui/page'
-import type { ReaderAnchor } from '../../../../shared/contracts/reader'
+import type { OpenSource } from '../../../../shared/contracts/reader'
 import { ReviewSession } from './ReviewSession'
 import type { AskAssistant } from '../../../../shared/contracts/ai'
 import type {
@@ -16,8 +16,6 @@ import type {
   WordExample,
   WordsListResult
 } from '../../../../shared/contracts/words'
-
-type Opener = (assetId: string, anchor: ReaderAnchor) => void
 
 // Saved words and kept excerpts (0086). Each encounter can open the reader at the
 // place it came from.
@@ -30,7 +28,7 @@ export function WordsPage({
   examplesRevision = 0,
   onExamplesChanged
 }: {
-  onOpenSource: Opener
+  onOpenSource: OpenSource
   // Read-aloud (0088), supplied by the app.
   speak?: (text: string) => React.ReactNode
   reviewAudio?: (text: string, onPlayed: () => void) => React.ReactNode
@@ -156,7 +154,7 @@ function WordList({
   )
 }
 
-function SourceLine({ view, onOpenSource }: { view: ExcerptView; onOpenSource: Opener }) {
+function SourceLine({ view, onOpenSource }: { view: ExcerptView; onOpenSource: OpenSource }) {
   const { t, locale } = useI18n()
   const page = view.anchor.kind === 'audio-time' ? null : view.anchor
   return (
@@ -173,13 +171,17 @@ function SourceLine({ view, onOpenSource }: { view: ExcerptView; onOpenSource: O
         </span>
       )}
       <span>{new Date(view.createdAt).toLocaleDateString(locale)}</span>
-      {view.sameVersion === false && <span data-excerpt-changed>{t('excerptFileChanged')}</span>}
       {view.resourceName && (
         <Button
           className="ml-auto"
           size="xs"
           variant="outline"
-          onClick={() => onOpenSource(view.assetId, view.anchor)}
+          onClick={() =>
+            onOpenSource(
+              { kind: 'excerpt', id: view.excerptId, assetId: view.assetId, edition: view.edition },
+              view.anchor
+            )
+          }
           data-open-source={view.excerptId}
         >
           <BookOpen aria-hidden="true" />
@@ -201,7 +203,7 @@ function WordDetailView({
 }: {
   entryId: string
   onBack(): void
-  onOpenSource: Opener
+  onOpenSource: OpenSource
   askAssistant?: AskAssistant
   speak?: (text: string) => React.ReactNode
   examplesRevision: number
@@ -446,7 +448,7 @@ function WordExamples({
   )
 }
 
-function ExcerptList({ onOpenSource }: { onOpenSource: Opener }): React.JSX.Element {
+function ExcerptList({ onOpenSource }: { onOpenSource: OpenSource }): React.JSX.Element {
   const { t } = useI18n()
   const [list, setList] = useState<ExcerptsResult | null>(null)
   useEffect(() => {

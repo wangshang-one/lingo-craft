@@ -9,7 +9,11 @@ const same = (a: ReaderAnchor | null, b: ReaderAnchor | null) =>
 
 // Saves where the reader is, at most every DELAY_MS, and once more when the page
 // closes or the reader is left. A failed save is not retried: the next move saves.
-export function usePositionSaver(resourceId: string, initial: ReaderAnchor | null) {
+export function usePositionSaver(
+  resourceId: string,
+  initial: ReaderAnchor | null,
+  edition: string
+) {
   const [held, setHeld] = useState(false)
   const pending = useRef<ReaderAnchor | null>(null)
   const saved = useRef<ReaderAnchor | null>(initial)
@@ -23,7 +27,7 @@ export function usePositionSaver(resourceId: string, initial: ReaderAnchor | nul
     pending.current = null
     if (!next || same(next, saved.current)) return writing.current
     saved.current = next
-    writing.current = window.reader.savePosition(resourceId, next).then(
+    writing.current = window.reader.savePosition(resourceId, next, edition).then(
       (result) => {
         setHeld(!result.ok && result.code === 'record_newer')
         if (!result.ok && (result.code === 'record_newer' || result.code === 'invalid_request')) {
@@ -39,7 +43,7 @@ export function usePositionSaver(resourceId: string, initial: ReaderAnchor | nul
       if (!ok && saved.current === next) saved.current = null
     })
     return writing.current
-  }, [resourceId])
+  }, [resourceId, edition])
 
   useEffect(() => {
     const remove = pageSaves.register(flush)

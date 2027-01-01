@@ -26,6 +26,7 @@ if (!root || !wanted || !signals) throw new Error('Folder smoke requires isolate
 // The program that a choice of another folder started has the environment of the first one.
 const again = process.argv.some((arg) => arg.startsWith('--folder-parent='))
 const phase = again ? `${wanted}-again` : wanted
+let materialPicks: string[] = []
 const picks = JSON.parse(process.env.LINGO_CRAFT_FOLDER_PICKS ?? '[]') as (string | null)[]
 const pictures = process.env.LINGO_CRAFT_FOLDER_PICTURES || root
 const oldServer = process.env.LINGO_CRAFT_FOLDER_SERVER ?? ''
@@ -219,6 +220,7 @@ function quit() {
 async function open(options: Parameters<typeof startDesktop>[0] = {}) {
   window = await startDesktop({
     show: false,
+    pickFiles: async () => materialPicks.splice(0),
     pickDirectory: async () => {
       facts.picks = Number(facts.picks ?? 0) + 1
       return picks.shift() ?? null
@@ -1188,6 +1190,9 @@ const tools = () => ({
     capture
   },
   ...{ openNote, forGood, signIn, assistant, ask, openai },
+  pickMaterial(files: string[]) {
+    materialPicks = [...files]
+  },
   assessed: () => assessed,
   window: () => window,
   answer(next: number) {

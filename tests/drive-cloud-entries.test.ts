@@ -12,12 +12,18 @@ import { recordingStore, type Deletion } from '../src/main/database/recordings'
 import { look, type System } from '../src/main/drive/look'
 import { windowsDrive } from '../src/main/drive/windows'
 import { createDiskFiles, createFolder, inspectVault } from '../src/main/folder'
-import { scanLibrary } from '../src/main/modules/library/scanner'
 import { createSpeechSpace } from '../src/main/speech/space-service'
 import { fixtureLinks } from './fixtures/drive-listing'
 import { TEST_DRIVE_NAME } from './fixtures/drive-cloud-root'
 import { wav } from './folder-app-wav'
-import { DAY, put, withWorld, type Computer } from './folder-support'
+import {
+  assertBytes,
+  assertSomeFileBytes,
+  DAY,
+  put,
+  withWorld,
+  type Computer
+} from './folder-support'
 
 const audio = Buffer.from(wav())
 const digest = createHash('sha256').update(audio).digest('hex')
@@ -139,8 +145,8 @@ for (const native of [false, true]) {
             world.tick(DAY)
             await base.pass()
           }
-          assert.deepEqual(await readFile(protectedFile), audio)
-          assert.deepEqual(await readFile(controlFile), audio)
+          assertBytes(await readFile(protectedFile), audio)
+          assertBytes(await readFile(controlFile), audio)
           const peer = await world.join(receiver, 'peer')
           await peer.pass()
           const records = recordingStore(peer.engine)
@@ -169,7 +175,7 @@ for (const native of [false, true]) {
             { code: 'ENOENT' },
             'unprotected control reaches expiry'
           )
-          if (keptAlreadyExists) assert.deepEqual(await readFile(keptFile), audio)
+          if (keptAlreadyExists) assertBytes(await readFile(keptFile), audio)
           else {
             const copies = await Promise.all(
               [protectedFile, keptFile].map((file) =>
@@ -179,10 +185,7 @@ for (const native of [false, true]) {
                 })
               )
             )
-            assert.ok(
-              copies.some((bytes) => bytes?.equals(audio)),
-              'the protected audio remains whole in the folder'
-            )
+            assertSomeFileBytes(copies, audio, 'the protected audio remains whole in the folder')
           }
           assert.equal(recordingStore(receiver.engine).get(id)?.change, keep.change)
         })
@@ -225,8 +228,8 @@ for (const native of [false, true]) {
                   ok: false,
                   code: 'kept'
                 })
-                assert.deepEqual(await readFile(plain), audio)
-                assert.deepEqual(await readFile(kept), audio)
+                assertBytes(await readFile(plain), audio)
+                assertBytes(await readFile(kept), audio)
               }
             }
           )
@@ -274,21 +277,6 @@ for (const native of [false, true]) {
         )
       })
   )
-
-  test('15: the material scanner lists a user file shown as a link (' + mode + ')', options, () =>
-    temporary(async (root) => {
-      const name = 'Material.pdf'
-      const file = path.join(root, 'Course', name)
-      await put(file, 'fixture PDF bytes')
-      await withListing(root, [file], native, async () => {
-        const result = await scanLibrary(root)
-        assert.deepEqual(
-          result.files.map(({ relativePath, size }) => ({ relativePath, size })),
-          [{ relativePath: 'Course/' + name, size: 17 }]
-        )
-      })
-    })
-  )
 }
 
 function canSkipLink(t: TestContext, error: unknown, kind: string) {
@@ -300,7 +288,7 @@ function canSkipLink(t: TestContext, error: unknown, kind: string) {
   t.skip('Windows did not grant permission to create a real ' + kind)
 }
 
-test('15: a real junction is neither traversed by the scanner nor accepted in place of the program directory', (t) =>
+test('15: a real junction is refused in place of the program directory', (t) =>
   temporary(async (root) => {
     const ref = path.join(root, 'outside')
     const chosen = path.join(root, 'chosen')
@@ -322,12 +310,11 @@ test('15: a real junction is neither traversed by the scanner nor accepted in pl
     } catch (error) {
       return canSkipLink(t, error, 'junction')
     }
-    assert.deepEqual((await scanLibrary(chosen)).files, [])
     assert.equal((await inspectVault(createDiskFiles(), chosen, library)).kind, 'unreadable')
     assert.equal(look(system, chosen, library), null)
   }))
 
-test('15: a real file symlink is not material and is refused as a vault marker', async (t) =>
+test('15: a real file symlink is refused as a vault marker', async (t) =>
   temporary(async (root) => {
     const chosen = path.join(root, 'chosen')
     const target = path.join(root, 'target')
@@ -340,7 +327,6 @@ test('15: a real file symlink is not material and is refused as a vault marker',
     } catch (error) {
       return canSkipLink(t, error, 'file symlink')
     }
-    assert.deepEqual((await scanLibrary(chosen)).files, [])
     assert.equal((await inspectVault(createDiskFiles(), chosen, library)).kind, 'unreadable')
     assert.equal(look(system, chosen, library), null)
   }))

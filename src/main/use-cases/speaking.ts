@@ -1,3 +1,4 @@
+import { isEdition } from '../modules/resources'
 import { refuseNewer } from './refusal'
 import { isLanguage, parseStoredResult, speechText } from '../modules/speech'
 import { parseAnchor } from '../modules/reader'
@@ -75,8 +76,7 @@ export function parseSpeakingSource(input: unknown): SpeechSource | null {
   if (
     !isRecordId(s.resourceId) ||
     !isRecordId(s.assetId) ||
-    !Number.isSafeInteger(s.assetSize) ||
-    (s.assetSize as number) < 0 ||
+    !isEdition(s.edition) ||
     !anchor ||
     anchor.kind !== 'pdf-text' ||
     !speechText(anchor.text) ||
@@ -86,7 +86,7 @@ export function parseSpeakingSource(input: unknown): SpeechSource | null {
   return {
     resourceId: s.resourceId,
     assetId: s.assetId,
-    assetSize: s.assetSize as number,
+    edition: s.edition,
     anchor,
     ...(typeof s.name === 'string' ? { name: s.name } : {})
   }
@@ -173,7 +173,8 @@ export function createSpeakingOperations(deps: {
       !/^[a-f0-9]{64}$/.test(digest) ||
       !target ||
       target !== text ||
-      (source !== undefined && (!origin || speechText(origin.anchor.text) !== target)) ||
+      (source !== undefined &&
+        (!origin || !origin.edition || speechText(origin.anchor.text) !== target)) ||
       !isLanguage(language) ||
       !Number.isSafeInteger(durationMs) ||
       (durationMs as number) < 0 ||

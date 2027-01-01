@@ -476,10 +476,17 @@ app.exit(written ? 0 : 1)
       false
     )
     checks.push('electron-launcher-has-no-visible-console-in-owned-process-tree')
-    assert.equal(
-      await client!.evaluate('(async () => (await window.library.current()).library?.root)()'),
-      fixture,
+    assert.deepEqual(
+      await client!.evaluate(
+        '(async () => { const { root, library } = await window.folder.status(); return [root, library] })()'
+      ),
+      [fixture, library],
       'Preview reads only its isolated library fixture'
+    )
+    assert.deepEqual(
+      await client!.evaluate('window.library.current()'),
+      { ok: true, library: { files: [] } },
+      'originals beside the isolated library are present only after import'
     )
     checks.push('preview-uses-isolated-user-and-session-data')
     assert.equal(client!.errors.length, 0, 'No startup renderer/CSP errors')
@@ -534,16 +541,16 @@ app.exit(written ? 0 : 1)
     const component = path.join(project, 'src/renderer/src/features/library/LibraryPage.tsx')
     const original = await readFile(component, 'utf8')
     const revision = original
-      .replace(
-        '<Page className="library-page">',
-        '<Page className="library-page" data-preview-revision="1">'
-      )
-      .replace("title={t('localLibrary')}", "title={'Preview: ' + t('localLibrary')}")
+      .replace('className="library-page"', 'className="library-page" data-preview-revision="1"')
+      .replace("title={t('library')}", "title={'Preview: ' + t('library')}")
     assert.notEqual(revision, original, 'The refresh probe must change the current page')
     assert.match(revision, /title=\{'Preview: '/)
     await writeFile(component, revision)
     await poll(
-      () => client!.evaluate('document.querySelector("h1")?.textContent.startsWith("Preview: ")'),
+      () =>
+        client!.evaluate(
+          'document.querySelector("[data-preview-revision] h1")?.textContent.startsWith("Preview: ")'
+        ),
       'React Fast Refresh'
     )
     await retained()

@@ -2,20 +2,21 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import {
-  convertVault,
-  createDiskFiles,
-  startVault,
-  type DiskStep,
-  type FolderFiles
-} from '../src/main/folder'
-import { Computer, World, isMovePublication, withDiskFaults } from './folder-support'
+import { createDiskFiles, startVault, type DiskStep, type FolderFiles } from '../src/main/folder'
+import { assertBytes, Computer, World, isMovePublication, withDiskFaults } from './folder-support'
 import { confirmedDrive, libraryAt } from './library-support'
 
 export type StopPoint = {
-  readonly kind: 'marker' | 'marker copy' | 'log' | 'note' | 'content' | 'source' | 'second source'
-  readonly step:
-    DiskStep | 'before take' | 'partial copy' | 'publication' | 'layout-checked' | 'layout-written'
+  readonly kind:
+    | 'marker copy'
+    | 'log'
+    | 'note'
+    | 'content'
+    | 'source'
+    | 'second source'
+    | 'note source'
+    | 'log source'
+  readonly step: DiskStep | 'before take' | 'partial copy' | 'publication'
   readonly noLinks?: true
 }
 
@@ -27,6 +28,7 @@ export interface StopWork {
   stop: StopPoint
   note: string
   content: string
+  former: string
   sources: readonly string[]
 }
 
@@ -53,28 +55,26 @@ async function run() {
             isMovePublication(step)))
       )
         interrupt('publication', file)
-      if (stop.kind === 'marker' && file === a.part('vault.json')) {
-        // For the pre-correction path, stop at the corresponding point in the rename.
-        if (stop.step === 'layout-checked' && step === 'flushed') interrupt(stop.step, file)
-        if (stop.step === 'layout-written' && step === 'renamed') interrupt(stop.step, file)
-      }
-      if (step !== stop.step) return
+      const publication =
+        stop.step === 'renamed' && stop.kind === 'content' && isMovePublication(step)
+      if (step !== stop.step && !publication) return
       const matched = {
-        marker: file === a.part('vault.json'),
         'marker copy': path.basename(file) === 'vault.json',
         log: path.dirname(file) === a.part('settings') && file.endsWith('.jsonl'),
         note: path.dirname(file) === a.part(`notes/${work.note}`),
         content: file === work.content,
         source: file === work.sources[0],
+        'note source': file === work.sources[0],
+        'log source': file === work.sources[0],
         'second source': taken.length === 2 && file === taken[1]
       }
-      if (matched[stop.kind]) interrupt(step, file)
+      if (matched[stop.kind]) interrupt(publication ? 'renamed' : step, file)
     })
     const wrapped: FolderFiles = {
       ...files,
       async take(file, may) {
         if (stop.step === 'before take' && file === work.sources[0]) {
-          assert.deepEqual(readFileSync(work.content), readFileSync(file))
+          assertBytes(readFileSync(work.content), readFileSync(file))
           interrupt('before take', file)
         }
         return files.take(file, may)
@@ -89,8 +89,7 @@ async function run() {
         await startVault(wrapped, empty, work.library)
       })
     } else {
-      assert.equal(await convertVault(wrapped, work.root, work.library), true)
-      const folder = libraryAt(a, [], confirmedDrive, wrapped)
+      const folder = libraryAt(a, [work.former], confirmedDrive, wrapped)
       const cut = stop.step === 'partial copy'
       await withDiskFaults(
         {

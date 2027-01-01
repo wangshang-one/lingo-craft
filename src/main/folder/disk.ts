@@ -1,14 +1,26 @@
-import { LAYOUT, PART as part, libraryRoot } from './layout'
+import { LAYOUT, PART as part } from './layout'
 export { PART as part } from './layout'
 import { moveNew, takeFile } from '../drive/windows'
 import type { BigIntStats } from 'node:fs'
 import { isUtf8 } from 'node:buffer'
-import { open, readFile, readdir, lstat, mkdir, rename, link, unlink } from 'node:fs/promises'
+import {
+  open,
+  realpath,
+  readFile,
+  readdir,
+  lstat,
+  mkdir,
+  rename,
+  link,
+  unlink
+} from 'node:fs/promises'
 import path from 'node:path'
 import { createReadStream } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { entryOf } from '../cloud-entry'
-export function fileVersion(stat: BigIntStats) {
+export function fileVersion(
+  stat: Pick<BigIntStats, 'dev' | 'ino' | 'size' | 'mtimeNs' | 'ctimeNs'>
+) {
   return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':')
 }
 type ReplaceGuard = ((actual: Uint8Array | null) => boolean) & {
@@ -17,7 +29,6 @@ type ReplaceGuard = ((actual: Uint8Array | null) => boolean) & {
   validate?: () => Promise<boolean>
 }
 export interface FolderFiles {
-  convertLayout?(file: string, library: string): Promise<boolean>
   take?: typeof takeFile
   appended?: (file: string, id: bigint) => Promise<void>
   names(directory: string): Promise<readonly { name: string; file: boolean }[] | null>
@@ -58,8 +69,6 @@ export type DiskStep =
   | 'appended'
   | 'append-flushed'
   | 'moved'
-  | 'layout-checked'
-  | 'layout-written'
   | 'destination-flushed'
   | 'verified'
 export const ignored = (name: string) =>
@@ -179,32 +188,6 @@ export function createDiskFiles(
   }
   return {
     appended,
-    async convertLayout(file, library) {
-      const handle = await open(file, 'r+')
-      try {
-        const info = await handle.stat({ bigint: true })
-        const named = await lstat(file, { bigint: true })
-        if (!named.isFile() || !info.ino || info.ino !== named.ino || info.dev !== named.dev)
-          return false
-        const bytes = await handle.readFile()
-        if (!isUtf8(bytes)) return false
-        const text = bytes.toString('utf8')
-        const marker = JSON.parse(text)
-        if (marker?.library !== library) return false
-        if (marker.layout === LAYOUT) return true
-        if (marker.layout !== 1) return false
-        const offset = layoutDigit(text)
-        if (offset === undefined) return false
-        step?.('layout-checked', file)
-        const { bytesWritten } = await handle.write(Buffer.from(String(LAYOUT)), 0, 1, offset)
-        if (bytesWritten !== 1) return false
-        step?.('layout-written', file)
-        await handle.sync()
-        return true
-      } finally {
-        await handle.close()
-      }
-    },
     async carryNew(file, source, expected, permit) {
       const dir = path.dirname(file)
       await mkdir(dir, { recursive: true })
@@ -369,7 +352,33 @@ export const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
 export type VaultState =
   | { kind: 'ours' | 'older' | 'none' | 'arriving' | 'missing' | 'unreadable' }
   | { kind: 'newer'; libraryId?: string }
-  | { kind: 'other'; libraryId: string; older?: true }
+  | { kind: 'other'; libraryId: string }
+export async function olderLibrary(root: string) {
+  const at = path.resolve(root)
+  const paths = new Set([at, await realpath(at).catch(() => at)])
+  for (const start of paths) {
+    let dir = start
+    const bases = [path.join(start, part)]
+    while (path.dirname(dir) !== dir) {
+      if (path.basename(dir).toLowerCase() === part.toLowerCase()) bases.unshift(dir)
+      dir = path.dirname(dir)
+    }
+    for (const base of bases) {
+      try {
+        const marker = JSON.parse(await readFile(path.join(base, 'vault.json'), 'utf8'))
+        if (marker?.layout === 1) return true
+      } catch (error) {
+        if (
+          !(error instanceof SyntaxError) &&
+          !['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '') &&
+          base !== bases.at(-1)
+        )
+          throw error
+      }
+    }
+  }
+  return false
+}
 export async function inspectVault(
   files: FolderFiles,
   root: string,
@@ -385,22 +394,15 @@ export async function inspectVault(
       if (!isUtf8(bytes)) return { kind: 'arriving' }
       try {
         const vault = JSON.parse(Buffer.from(bytes).toString())
+        if (vault?.layout === 1) return { kind: 'older' }
         if (vault?.layout > LAYOUT)
           return typeof vault.library === 'string' && uuid.test(vault.library)
             ? { kind: 'newer', libraryId: vault.library }
             : { kind: 'newer' }
-        if (
-          (vault?.layout === 1 || vault?.layout === LAYOUT) &&
-          typeof vault.library === 'string' &&
-          vault.library
-        )
+        if (vault?.layout === LAYOUT && typeof vault.library === 'string' && vault.library)
           return vault.library === libraryId
-            ? { kind: vault.layout === 1 ? 'older' : 'ours' }
-            : {
-                kind: 'other',
-                libraryId: vault.library,
-                ...(vault.layout === 1 ? { older: true as const } : {})
-              }
+            ? { kind: 'ours' }
+            : { kind: 'other', libraryId: vault.library }
       } catch {
         return { kind: 'arriving' }
       }
@@ -438,40 +440,6 @@ export async function marker(files: FolderFiles, root: string, library: string, 
 }
 export const startVault = (files: FolderFiles, root: string, library: string) =>
   marker(files, root, library, false)
-
-// JSON.parse has already validated the syntax. Locate the single top-level
-// layout key in the original bytes, skipping strings and nested values.
-function layoutDigit(text: string) {
-  let depth = 0
-  let offset: number | undefined
-  for (const token of text.matchAll(/"(?:\\.|[^"\\])*"|[{}[\]]/g)) {
-    const raw = token[0]
-    if (raw === '{' || raw === '[') depth++
-    else if (raw === '}' || raw === ']') depth--
-    else if (depth === 1 && JSON.parse(raw) === 'layout') {
-      const end = token.index + raw.length
-      const tail = text.slice(end)
-      if (!/^\s*:/.test(tail)) continue
-      const digit = /^\s*:\s*1(?=\s*[,}])/.exec(tail)
-      if (!digit || offset !== undefined) return
-      offset = Buffer.byteLength(text.slice(0, end + digit[0].length - 1))
-    }
-  }
-  return offset
-}
-
-export async function convertVault(files: FolderFiles, root: string, library: string) {
-  const inspect = async () => (await inspectVault(files, root, library)).kind
-  const state = await inspect()
-  if (state !== 'older') return state === 'ours'
-  try {
-    if (!(await files.convertLayout?.(path.join(libraryRoot(root), 'vault.json'), library)))
-      return false
-  } catch {
-    return false
-  }
-  return (await inspect()) === 'ours'
-}
 
 export async function fileDigest(file: string) {
   const hash = createHash('sha256')

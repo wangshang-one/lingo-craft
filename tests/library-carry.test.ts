@@ -13,8 +13,6 @@ import {
   confirmedDrive,
   digestOfBytes,
   folderPath,
-  legacyLine,
-  legacyPath,
   libraryAt,
   marker,
   unchanged
@@ -23,143 +21,132 @@ import { makeDictionary } from './mdict-fixtures.mjs'
 
 const full = { full: true } as const
 
-async function former(world: World, layout: 1 | 2) {
+async function former(world: World) {
   const a = await world.computer('destination')
   const sender = await world.computer('sender', { library: a.libraryId })
   const old = path.join(world.directory, 'former')
-  await marker(old, a.libraryId, layout)
-  const at = (file: string) =>
-    layout === 1 ? legacyPath(old, a.libraryId, file) : folderPath(old, file)
+  await marker(old, a.libraryId, 2)
+  const at = (file: string) => folderPath(old, file)
   async function deliver(name: string, line: FoundLine) {
-    await put(
-      at(layout === 1 ? `records/peer/${name}.jsonl` : `learning/speaking/${name}.jsonl`),
-      (layout === 1 ? legacyLine(line) : line.raw) + '\n'
-    )
+    await put(at('learning/speaking/' + name + '.jsonl'), line.raw + '\n')
   }
   return { a, sender, old, at, deliver }
 }
 
-for (const layout of [1, 2] as const) {
-  test(`LF1 carry: layout ${layout} waits for a missing or held recording record and a late Keep`, () =>
-    withWorld(async (world) => {
-      const { a, sender, old, at, deliver } = await former(world, layout)
-      const ordinary = sender.speak('record arrives later', {
-        kind: 'no_speech',
-        engine: 'fixture'
-      })
-      const kept = sender.speak('Keep arrives later', { kind: 'no_speech', engine: 'fixture' })
-      assert.equal(
-        recordingStore(sender.engine).keep({ id: kept, kept: true, change: null }).kind,
-        'saved'
+test(`LF1 carry: waits for a missing or held recording record and a late Keep`, () =>
+  withWorld(async (world) => {
+    const { a, sender, old, at, deliver } = await former(world)
+    const ordinary = sender.speak('record arrives later', {
+      kind: 'no_speech',
+      engine: 'fixture'
+    })
+    const kept = sender.speak('Keep arrives later', { kind: 'no_speech', engine: 'fixture' })
+    assert.equal(
+      recordingStore(sender.engine).keep({ id: kept, kept: true, change: null }).kind,
+      'saved'
+    )
+    await sender.pass(full)
+    const { lines } = await sender.content()
+    const record = latest(lines, 'speaking-attempt', ordinary)!
+    const other = latest(lines, 'speaking-attempt', kept)!
+    const wish = latest(lines, 'recording-keep', kept)!
+    assert.ok(record && other && wish)
+    const plainName = `recordings/${ordinary}.wav`
+    const keptName = `recordings/kept/${kept}.${wish.change}.wav`
+    const bytes = wav()
+    await put(at(plainName), bytes)
+    await put(at(keptName), bytes)
+    await deliver('kept-attempt', other)
+    const pass = libraryAt(a, [old], confirmedDrive)
+    await pass.pass(full)
+    for (const name of [plainName, keptName]) {
+      await unchanged(at(name), bytes)
+      assert.equal(await bytesAt(a.part(name)), null)
+    }
+    await deliver('ordinary-attempt', record)
+    const older = libraryAt(a, [old], confirmedDrive, undefined, { 'speaking-attempt': 0 })
+    const held = await older.pass(full)
+    assert.ok(
+      held.skipped.some(
+        ({ file, reason }) =>
+          file === at('learning/speaking/ordinary-attempt.jsonl') && reason === 'newer'
       )
-      await sender.pass(full)
-      const { lines } = await sender.content()
-      const record = latest(lines, 'speaking-attempt', ordinary)!
-      const other = latest(lines, 'speaking-attempt', kept)!
-      const wish = latest(lines, 'recording-keep', kept)!
-      assert.ok(record && other && wish)
-      const plainName = `recordings/${ordinary}.wav`
-      const keptName = `recordings/kept/${kept}.${wish.change}.wav`
-      const bytes = wav()
-      await put(at(plainName), bytes)
-      await put(at(keptName), bytes)
-      await deliver('kept-attempt', other)
-      const pass = libraryAt(a, [old], confirmedDrive)
-      await pass.pass(full)
-      for (const name of [plainName, keptName]) {
-        await unchanged(at(name), bytes)
-        assert.equal(await bytesAt(a.part(name)), null)
-      }
-      await deliver('ordinary-attempt', record)
-      const older = libraryAt(a, [old], confirmedDrive, undefined, { 'speaking-attempt': 0 })
-      const held = await older.pass(full)
-      assert.ok(
-        held.skipped.some(
-          ({ file, reason }) =>
-            file ===
-              at(
-                layout === 1
-                  ? 'records/peer/ordinary-attempt.jsonl'
-                  : 'learning/speaking/ordinary-attempt.jsonl'
-              ) && reason === 'newer'
-        )
-      )
-      assert.equal(recordingStore(a.engine).get(ordinary), null)
-      await unchanged(at(plainName), bytes)
-      assert.equal(await bytesAt(a.part(plainName)), null)
-      await unchanged(at(keptName), bytes)
-      await deliver('keep', wish)
-      const updated = libraryAt(a, [old], confirmedDrive)
-      await updated.pass(full)
-      await updated.pass(full)
-      for (const name of [plainName, keptName]) {
-        await unchanged(a.part(name), bytes)
-        if (process.platform === 'win32') assert.equal(await bytesAt(at(name)), null)
-      }
-    }))
+    )
+    assert.equal(recordingStore(a.engine).get(ordinary), null)
+    await unchanged(at(plainName), bytes)
+    assert.equal(await bytesAt(a.part(plainName)), null)
+    await unchanged(at(keptName), bytes)
+    await deliver('keep', wish)
+    const updated = libraryAt(a, [old], confirmedDrive)
+    await updated.pass(full)
+    await updated.pass(full)
+    for (const name of [plainName, keptName]) {
+      await unchanged(a.part(name), bytes)
+      if (process.platform === 'win32') assert.equal(await bytesAt(at(name)), null)
+    }
+  }))
 
-  test(`LF1 carry: layout ${layout} preserves unknown and trashed dictionaries and carries every registered part`, () =>
-    withWorld(async (world) => {
-      const { a, sender, old, at, deliver } = await former(world, layout)
-      const parts = [
-        {
-          role: 'mdx' as const,
-          bytes: makeDictionary([{ key: '語', body: 'dictionary entry' }]).bytes
-        },
-        {
-          role: 'mdd' as const,
-          bytes: makeDictionary([{ key: 'test.txt', body: Buffer.from('dictionary resource') }], {
-            resource: true
-          }).bytes
-        },
-        { role: 'css' as const, bytes: Buffer.from('p { color: green }') }
-      ].map(({ role, bytes }) => ({
-        role,
-        bytes,
-        digest: digestOfBytes(bytes),
-        name: `source.${role}`,
-        size: bytes.length
-      }))
-      const result = sender.dictionaries.register(sender.deviceId, {
-        title: 'travelling dictionary',
-        files: parts
-      })
-      assert.ok(result.kind === 'registered')
-      const id = result.record.id
-      const files = parts.map((part) => ({
-        ...part,
-        file: `dictionaries/${id}/${part.digest}.${part.role}`
-      }))
-      for (const { file, bytes } of files) await put(at(file), bytes)
-      const pass = libraryAt(a, [old], confirmedDrive)
-      await pass.pass(full)
-      for (const { file, bytes } of files) {
-        const current = await bytesAt(a.part(file))
-        await unchanged(current ? a.part(file) : at(file), bytes)
-      }
-      sender.changeDictionary({ kind: 'trash', id })
-      await sender.pass(full)
-      const trashed = latest((await sender.content()).lines, 'dictionary', id)!
-      assert.ok(trashed && !trashed.deleted && trashed.data.trashedAt)
-      await deliver('dictionary-trash', trashed)
-      await pass.pass(full)
-      for (const { file, bytes } of files) {
-        const current = await bytesAt(a.part(file))
-        await unchanged(current ? a.part(file) : at(file), bytes)
-      }
-      sender.changeDictionary({ kind: 'restore', id })
-      await sender.pass(full)
-      const active = latest((await sender.content()).lines, 'dictionary', id)!
-      assert.ok(active && !active.deleted && !active.data.trashedAt)
-      await deliver('dictionary-restore', active)
-      await pass.pass(full)
-      await pass.pass(full)
-      for (const { file, bytes } of files) {
-        await unchanged(a.part(file), bytes)
-        if (process.platform === 'win32') assert.equal(await bytesAt(at(file)), null)
-      }
+test(`LF1 carry: preserves unknown and trashed dictionaries and carries every registered part`, () =>
+  withWorld(async (world) => {
+    const { a, sender, old, at, deliver } = await former(world)
+    const parts = [
+      {
+        role: 'mdx' as const,
+        bytes: makeDictionary([{ key: '語', body: 'dictionary entry' }]).bytes
+      },
+      {
+        role: 'mdd' as const,
+        bytes: makeDictionary([{ key: 'test.txt', body: Buffer.from('dictionary resource') }], {
+          resource: true
+        }).bytes
+      },
+      { role: 'css' as const, bytes: Buffer.from('p { color: green }') }
+    ].map(({ role, bytes }) => ({
+      role,
+      bytes,
+      digest: digestOfBytes(bytes),
+      name: `source.${role}`,
+      size: bytes.length
     }))
-}
+    const result = sender.dictionaries.register(sender.deviceId, {
+      title: 'travelling dictionary',
+      files: parts
+    })
+    assert.ok(result.kind === 'registered')
+    const id = result.record.id
+    const files = parts.map((part) => ({
+      ...part,
+      file: `dictionaries/${id}/${part.digest}.${part.role}`
+    }))
+    for (const { file, bytes } of files) await put(at(file), bytes)
+    const pass = libraryAt(a, [old], confirmedDrive)
+    await pass.pass(full)
+    for (const { file, bytes } of files) {
+      const current = await bytesAt(a.part(file))
+      await unchanged(current ? a.part(file) : at(file), bytes)
+    }
+    sender.changeDictionary({ kind: 'trash', id })
+    await sender.pass(full)
+    const trashed = latest((await sender.content()).lines, 'dictionary', id)!
+    assert.ok(trashed && !trashed.deleted && trashed.data.trashedAt)
+    await deliver('dictionary-trash', trashed)
+    await pass.pass(full)
+    for (const { file, bytes } of files) {
+      const current = await bytesAt(a.part(file))
+      await unchanged(current ? a.part(file) : at(file), bytes)
+    }
+    sender.changeDictionary({ kind: 'restore', id })
+    await sender.pass(full)
+    const active = latest((await sender.content()).lines, 'dictionary', id)!
+    assert.ok(active && !active.deleted && !active.data.trashedAt)
+    await deliver('dictionary-restore', active)
+    await pass.pass(full)
+    await pass.pass(full)
+    for (const { file, bytes } of files) {
+      await unchanged(a.part(file), bytes)
+      if (process.platform === 'win32') assert.equal(await bytesAt(at(file)), null)
+    }
+  }))
 
 for (const removal of ['expired', 'deleted'] as const)
   for (const policy of [
@@ -175,7 +162,7 @@ for (const removal of ['expired', 'deleted'] as const)
       { skip: process.platform !== 'win32' },
       () =>
         withWorld(async (world) => {
-          const { a, sender, old, at, deliver } = await former(world, 2)
+          const { a, sender, old, at, deliver } = await former(world)
           const id = sender.speak('a recording with only one WAV left', {
             kind: 'no_speech',
             engine: 'fixture'

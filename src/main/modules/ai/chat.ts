@@ -31,10 +31,12 @@ export function validReaderPage(value: unknown): value is AiReaderPage {
   const page = value as AiReaderPage
   return (
     Object.keys(page).every((key) =>
-      ['sourceName', 'page', 'text', 'pageCount', 'assetId'].includes(key)
+      ['sourceName', 'page', 'text', 'pageCount', 'assetId', 'edition'].includes(key)
     ) &&
     typeof page.sourceName === 'string' &&
     page.sourceName.length <= 300 &&
+    (page.edition === undefined ||
+      (typeof page.edition === 'string' && /^[a-f0-9]{64}$/.test(page.edition))) &&
     (page.assetId === undefined ||
       (typeof page.assetId === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(page.assetId))) &&
     Number.isSafeInteger(page.page) &&

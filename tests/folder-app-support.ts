@@ -694,12 +694,16 @@ export class Program {
       throw error
     }
   }
+  private get vaultDirectory() {
+    const opened = this.client?.status.file
+    return opened ? path.dirname(path.dirname(opened)) : path.join(this.userData, 'data', 'vaults')
+  }
   databaseOf(library: string) {
-    return path.join(this.userData, 'data', 'libraries', library, 'library.sqlite')
+    return path.join(this.vaultDirectory, library, 'library.sqlite')
   }
   // The libraries that have a database on this computer.
   async libraries(): Promise<string[]> {
-    const names = await namesIn(path.join(this.userData, 'data', 'libraries'))
+    const names = await namesIn(this.vaultDirectory)
     return names
       .filter((name) => /^[^/]+\/library\.sqlite$/.test(name))
       .map((name) => name.split('/')[0])
@@ -716,6 +720,9 @@ export class Program {
   private set(orders: Partial<Orders>) {
     this.orders = { ...this.orders, ...orders }
     this.board.write(this.orders)
+  }
+  auditPaths(...paths: string[]) {
+    this.set({ auditPaths: paths })
   }
   order(
     calls: readonly Call[],

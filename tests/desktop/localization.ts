@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { message, type MaterialLocale } from './material-page-contract'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { BrowserWindow } from 'electron'
@@ -33,10 +34,10 @@ export async function verifyLocalization(
     ),
     true
   )
-  for (const [locale, settingsTitle, column, studyLabel, toolsLabel, filesLabel] of [
-    ['en', 'Language', 'Resource name', 'Courses', 'AI assistant', 'Files'],
-    ['ja', '表示言語', '資料名', 'コース', 'AI アシスタント', 'ファイル'],
-    ['zh-CN', '界面语言', '资料名称', '课程', 'AI 助手', '文件']
+  for (const [locale, settingsTitle, studyLabel, toolsLabel, filesLabel] of [
+    ['en', 'Language', 'Courses', 'AI assistant', 'Files'],
+    ['ja', '表示言語', 'コース', 'AI アシスタント', 'ファイル'],
+    ['zh-CN', '界面语言', '课程', 'AI 助手', '文件']
   ]) {
     await click(window, `[data-language-option="${locale}"]`)
     await ready(window, `document.documentElement.lang === '${locale}'`)
@@ -73,11 +74,17 @@ export async function verifyLocalization(
       await js("document.querySelector('[data-filter=pdf]').getAttribute('aria-checked')"),
       'true'
     )
-    assert.match(await js("document.querySelector('thead').textContent"), new RegExp(column))
-    const date = await js(
-      `(async () => new Date((await window.library.current()).library.files.find(f=>f.kind==='pdf').modifiedAt).toLocaleDateString('${locale}'))()`
+    assert.ok(
+      (await js("document.querySelector('thead').textContent")).includes(
+        message('resourceName', locale as MaterialLocale)
+      )
     )
-    assert.equal(await js("document.querySelector('tbody tr td:last-child').textContent"), date)
+    assert.equal(
+      (await js('window.library.current()')).library.files.some(
+        (file: object) => 'modifiedAt' in file
+      ),
+      false
+    )
     assert.equal(await js("document.querySelectorAll('tbody tr').length"), 1)
     await click(window, '#assistant-trigger')
     await ready(window, "!!document.querySelector('[data-assistant-panel]')")
@@ -88,10 +95,11 @@ export async function verifyLocalization(
     await capture(`library-${locale}.png`)
     await click(window, '[data-assistant-close]')
     await ready(window, "!document.querySelector('[data-assistant-panel]')")
-    await click(window, '[data-library-choose]')
+    await click(window, '[data-settings-folder]')
+    await click(window, '[data-folder-choose]')
     await ready(
       window,
-      "document.querySelector('.library-panel').getAttribute('aria-busy') === 'false'"
+      "!!document.querySelector('[data-folder-choose]:not(:disabled)') && !document.querySelector('[data-folder-offer]')"
     )
     await click(window, '[data-settings-language]')
   }
@@ -117,7 +125,7 @@ export async function verifyLocalization(
           'zh-en-ja-immediate',
           'focus-retained',
           'navigation-and-tools-translated',
-          'date-format',
+          'record-list-without-date',
           'query-filter-DOM-retained',
           'manual-preference-reload',
           'return-to-system-reload',
@@ -131,19 +139,17 @@ export async function verifyLocalization(
 }
 
 export async function verifyLocalizedError(window: BrowserWindow): Promise<void> {
-  for (const [locale, expected] of [
-    ['en', 'The last library is unavailable'],
-    ['ja', '前回のライブラリを利用できません']
-  ]) {
+  for (const locale of ['en', 'ja'] as const) {
     await click(window, '[data-settings-language]')
     await click(window, `[data-language-option=${locale}]`)
     await ready(window, `document.documentElement.lang === '${locale}'`)
-    await click(window, '[data-library-navigation-page]')
-    assert.match(
+    await click(window, '[data-settings-folder]')
+    await ready(window, "!!document.querySelector('[data-folder-status=folderMissing]')")
+    assert.equal(
       await window.webContents.executeJavaScript(
-        "document.querySelector('[role=alert]').textContent"
+        "document.querySelector('[data-folder-status=folderMissing]').textContent.trim()"
       ),
-      new RegExp(expected)
+      message('folderMissing', locale)
     )
   }
 }

@@ -314,12 +314,8 @@ export function createAttachments(deps: {
           asset
         )
         if (preview || local.ok) return local
-        const legacy = await readPicture(path.join(root, 'objects', revision), asset)
-        if (legacy.ok) return legacy
         const folder = await fromFolder(libraryId, name, asset, deadline)
-        if (folder.ok) return folder
-        if (local.status !== 404) return local
-        return legacy.status !== 404 ? legacy : folder
+        return folder.ok || local.status === 404 ? folder : local
       } catch {
         return reply(503)
       }

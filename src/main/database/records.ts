@@ -4,7 +4,9 @@ import type { DatabaseSync, SQLInputValue, StatementSync } from 'node:sqlite'
 import { inspectNoteBody } from '../modules/notes'
 import { defaultNoteBudgets } from '../use-cases/note-operations'
 import { normalizeRelativePath } from '../modules/resources'
-import { RESOURCE_FORMAT } from './resources'
+import { materialPath } from '../modules/library'
+import { isEdition } from '../modules/resources'
+import { ASSET_FORMAT, RESOURCE_FORMAT } from './resources'
 import { READING_FORMAT } from './reading'
 import { DICTIONARY_FORMAT, DICTIONARY_STYLE_FORMAT } from './dictionaries'
 import { WORDS_FORMAT, EXAMPLES_FORMAT } from './words'
@@ -133,7 +135,7 @@ export const SIMPLE: Record<
   },
   asset: {
     table: 'assets',
-    format: RESOURCE_FORMAT,
+    format: ASSET_FORMAT,
     fields: [
       ['resourceId', 'resource_id', 'string'],
       ['relativePath', 'relative_path', 'string'],
@@ -147,7 +149,10 @@ export const SIMPLE: Record<
   'reading-position': {
     table: 'reading_positions',
     format: READING_FORMAT,
-    fields: [['position', 'position_json', 'string']]
+    fields: [
+      ['position', 'position_json', 'string'],
+      ['edition', 'edition', 'string']
+    ]
   },
   // 0085: the file list is checked when read (parseFiles); a damaged one is skipped.
   dictionary: {
@@ -195,11 +200,11 @@ export const SIMPLE: Record<
   },
   excerpt: {
     table: 'excerpts',
-    format: WORDS_FORMAT,
+    format: 2,
     fields: [
       ['resourceId', 'resource_id', 'string'],
       ['assetId', 'asset_id', 'string'],
-      ['assetSize', 'asset_size', 'integer'],
+      ['edition', 'edition', 'string'],
       ['anchor', 'anchor_json', 'string'],
       ['text', 'text', 'string'],
       ['createdAt', 'created_at', 'string']
@@ -292,7 +297,9 @@ interface NoteData {
 
 export function simpleRecord(entity: SimpleEntity, row: Record<string, unknown>): SyncRecord {
   const data: Record<string, unknown> = {}
-  for (const [key, column] of SIMPLE[entity].fields) data[key] = row[column] ?? null
+  for (const [key, column] of SIMPLE[entity].fields) {
+    data[key] = row[column] ?? null
+  }
   return {
     entity,
     id: String(row.id),
@@ -308,7 +315,37 @@ export function simpleRecord(entity: SimpleEntity, row: Record<string, unknown>)
 export function simpleValues(entity: SimpleEntity, record: SyncRecord) {
   const { fields } = SIMPLE[entity]
   const raw = JSON.parse(record.data) as Record<string, unknown>
+  if (
+    (entity === 'asset' || entity === 'excerpt' || entity === 'reading-position') &&
+    record.formatVersion !== 2
+  )
+    throw Error('Invalid format')
+  if (
+    entity === 'speaking-attempt' &&
+    raw.source != null &&
+    !isEdition(JSON.parse(String(raw.source))?.edition)
+  )
+    throw Error('Invalid edition')
+  if (entity === 'asset') {
+    const path = raw.relativePath
+    const name = raw.originalName
+    if (
+      typeof path !== 'string' ||
+      !path.startsWith('files/') ||
+      !materialPath(path) ||
+      !isEdition(raw.fingerprint) ||
+      Number(raw.size) < 0 ||
+      typeof name !== 'string' ||
+      !name ||
+      /[\\/\0]/.test(name) ||
+      name !== name.normalize('NFC')
+    )
+      throw Error('Invalid material')
+  }
   const values: SQLInputValue[] = fields.map(([key, , type]) => {
+    if (key === 'edition') {
+      if (!isEdition(raw.edition)) throw Error('Invalid edition')
+    }
     if (entity === 'speaking-attempt' && key === 'recordingDigest') {
       if (record.formatVersion < 3) return null
       if (

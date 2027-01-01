@@ -14,7 +14,7 @@ import { DictionaryResults } from './DictionaryResults'
 import { ImportedDictionaries } from './ImportedDictionaries'
 import { useDictionary } from './useDictionary'
 import type { AskAssistant } from '../../../../shared/contracts/ai'
-import type { ReaderAnchor } from '../../../../shared/contracts/reader'
+import type { OpenSource } from '../../../../shared/contracts/reader'
 
 const megabytes = (bytes: number) => (bytes / (1024 * 1024)).toFixed(1)
 
@@ -30,7 +30,7 @@ export function DictionaryPage({
   request?: (DictionaryReadingContext & { key: string }) | null
   speak?: (text: string) => React.ReactNode
   askAssistant?: AskAssistant
-  onOpenSource?: (assetId: string, anchor: ReaderAnchor) => void
+  onOpenSource?: OpenSource
 }): React.JSX.Element {
   const { t, locale } = useI18n()
   const dictionary = useDictionary()

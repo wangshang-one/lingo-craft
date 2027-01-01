@@ -115,7 +115,13 @@ const entry: DictionaryEntry = {
   ]
 }
 
-function tools(weak: WeakWords | null = null) {
+function tools(
+  weak: WeakWords | null = null,
+  list = async (): Promise<readonly { name: string; kind: string }[]> => [
+    { name: '教材-第1课.pdf', kind: 'pdf' },
+    { name: '1.mp3', kind: 'audio' }
+  ]
+) {
   return createLibraryTools({
     words: {
       list: async () => ({ ok: true, words: [] }),
@@ -131,7 +137,7 @@ function tools(weak: WeakWords | null = null) {
             resourceId: 'private-resource',
             assetId: 'private-asset',
             resourceName: '教材.pdf',
-            sameVersion: true
+            edition: 'a'.repeat(64)
           },
           {
             excerptId: 'private-excerpt-2',
@@ -141,7 +147,7 @@ function tools(weak: WeakWords | null = null) {
             resourceId: 'private-resource',
             assetId: 'private-asset',
             resourceName: '教材.pdf',
-            sameVersion: true
+            edition: 'a'.repeat(64)
           }
         ]
       })
@@ -201,27 +207,7 @@ function tools(weak: WeakWords | null = null) {
       }),
       weak: async () => weak
     },
-    library: {
-      current: async () => ({
-        ok: true,
-        library: {
-          name: '日语',
-          root: 'C:/Users/private-user/Study',
-          files: [
-            {
-              relativePath: '教材/第1课.pdf',
-              name: '第1课.pdf',
-              kind: 'pdf',
-              size: 1,
-              modifiedAt: 'x'
-            },
-            { relativePath: '听力/1.mp3', name: '1.mp3', kind: 'audio', size: 1, modifiedAt: 'x' }
-          ],
-          warnings: [],
-          truncated: false
-        }
-      })
-    }
+    list
   })
 }
 
@@ -274,13 +260,11 @@ test('read tools return only learning fields: no local IDs, paths, styles or scr
   assert.equal((filtered.data as { excerpts: unknown[] }).excerpts.length, 1)
 
   const files = await read({ name: 'list_library_files', query: '教材' })
-  // 0118: "names and relative paths only, without the local root". With the root of a drive as folder
-  // the name of the library is that root, so no name of it goes out (one folder, round 13).
   assert.deepEqual(files.data, {
-    files: [{ name: '第1课.pdf', kind: 'pdf', path: '教材/第1课.pdf' }],
+    files: [{ name: '教材-第1课.pdf', kind: 'pdf' }],
     truncated: false
   })
-  assert.ok(!JSON.stringify(files).includes('private-user'))
+  assert.ok(!JSON.stringify(files).includes('path'))
 
   const none = await read({ name: 'read_current_page' })
   assert.deepEqual(none.data, { error: 'no_page_open' })
@@ -403,4 +387,37 @@ test('the reader page is cut the way the main process counts, never inside a cha
       readerPage: { sourceName: 'x.pdf', page: 1, text: page }
     })
   )
+})
+
+test('list_library_files uses recorded names and kinds without exposing a path', async () => {
+  const path = await import('node:path')
+  const { put, withWorld } = await import('./folder-support')
+  const { usingFiles } = await import('./library-files-support')
+  await withWorld(async (world) => {
+    const a = await world.computer('A')
+    const confidential = path.join(a.directory, 'private-user-folder', 'recorded.pdf')
+    await put(confidential, 'book bytes')
+    await put(a.part('files/pdf/' + world.newId() + '/orphan.pdf'), 'unrecorded')
+    await usingFiles(a, async ({ imports, client }) => {
+      const result = await imports.start([{ source: confidential }], () => {})
+      assert.equal(result.done.length, 1)
+      const read = tools(null, async () =>
+        (await client.call('resources.list', null)).map((asset) => ({
+          ...asset,
+          name: asset.resourceName
+        }))
+      )
+      const listed = await read({ name: 'list_library_files', query: '' })
+      assert.deepEqual(listed.data, {
+        files: [{ name: 'recorded.pdf', kind: 'pdf' }],
+        truncated: false
+      })
+      assert.ok(!JSON.stringify(listed).includes('private-user-folder'))
+      assert.ok(!JSON.stringify(listed).includes('files/pdf/'))
+      assert.deepEqual((await read({ name: 'list_library_files', query: 'ORPHAN' })).data, {
+        files: [],
+        truncated: false
+      })
+    })
+  })
 })

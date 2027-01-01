@@ -12,19 +12,18 @@ import { folderOf, threadHere } from './folder-app-dictionaries'
 import { PNG } from './folder-app-images'
 import { withLibrary } from './folder-app-support'
 import { wav } from './folder-app-wav'
-import { printOf, put, treeOf } from './folder-support'
-import { digestOfBytes, folderPath, legacyPath, marker } from './library-support'
+import { assertBytes, printOf, put, treeOf } from './folder-support'
+import { digestOfBytes, folderPath, marker } from './library-support'
 import { makeDictionary } from './mdict-fixtures.mjs'
 import { mp3 } from './read-aloud-fixture'
 import { speechDirectory, url } from './recording-support'
 
-test('LF1 readers: all four real readers use marked former places before and after conversion', () =>
+test('LF1 readers: all four real readers prefer the current place and fall back to a marked former place', () =>
   withLibrary(async (p, root, library) => {
-    const old = await p.folder('layout 1 former')
+    const old = await p.folder('marked former')
     const foreign = await p.folder('foreign former')
     const unmarked = await p.folder('unmarked former')
-    await marker(root, library, 1)
-    await marker(old, library, 1)
+    await marker(old, library, 2)
     await marker(foreign, randomUUID(), 2)
     const former = async () => [foreign, unmarked, old]
     const current = async () => root
@@ -96,18 +95,15 @@ test('LF1 readers: all four real readers use marked former places before and aft
       const manifest = [
         [image, PNG],
         [wavFile, recording],
-        [`speech/${ttsFile}`, said],
+        [`read-aloud/${ttsFile}`, said],
         ...dictParts.map(
           ({ digest, role, bytes }) => [`dictionaries/${dict}/${digest}.${role}`, bytes] as const
         )
       ] as const
       for (const [relative, bytes] of manifest) {
-        await put(legacyPath(old, library, relative), bytes)
-        const modern = relative.replace(/^speech\//, 'read-aloud/')
-        for (const wrong of [foreign, unmarked]) await put(folderPath(wrong, modern), bytes)
+        await put(folderPath(old, relative), bytes)
+        for (const wrong of [foreign, unmarked]) await put(folderPath(wrong, relative), bytes)
       }
-      assert.equal((await p.pass('full')).state, 'older')
-      assert.equal(await p.app.mayWrite(), null)
       const reads = [
         {
           request: () =>
@@ -121,7 +117,7 @@ test('LF1 readers: all four real readers use marked former places before and aft
         for (const { request, bytes } of reads) {
           const response = await request()
           assert.equal(response.status, 200)
-          assert.deepEqual(Buffer.from(await response.arrayBuffer()), Buffer.from(bytes))
+          assertBytes(Buffer.from(await response.arrayBuffer()), bytes)
         }
         const looked = await dictionaries.lookup(['甲'])
         assert.ok(looked.some(({ id, entries }) => id === dict && entries.length === 1))
@@ -129,7 +125,7 @@ test('LF1 readers: all four real readers use marked former places before and aft
           new Request(`lingo-asset://dict/${dict}/fixture.css`)
         )
         assert.equal(style.status, 200)
-        assert.deepEqual(Buffer.from(await style.arrayBuffer()), css)
+        assertBytes(Buffer.from(await style.arrayBuffer()), css)
         await worker.stop()
       }
       const inventory = async () =>
@@ -138,25 +134,15 @@ test('LF1 readers: all four real readers use marked former places before and aft
         )
       const before = await inventory()
       const places = await placesOf(root, await former(), library)
-      assert.deepEqual(places[0], { base: folderPath(root), layout: 2 })
+      assert.equal(places[0].base, folderPath(root))
       assert.ok(
-        places.some(
-          (place) => contentFolder(place, 'read-aloud') === legacyPath(old, library, 'speech')
-        )
+        places.some((place) => contentFolder(place, 'read-aloud') === folderPath(old, 'read-aloud'))
       )
       assert.ok(
         !places.some(({ base }) => base === folderPath(foreign) || base === folderPath(unmarked))
       )
       await expectReadable()
-      assert.equal((await p.pass('full')).state, 'older')
       assert.deepEqual(await inventory(), before)
-      await disk.rename(legacyPath(old, library), legacyPath(root, library))
-      await expectReadable()
-      await disk.rename(legacyPath(root, library), legacyPath(old, library))
-
-      assert.equal(await p.app.convert(), 'done')
-      await p.sent()
-      await expectReadable()
       for (const [file, bytes] of [
         [image, PNG],
         [wavFile, recording]
@@ -185,7 +171,7 @@ test('LF1 readers: all four real readers use marked former places before and aft
         for (const [index, { request, bytes }] of reads.entries()) {
           const response = await request()
           assert.equal(response.status, 200)
-          assert.deepEqual(
+          assertBytes(
             Buffer.from(await response.arrayBuffer()),
             Buffer.from(index === 2 ? preferred : bytes)
           )
@@ -194,7 +180,14 @@ test('LF1 readers: all four real readers use marked former places before and aft
         disk.readFile = read
         syncBuiltinESMExports()
       }
-      assert.ok(!observed.some((file) => file.startsWith(legacyPath(old, library) + path.sep)))
+      assert.deepEqual(
+        observed.filter(
+          (file) =>
+            file.startsWith(folderPath(old) + path.sep) && file !== folderPath(old, 'vault.json')
+        ),
+        [],
+        'the former marker may be read, but present content wins without reading a former copy'
+      )
       // Leave only one part in the current library. The dictionary reader must join the
       // files across places, even if a damaged same-length MDX is present at the first one.
       const bad = (bytes: Uint8Array) => Buffer.alloc(bytes.length, 7)
@@ -203,10 +196,10 @@ test('LF1 readers: all four real readers use marked former places before and aft
       await put(preferredPath, bad(preferred))
       await put(folderPath(root, `dictionaries/${dict}/${dictParts[0].digest}.mdx`), bad(mdx))
       await put(folderPath(root, `dictionaries/${dict}/${dictParts[1].digest}.css`), css)
-      await disk.rm(legacyPath(old, library, `dictionaries/${dict}/${dictParts[1].digest}.css`))
+      await disk.rm(folderPath(old, `dictionaries/${dict}/${dictParts[1].digest}.css`))
       await expectReadable()
       const beforeRejected = await inventory()
-      await marker(old, randomUUID(), 1)
+      await marker(old, randomUUID(), 2)
       // All copies still lie there, including the child bearing our ID.
       for (const { request } of reads) assert.equal((await request()).ok, false)
       assert.ok(

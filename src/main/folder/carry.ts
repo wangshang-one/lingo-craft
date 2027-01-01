@@ -9,7 +9,7 @@ import type { Options, ReadFile, Skip } from './index'
 import { separate, type Place } from './places'
 import { fileDigest, fileVersion, inspectVault } from './disk'
 import { libraryRoot } from './layout'
-import { signed } from './forms'
+import { signed, type Line } from './forms'
 import { evidence } from './evidence'
 
 export interface FormerReport {
@@ -27,6 +27,7 @@ export interface Source {
 }
 interface Pass {
   scan: {
+    found: Map<string, number>
     sources: Source[]
     directories: { dir: string; location: Place; marked: boolean }[]
     cache: Map<string, ReadFile>
@@ -106,6 +107,10 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
       }
     }
     const { line, proof } = evidence(store, rows, observed)
+    const material = new Map<string, Line>()
+    for (const row of rows)
+      if ('kind' in row && row.kind === 'asset' && row.format === 2)
+        material.set(String(row.data.relativePath), row)
     const next = new Map<string, Checked>()
     const notified = new Set<string>()
     const candidates: {
@@ -179,14 +184,14 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
         return { digest: hash, discard: !!record?.deleted }
       }
       if (area === 'files') {
-        const record = line('asset', part)
+        const record = material.get(source.relative)
         if (
           record &&
           !record.deleted &&
           record.data.relativePath === source.relative &&
           typeof record.data.fingerprint === 'string' &&
           /^[a-f0-9]{64}$/.test(record.data.fingerprint) &&
-          store.settled('asset', part) &&
+          store.settled('asset', record.id) &&
           store.current(record)
         )
           return { digest: record.data.fingerprint, discard: false }
@@ -207,11 +212,10 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
     }
     async function allowed(source: Pick<Source, 'location' | 'marked'>) {
       if (!active() || !(await mayChange())) return false
-      if (source.location.layout === 1) return active()
       if (!(await separate(source.location.base, base))) return false
       const prior = path.dirname(source.location.base)
       const state = await inspectVault(files, prior, store.library)
-      if (source.marked) return state.kind === 'ours' || state.kind === 'older'
+      if (source.marked) return state.kind === 'ours'
       if (state.kind !== 'arriving') return false
       return !(await files.list(source.location.base))?.some((e) => e.name === 'vault.json')
     }
@@ -270,6 +274,7 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
             }
             copy = await compare(target, true)
           }
+          if (source.relative.startsWith('files/')) scan.found.set(source.relative, copy.size)
           if (copy.digest !== original.digest) {
             skipped.push({ file: target, reason: 'damaged' })
             continue
@@ -379,7 +384,6 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
       // A marker may be replaced while the source is opened or hashed.
       function markers() {
         const live = version(path.join(base, 'vault.json'))
-        if (source.location.layout === 1) return live
         try {
           return live + '/' + version(path.join(source.location.base, 'vault.json'))
         } catch (error) {

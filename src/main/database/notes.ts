@@ -1,3 +1,4 @@
+import { isEdition } from '../modules/resources'
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
 import type { NoteRecord } from '../../shared/contracts/notes'
 import type { NoteStore, NoteTransaction, StoredNoteReceipt } from '../use-cases/note-operations'
@@ -40,7 +41,7 @@ const SQL = {
   listNotes: `SELECT id, title, revision, updated_at FROM notes WHERE hidden=0 AND deleted = 0
     AND instr(lower(title), lower(?)) > 0 ORDER BY updated_at DESC, id LIMIT ?`,
   mediaAsset: 'SELECT revision FROM managed_assets WHERE id=? AND deleted=0',
-  sourceAsset: `SELECT a.size FROM assets a JOIN resources r ON r.id = a.resource_id
+  sourceAsset: `SELECT 1 FROM assets a JOIN resources r ON r.id = a.resource_id
     WHERE a.id = ? AND a.resource_id = ? AND a.deleted = 0 AND r.deleted = 0 AND r.kind = 'pdf'`
 } as const
 
@@ -166,7 +167,11 @@ export function createNoteStore(engine: DatabaseEngine): NoteStore {
             )
               return false
             const asset = s.sourceAsset.get(ref.revision, ref.objectId)
-            return !!asset && source.carrierRevision === `size:${asset.size}`
+            return (
+              !!asset &&
+              source.carrierRevision.startsWith('sha256:') &&
+              isEdition(source.carrierRevision.slice(7))
+            )
           },
           validMedia(ref) {
             return (

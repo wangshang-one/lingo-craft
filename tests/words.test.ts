@@ -7,14 +7,13 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { sharedFolder } from './shared-folder'
+import { withWorld } from './folder-support'
 import { openEngine } from '../src/main/database/connection'
 import { createWordsStore } from '../src/main/database/words'
-import { createResourceStore } from '../src/main/database/resources'
 import { serveDatabase, stableId } from '../src/main/database/worker'
 import type { ServerPort } from '../src/main/database/worker'
 import { connectDatabase } from '../src/main/database'
 import { createWordOperations } from '../src/main/use-cases/words'
-import { createResourceOperations } from '../src/main/use-cases/resources'
 import { createWordsBridge } from '../src/main/words-bridge'
 import type { DictionaryEntry } from '../src/shared/contracts/dictionary'
 
@@ -56,7 +55,7 @@ const taberu = {
 const excerpt = (text: string, page = 3) => ({
   resourceId: 'resource-1',
   assetId: 'asset-1',
-  assetSize: 1234,
+  edition: digest,
   anchor: { kind: 'pdf-text', page, text, rects: [[0.1, 0.2, 0.3, 0.04]] }
 })
 
@@ -220,18 +219,10 @@ test('two computers saving the same word offline end up with one entry after syn
   }))
 
 test('the host bridge adds meanings from the base pack and resource names', () =>
-  withTemp(async (directory) => {
-    const { engine } = await computer(directory, 'A')
-    const resources = createResourceOperations({
-      store: createResourceStore(engine),
-      newId: randomUUID,
-      now: () => new Date()
-    })
-    const registered = resources.register(engine.status.deviceId, [
-      { relativePath: '第一课/课本.pdf', name: '课本.pdf', kind: 'pdf', size: 1234 }
-    ])
-    assert.ok(registered.kind === 'registered')
-    const { resourceId, assetId } = registered.registered[0]
+  withWorld(async (world) => {
+    const a = await world.computer('A')
+    const { engine } = a
+    const { resourceId, assetId, edition } = await a.addMaterial('textbook.pdf')
     const { port1, port2 } = new MessageChannel()
     serveDatabase(port2 as unknown as ServerPort, engine)
     const client = connectDatabase(port1, engine.status, once(port1, 'close'))
@@ -270,7 +261,7 @@ test('the host bridge adds meanings from the base pack and resource names', () =
         excerpt: {
           resourceId,
           assetId,
-          assetSize: 1234,
+          edition,
           anchor: excerpt('ご飯を食べる').anchor as never
         }
       })
@@ -283,8 +274,8 @@ test('the host bridge adds meanings from the base pack and resource names', () =
       assert.ok(detail.ok)
       assert.equal(detail.word.dictionary?.senses[0].glosses[0], 'to eat')
       assert.deepEqual(
-        detail.word.encounters.map((item) => [item.text, item.resourceName, item.sameVersion]),
-        [['ご飯を食べる', '课本.pdf', true]]
+        detail.word.encounters.map((item) => [item.text, item.resourceName, item.edition]),
+        [['ご飯を食べる', 'textbook.pdf', edition]]
       )
       assert.deepEqual(await bridge.detail('missing'), { ok: false, code: 'not_found' })
       assert.deepEqual(await bridge.savedSources([1358280]), [

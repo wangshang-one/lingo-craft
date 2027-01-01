@@ -38,7 +38,6 @@ import { migrations } from '../src/main/database/migrations'
 import { MAX_DICTIONARIES, POSITION_STEP } from '../src/main/use-cases/dictionaries'
 import { connectDatabase } from '../src/main/database'
 import { serveDatabase, type ServerPort } from '../src/main/database/worker'
-import type { LibrarySnapshot } from '../src/shared/contracts/library'
 
 // D2 step 1 (0108): naming, enabling, ordering, the recycle bin and permanent
 // deletion of imported dictionaries. Plain Node, generated MDX files.
@@ -66,14 +65,13 @@ async function computer(directory: string, name: string, root: string) {
   serveDatabase(port2 as unknown as ServerPort, engine)
   const client = connectDatabase(port1, engine.status, once(port1, 'close'))
   let picked: string | null = null
-  const snapshot = { name: 'source', root, files: [], warnings: [], truncated: false }
   const moments: Moments = {}
   // One start of the program.
   function start() {
     const worker = threadHere()
     const { end, ...stands } = endable(
       client,
-      async () => ({ ok: true, library: snapshot as LibrarySnapshot }),
+      async () => ({ ok: true, library: { root } }),
       moments
     )
     const library = createDictionaryLibrary({ ...stands, worker, pickMdx: async () => picked })
@@ -649,8 +647,7 @@ async function machine(
       program.db,
       async () => {
         const mine = await program.app.mayWrite()
-        const found = { name: 'source', root: mine!, files: [], warnings: [], truncated: false }
-        return { ok: true, library: mine ? found : null }
+        return { ok: true, library: mine ? { root: mine } : null }
       },
       moments
     )

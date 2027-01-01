@@ -4,6 +4,8 @@ import { appendFileSync, renameSync, statSync, truncateSync, writeFileSync } fro
 import { appendFile, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
+  assertFileBytes,
+  assertBytes,
   bodyOf,
   copyIdOf,
   DAY,
@@ -307,18 +309,18 @@ test('T1 a save here is not reported as a change from elsewhere', () =>
 // Two computers fill a folder with every kind of record; many are changed twice.
 async function full(world: World) {
   const { a, b, drive } = await world.pair()
-  const material = a.addMaterial('本.pdf')
+  const material = await a.addMaterial('本.pdf')
   const word = a.saveWord('桜', 1000, {
     resourceId: material.resourceId,
     assetId: material.assetId,
-    assetSize: material.assetSize,
+    edition: material.edition,
     anchor: { kind: 'pdf-text', page: 3, text: '桜の庭', rects: [[0.1, 0.1, 0.2, 0.1]] }
   })
   a.saveExample(word, '桜が咲く。')
   a.deleteExample(a.saveExample(word, '消した例文。'))
   a.unsaveWord(a.saveWord('梅', 1001))
   a.answer(word, 3)
-  a.readTo(material.resourceId, 4)
+  await a.readTo(material.resourceId, 4)
   a.addImage()
   const dictionaries = ['一', '二', '三'].map((title) => a.addDictionary(title))
   a.saveLook(dictionaries[0], { css: 'a{}' })
@@ -328,7 +330,7 @@ async function full(world: World) {
   await a.pass()
   await drive.deliver()
   await b.pass()
-  b.readTo(material.resourceId, 9)
+  await b.readTo(material.resourceId, 9)
   b.changeDictionary({ kind: 'move', id: dictionaries[2], direction: 'up' })
   b.purgeDictionary(dictionaries[1])
   b.setLimit(7)
@@ -584,7 +586,7 @@ test('T2 a line damaged in the middle is passed over and told; the others count'
     const told = report.skipped.filter(({ reason }) => reason === 'damaged')
     assert.equal(told.length, 1, JSON.stringify(report.skipped))
     assert.ok(told[0].file === b.part(`learning/words/2026-12.${a.id}.jsonl`))
-    assert.deepEqual(await readFile(file), damaged, 'a foreign file is not touched')
+    assertBytes(await readFile(file), damaged, 'a foreign file is not touched')
 
     // The same damage in the file of the computer that wrote it: written again.
     await put(a.part(`learning/words/2026-12.${a.id}.jsonl`), damaged)
@@ -639,7 +641,7 @@ for (const how of ['inside a sign', 'where it then reads like its text'] as cons
       await check(a, false)
       await check(a, true)
       await check(await rebuilt(a, 'fresh'), true)
-      assert.deepEqual(await readFile(a.part(name)), Buffer.concat(lines), 'it is not touched')
+      assertBytes(await readFile(a.part(name)), Buffer.concat(lines), 'it is not touched')
     }))
 
 test('T1 T2 a line of the own file is broken where it then reads like its text: it is written again whole, and only then counts as written', () =>
@@ -665,16 +667,16 @@ test('T1 T2 a line of the own file is broken where it then reads like its text: 
       if (restart) await a.restart()
       lockWriting(a)
       assert.equal((await a.pass()).waiting, 1, 'it is due, and nothing was written')
-      assert.deepEqual(await readFile(log), broken)
+      assertBytes(await readFile(log), broken)
     }
     unlock(a)
     const report = await a.pass()
     const now = await readFile(log)
     assert.ok(now.includes(line), 'the whole line lies in the file, byte for byte')
-    assert.deepEqual(now, Buffer.concat([broken, line]), 'added once, nothing changed')
+    assertBytes(now, Buffer.concat([broken, line]), 'added once, nothing changed')
     assert.equal(report.waiting, 0)
     assert.equal((await a.pass({ full: true })).waiting, 0)
-    assert.deepEqual(await readFile(log), now, 'and not again')
+    assertBytes(await readFile(log), now, 'and not again')
     await folderHoldsAll(a, 'fresh')
   }))
 
@@ -1289,7 +1291,7 @@ for (const at of ['renamed', 'destination-flushed'] as const)
         if (fault === 'gone') assert.equal(now.file, file, 'nothing is there: the same name')
         else {
           assert.notEqual(now.file, file, 'the text goes under a new name')
-          assert.equal(await readFile(target, 'utf8'), there, 'the damaged bytes stay')
+          await assertFileBytes(target, there, 'the damaged bytes stay')
         }
         assert.equal((await a.noteFiles(note)).length, 1, 'the text lies whole there once')
         await folderHoldsAll(a, 'fresh')
@@ -1362,7 +1364,7 @@ for (const call of ['append', 'replace'] as const)
           assert.equal(lines.filter(({ data }) => data.ja === text).length, 1, text)
       } else {
         assert.deepEqual(a.texts(), ['来た本文', '自分の本文'].sort())
-        assert.equal(await readFile(a.part(own.file), 'utf8'), came, 'what came stays')
+        await assertFileBytes(a.part(own.file), came, 'what came stays')
       }
       await folderHoldsAll(a, 'fresh')
     }))

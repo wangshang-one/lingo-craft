@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { startDesktop } from '../../src/main/bootstrap'
 import { click, closeFolderTip, hearPages, recordClosingQuestions } from './ui'
+import { chooseImportFiles, mediaOpener, originalMaterial } from './material-page-contract'
 
 // Reading smoke (0083): open a real PDF and a WAV from the library page, move to
 // page 3 and to 1 s, quit, and reopen at those positions. Test-only entry.
@@ -30,7 +31,7 @@ async function waitFor(window: BrowserWindow, condition: string, ms = 30_000): P
 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-const libraryReady = `document.querySelector('.library-panel')?.getAttribute('aria-busy') === 'false' && !!document.querySelector('[data-import-files]')`
+const libraryReady = `document.querySelector('.library-panel')?.getAttribute('aria-busy') === 'false' && !!document.querySelector('[data-import-menu]')`
 const pageText = (page: number) =>
   `(document.querySelector('.page[data-page-number="${page}"] .textLayer')?.textContent ?? '')`
 const pageRendered = (page: number) =>
@@ -55,17 +56,17 @@ app
       if (event.level === 'error' || event.level === 'warning')
         consoleErrors.push(event.message.slice(0, 300))
     })
-    const window = await startDesktop({ show: false })
+    const window = await startDesktop({
+      show: false,
+      pickFiles: async () =>
+        ['第一课/课本.pdf', '第一课/会话.wav'].map((file) => originalMaterial(target, file))
+    })
     window.webContents.setBackgroundThrottling(false)
     await closeFolderTip(window)
     await waitFor(window, libraryReady)
     const result: Record<string, unknown> = { phase }
-    if (phase === 'read') {
-      await click(window, '[data-register-all]')
-      await waitFor(window, `document.querySelectorAll('[data-unregistered]').length === 0`)
-    }
-    await waitFor(window, `!!document.querySelector('[data-open-resource="第一课/课本.pdf"]')`)
-    await click(window, '[data-open-resource="第一课/课本.pdf"]')
+    if (phase === 'read') await chooseImportFiles(window)
+    await click(window, await mediaOpener(window, '课本.pdf'))
     await waitFor(window, `!!document.querySelector('[data-pdf-container] .page')`)
     result.pageTotal = await js(window, `document.querySelector('[data-page-total]').innerText`)
     // The reader opens at the top of the content area, not where the list was scrolled.
@@ -110,7 +111,7 @@ app
       await click(window, '[data-reader-back]')
       await waitFor(window, `!document.querySelector('[data-reader]')`)
     }
-    await click(window, '[data-open-resource="第一课/会话.wav"]')
+    await click(window, await mediaOpener(window, '会话.wav'))
     await waitFor(window, `document.querySelector('[data-audio-player]')?.readyState >= 1`)
     result.duration = await js(window, `document.querySelector('[data-audio-player]').duration`)
     if (phase === 'read') {
