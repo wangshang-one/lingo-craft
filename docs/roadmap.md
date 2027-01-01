@@ -55,7 +55,15 @@ Stage 1 is still open. Its scheduled packages were SB, which `one-folder` replac
   - The target already holds a `Lingo Craft`, this library or another; it lies on another disk, is full or cannot be written.
   - The other computer, whose folder is gone from the old place.
   - The step from today: the picked folder is searched for PDFs and audio with everything below it, and `Lingo Craft/` is left out. That turns round. Material that lies beside it is moved in by the user, and its reading positions and references must find it there.
-- **Waits for the user** (2027-01-01): how the files are kept is discussed with them first, after the batch of that day. **Resume point:** two rounds of the discussion are done (lead and Codex Astra; records `change-folder\`). Agreed: `Lingo Craft/` holds `vault.json` (number of the layout 2), the folders of the program and `files/` for the user's own; on the same disk the folder is renamed, on another it is copied, compared and then removed; the old version stops at the layout 2; one record for each setting. Open: a move ordered by the user as a named exception to L6, what a real Dropbox does with a renamed folder, the database of a library that was begun anew by mistake, and files that the other computer had not sent.
+- **Waits for the user** (2027-01-01): how the files are kept is discussed with them first, in the next conversation; the batch before it is finished.
+- **To discuss with the user,** each with what the lead proposes; none of it is their decision yet:
+  1. The picture of the folder: `Lingo Craft/` with `notes/`, `images/`, `records/`, `dictionaries/`, `recordings/`, `speech/`, `files/` and the mark `vault.json` at the first level. The lead had shown them a hidden folder `.lingo-craft/`; without `vault.json` version 0.1.0 can write its old mark anew and go on in the old layout.
+  2. Their own PDFs and audio: all in `files/`, arranged below it as they like.
+  3. Moving out of a cloud drive: the other computer gets nothing more, and the copy in the drive goes after some time. The program says so once before such a move.
+  4. What the other computer shows after a move ("找不到资料库。请选择现在的位置。"), and that the old folder goes once the new one is whole.
+  5. Which settings go along (language, theme, display, fonts, voices) and which stay on each computer (keys, connections, sizes of windows).
+  6. A measurement with their real Dropbox and made-up data, for which they must agree: a renamed folder, files that are online only, the other computer offline.
+- **Resume point:** two rounds of the discussion are done (lead and Codex Astra; records `change-folder\`). Agreed: `Lingo Craft/` holds `vault.json` (number of the layout 2), the folders of the program and `files/` for the user's own; on the same disk the folder is renamed, on another it is copied, compared and then removed; the old version stops at the layout 2; one record for each setting. Open: a move ordered by the user as a named exception to L6, what a real Dropbox does with a renamed folder, the database of a library that was begun anew by mistake, and files that the other computer had not sent.
 - **Order.** The lead's: next, before the export of notes, because the user needs it now and it can change where things lie.
 - **Function:** core.
 
