@@ -2,7 +2,7 @@
 
 > 2026-12-27: this page describes the running app. Under [0136](../decisions/README.md#0136-one-folder-holds-all-data-the-files-are-the-data-and-the-sync-through-supabase-goes) the goal is one folder for all data. Its design is [one folder](one-folder.md).
 
-Format **18** adds the [one-folder store](one-folder-interface.md). Each library has its own local database under `userData/data/libraries/<library id>/`.
+Format **18** adds the [one-folder store](one-folder-interface.md). Each library has its own local database under `userData/data/vaults/<library id>/` (with layout 2; `data/libraries/` is that of 0.1.1, which nothing opens).
 
 The learning database keeps the [joined rows, outstanding changes, unresolved inputs and newer-format holds](one-folder-interface.md#what-survives-a-restart). The file cache is disposable. Check the format number against `database/migrations.ts`. Earlier isolated tests do not constitute complete real-world acceptance. All three S3 steps and D2 passed software acceptance and review. Conversation history 2 is stored locally. Note images, [recordings and read-aloud audio](one-folder-audio.md) [lie in the folder](one-folder-images.md).
 

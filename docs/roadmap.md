@@ -1,19 +1,16 @@
 # Roadmap
 
-What remains to be done in Lingo Craft, in order, and the user's decisions that bind it. The position is in the [handoff](handoff.md). A finished item leaves this page: `git log -- docs/roadmap.md` shows what became of it (from 2026-12-31 on), the [decision log](decisions/README.md) why, and the [verification log](development/verification.md) with which evidence.
+What remains to be done in Lingo Craft, in order. The position is in the [handoff](handoff.md). What is done leaves this page: `git log -- docs/roadmap.md` shows what became of it, the [decision log](decisions/README.md) why, and the [verification log](development/verification.md) with which evidence. What the user decided on a part stands in the design of that part under "Decided by the user", or in the decision log under its number; an item names where.
 
-## Goals and standing decisions
+## Goals, and limits for all remaining work
 
 - **`scope`** (the user, with the review of the whole design; kept by the order of [0075](decisions/README.md#0075-simplify-execution-guarantees-and-reorder-implementation-for-one-person-using-multiple-computers), 2026-11-13). The full design is built in phases; phasing drops no confirmed or planned feature. A feature group is complete only when all its parts are, and a part is recorded as a part. Only the user drops or narrows a feature.
 - **`one-at-a-time`** (the user, 2026-11-14). One work package at a time. The places of the items are the lead's, and any lead may change them. Tests by the user and work that needs no one may go on beside each other.
 - **`one-folder-for-all`** (the user, 2026-12-27, [0136](decisions/README.md#0136-one-folder-holds-all-data-the-files-are-the-data-and-the-sync-through-supabase-goes)). One folder holds all data, as in Obsidian, and can lie on a cloud drive. The sync through Supabase may go.
-- **`installed-and-public`** (the user, 2026-12-31, [0137](decisions/README.md#0137-an-installed-program-with-ordinary-updates-from-a-public-repository-before-mcp)). An installer with ordinary updates comes once the findings of the trial are corrected, before `mcp`. The repository becomes public under its name, without its old history: the present version is the first commit. Its settings stay as they are by default.
 - **`material-priority`** (the user, 2026-11-09). Audio and video, PDF, web pages and online material, OCR, transcription, grammar analysis and dictionaries come first. Word, Excel, and PowerPoint are lower priorities. Their interfaces stay in the design and their engines come later. EPUB follows as needed.
 - **`settled-choices`**. Not selected again: Electron, React and TypeScript, the current interface with shadcn/ui, versioned JSON as the note body (0062; `one-folder` looks at it again), two read-aloud services with one assessment service (0065), and four fixed MCP permission levels (0055).
 - **`real-services`** ([AGENTS](../AGENTS.md)). Real services, real user material and possible costs need the user's consent each time. Tests use fake services and isolated data.
 - **`separate-projects`** (the user, 2026-11-20, [0134](decisions/README.md#0134-design-lingo-craft-on-its-own)). Its designs need to match no other program.
-
-Every other decision of the user is in the [decision log](decisions/README.md) under its number.
 
 ## For every work package
 
@@ -30,77 +27,45 @@ Every other decision of the user is in the [decision log](decisions/README.md) u
 
 ## Work, in order
 
-Stage 1 is still open. Its scheduled packages were SB, which `one-folder` replaces, and P. The other items collect what earlier packages left open; their places are the lead's.
+The places are the lead's where an item does not say otherwise.
 
 ### `restart-to-update`
 
 - **Purpose.** When a new version has been fetched, the user can change to it with one click.
-- **Decided by the user** (2027-01-01): once the new version is ready, there is a button "Restart to Update". The place as the lead reads the user's picture: Settings → About, beside "Look for updates".
-- **Decided by the user** (2027-01-01): the notice at the foot of the sidebar goes; with the button it is not needed.
-- **Proposed by the user** (2027-01-01) and taken: a green dot on the entry "About" while a new version is ready. The lead's: where that entry is not seen, because Settings is closed or the sidebar is narrow, the dot is on Settings; it has words for a screen reader and as a tooltip. Updates stay in About and get no page of their own: they are one button and one line, and belong to the version that stands there.
-- **Remaining.** The button in the three interface languages, there only while a version is ready; the line in the sidebar, with its sign in the narrow one, and its tests taken out; the dot with its tests. The button ends the program in the same orderly way as the restart for another data folder, so that what is typed is saved first, and starts through the starter, which takes the highest version. Without the click nothing restarts by itself. This changes decision 5, the interface and the list "Not built" of the [design](architecture/release.md), in the same commit as the code.
-- **Order.** The lead's: first, because it is small, waits for nothing and helps only from the update after the release that brings it. It goes into the next release; the trial of that release also updates from the release before (handoff).
+- **Decided by the user:** [installed and updated](architecture/release.md#decided-by-the-user), the button, the line that goes and the dot.
+- **Remaining.** The button in the three interface languages, there only while a version is ready; the line in the sidebar, with its sign in the narrow one, and its tests taken out; the dot with its tests. The button ends the program in the same orderly way as the restart for another data folder, so that what is typed is saved first, and starts through the starter, which takes the highest version. Without the click nothing restarts by itself. This changes decision 5, the interface and the list "Not built" of the design, in the same commit as the code.
+- **Order.** The lead's: it waits for nothing, can go beside `change-the-folder` and into the same release, and helps only from the update after the release that brings it. The trial of that release also updates from the release before.
 - **Ends when** it is released and the restart into a fetched version has passed in the trial in Windows Sandbox.
 - **Function:** support.
 
 ### `change-the-folder`
 
 - **Purpose.** The user changes the folder in the settings, and the data go along.
-- **Decided by the user** (2026-12-31): the settings have "Change folder"; the user picks a folder, for example `Dropbox/Applications`, and confirms; the program then moves the whole folder `Lingo Craft` there by itself, so that it lies in `Dropbox/Applications/Lingo Craft/`.
-- **Decided by the user** (2026-12-31): the program is responsible for its own folder alone and never looks at or handles what lies above or beside it. So the user's PDFs and audio lie in `Lingo Craft` too. This replaces, for the place of the material, what [0136](decisions/README.md#0136-one-folder-holds-all-data-the-files-are-the-data-and-the-sync-through-supabase-goes) took over from 0074.
-- **Decided by the user** (2026-12-31): as Obsidian knows a vault, the program knows the one folder `Lingo Craft` as the one library, and this folder is the library itself: there is no folder named by an id between it and the data. What marks the library is a part of the library and lies with the data, in a small folder of its own if that is useful (as `.obsidian`).
-- **Decided by the user** (2026-12-31): the settings lie in the library too, because many will come, for example of the display and the fonts. Keys and connections of outside services stay on each computer.
-- **Decided by the user** (2027-01-01), point by point:
-  1. **The picture of the folder.** The mark is `vault.json` at the first level, no folder `.lingo-craft/`. The settings have a folder of their own. `records/` and `recordings/` were too alike for the user; the names below are the lead's answer, to which the user has not objected.
-
-     ```
-     Lingo Craft/
-       vault.json      the mark: id of the library, number of the layout (2)
-       settings/       the settings that go along
-       notes/          images/
-       learning/       words, answers, reading positions (today records/)
-       dictionaries/
-       recordings/     the user's own voice
-       read-aloud/     audio made by the program (today speech/)
-       files/          pdf/  audio/  videos/: the user's material
-     ```
-
-  2. **The material is kept by the program,** as Zotero does; the user does not arrange `files/` on the disk, because the program could then no longer find it. This replaces, for the copies in `files/`, the rule of [0074](decisions/README.md#0074-keep-materials-on-a-cloud-drive-and-the-database-local-with-app-sync-for-learning-records-only) that the program never renames, moves or deletes the user's files; originals outside are still never touched. By kind of file: `pdf/`, `audio/`, `videos/`. **Agreed as a first outline:** an item (one lesson, say) has a number and holds several files, each with a number of its own; what belongs together is kept with the item, and the file does not move for it; released in two steps, first the folder, then items and groups ([`material-items`](#material-items)). The user asks to learn from how Zotero keeps files and how Obsidian keeps a vault, and leaves the details to the discussion of the models.
-  3. **Moving out of a cloud drive** is allowed. The program says once before it that other computers get nothing more and that the copy in the drive goes and cannot be got back after some time. No old copy stays in the drive.
-  4. **After a move** no old folder stays. The other computer says "找不到资料库。请选择现在的位置。" and its user chooses the place once. "Write notes and words back" is put away below, for a library that is really lost.
-  5. **Settings that go along:** fonts and display to come (size of the text included), language and voice of the read-aloud, new words a day, kind of exercise. **On each computer:** language of the interface, theme, keys, sign-ins, AI service and model, "Let the assistant run changes that can be undone", sizes and places of windows and panels, place of the library, hints already seen. The last change of each setting wins; a font that is missing here is replaced for the display alone.
-- **Decided by the user** (2027-01-01): this is an important change of the whole structure, so several models discuss it and every detail is designed well; how all data inside are classified, settings and every kind of file included, is one point of that discussion. **When the final design stands, it is built without asking again.**
-- **Decided by the user** (2027-01-01): there is no old data to migrate, perhaps one dictionary. The lead's reading, told to the user: nothing of 0.1.1 is converted or carried over, a dictionary is imported again, and an old library stays as it is, not read, changed or removed.
-- **Measured with the real Dropbox** (2027-01-01, the user's consent, made-up files in `Lingo Craft 测试`; records `change-folder\`, `whole-brief-first.md`): a folder renamed inside Dropbox is whole at once and its files say "in sync" at once, so that state proves nothing about a move; a folder moved out makes Dropbox ask, and "Cancel" there moves it back by itself; with files that are online only, moving out is refused and Dropbox then fetches them. **Waits for the user,** who has no time for it now: the other computer, what it sees of a move and what becomes of a file added while its Dropbox is paused. The test folder stays until then and is removed afterwards.
-- **Design:** [the library folder, layout 2](architecture/library-folder.md) (critical), confirmed by Codex Astra and Codex Sol on 2027-01-01. It answers all six points.
-- **Done:** package 1, the library and former places (2027-01-01, not released).
-- **Remaining.** Its other three packages in order (files; the move; settings), each with tests, review of the tests, code, fault check and review; the rehearsal with two made-up computers; the trial with the real Dropbox on two computers, which is a condition of the release; the release. The sentences of the program go to the user with the release.
-- **Order.** The lead's: next, before the export of notes, because the user needs it now and it can change where things lie.
+- **Decided by the user:** [the library folder, layout 2](architecture/library-folder.md#decided-by-the-user). When the design stands it is built without asking again.
+- **Remaining.** Of its packages: the move (3, critical: tests, review of the tests, code, fault check, review), with the imports that were broken off at a former place ([decision 8 and after](architecture/library-folder.md)), and the settings with the voices (4, normal: tests and code by two models that check each other); the rehearsal with two made-up computers of realistic size; the release. The sentences of the program go to the user with the release.
+- **Waits for the user,** who has no time for it now: the trial with the real Dropbox on two computers, a condition of the release. What the other computer sees of a move, and what becomes of a file added while its Dropbox is paused ([the cases](architecture/library-folder.md#accepted)). The test folder `Lingo Craft 测试` in Dropbox stays until then and is removed afterwards.
+- **Order.** The lead's: before the export of notes, because the user needs it now and it can change where things lie.
+- **Ends when** it is released after that trial.
 - **Function:** core.
 
 ### `material-items`
 
 - **Purpose.** What belongs together stands together: a lesson with its PDF and its recordings, and later videos, web pages and notes.
-- **Agreed by the user as a first outline** (2027-01-01): items that hold several files, and groups (a textbook, say) that hold items; the user decides what belongs together.
-- **Remaining.** Putting files into an item at the import and later, groups, the import of a whole folder, other names for what is shown, deleting with a way back. It takes the first part of `materials` and [`material-entry-removal`](#later-without-a-date) with it. The separation of item, file and group stands in the [storage design](architecture/storage.md#separate-identity-content-and-organization), and the database has items and files already.
+- **Agreed by the user as a first outline** (2027-01-01): items that hold several files, and groups (a textbook, say) that hold items; the user decides what belongs together. What was agreed with it on the files stands in [the library folder](architecture/library-folder.md#decided-by-the-user), 2.
+- **Remaining.** Putting files into an item at the import and later, groups, the import of a whole folder, other names for what is shown, deleting with a way back. It takes the first part of `materials` with it, and a way to take an entry out of the list ([one folder in the program](architecture/one-folder-app.md), decision 11): today an entry stays for ever. The separation of item, file and group stands in the [storage design](architecture/storage.md#separate-identity-content-and-organization), and the database has items and files already.
 - **Order.** The user, 2027-01-01: after `change-the-folder`, whose numbers of files it uses, so that no file moves again.
 - **Ends when** it is released and the user has put a lesson together with it.
 - **Function:** core.
 
 ### `one-folder`
 
-- **Purpose.** One folder holds all data of the user and can lie on a cloud drive: notes with their images, words, review records, PDFs, audio, dictionaries ([0136](decisions/README.md#0136-one-folder-holds-all-data-the-files-are-the-data-and-the-sync-through-supabase-goes)). A second computer needs only the folder.
-- **State.** Packages 1a, 1b, 2 and 3 are built and tested ([one folder](architecture/one-folder.md)): the app keeps notes with their images, words, review records, recordings and read-aloud audio in the chosen folder. PDFs, audio and dictionaries already lie in the chosen materials folder (0074). The folder replaces Supabase sync.
-- **Steps.**
-  1. Records and notes in the folder ([interface and cases](architecture/one-folder-interface.md)). 1a, the folder and the database side, is done. 1b: connected to the app ([design](architecture/one-folder-app.md); done since 2026-12-30: the program works in the folder, the code of the sync through Supabase and its saved files are out).
-  2. Images and dictionaries ([design](architecture/one-folder-images.md)): done since 2026-12-30.
-  3. Recordings and read-aloud ([design](architecture/one-folder-audio.md)): done since 2026-12-30.
-  4. Whether the cloud drive has confirmed everything, and first that nothing is lost when Windows ends ([design](architecture/one-folder-sent.md)): both done since 2026-12-31; then a live Dropbox trial across computers. It has begun ([first results](development/verification.md)) and goes on in the installed program ([`p-release`](#p-release)): a real restart while Dropbox is paused, deleting and restoring a note, a recording, changes on both computers while one is offline. Also: that no recording keeps waiting because the drive changes the times of a file; what the first start with a full folder costs. The test files of the old audio store (`userData/speech/recordings`, `cache`, `space.sqlite`) go with the other test data.
-  5. Export of notes to Markdown.
-- **Old data.** The folder starts empty, and no conversion is built, under 0136. The old learning records are deleted when the folder is in use, in the local databases with their backups (the user, 2026-12-27, 0136). The files in the materials folder stay.
-- **Taken over from `sb-real-world-test`,** which this item replaces. Its cases are tried with a shared folder across computers: images, changes just before quitting, deletion and restoration, offline changes. Also the question of [0108](decisions/README.md#0108-d2-implementation-plan-for-dictionary-management-and-styles): deleting a dictionary for good on one computer can make the cloud drive delete the file both use, and a change on the other computer can bring its record back without the file.
-- **Until then** each computer works on its own data, and the sync gets no new functions.
-- **Ends when** two computers work from the folder, the cases above are recorded in the verification log, and the code of the sync through Supabase is removed.
+- **Purpose.** One folder holds all data of the user and can lie on a cloud drive ([0136](decisions/README.md#0136-one-folder-holds-all-data-the-files-are-the-data-and-the-sync-through-supabase-goes), [design](architecture/one-folder.md)). A second computer needs only the folder.
+- **Remaining.**
+  - The trial with a live Dropbox across computers, in the installed program ([first results](development/verification.md)): a real restart while Dropbox is paused, images, a recording, changes just before quitting. Passed already in 0.1.0: a note deleted and restored, changes on both computers while Dropbox was paused on one. Also: that no recording keeps waiting because the drive changes the times of a file; what the first start with a full folder costs; and the question of [0108](decisions/README.md#0108-d2-implementation-plan-for-dictionary-management-and-styles): deleting a dictionary for good on one computer can make the cloud drive delete the file both use, and a change on the other computer can bring its record back without the file. Until it has passed, each computer works on its own data.
+  - When the folder is in use: the old learning records are deleted, in the local databases with their backups (the user, 2026-12-27, 0136), by hand with the user, because the program never touches what 0.1.1 has left (2027-01-01), and with them the test files of the old audio store (`userData/speech/recordings`, `cache`, `space.sqlite`). The files in the materials folder stay.
+  - Export of notes to Markdown.
+- **Waits for** the user with the trial.
+- **Ends when** two computers work from the folder, the cases above are recorded in the verification log, and the notes can be exported.
 - **Function:** core.
 
 ### `assistant-user-trial`
@@ -134,16 +99,15 @@ What passed only with fake services or not at all. Each group ends when its resu
 - **Purpose.** The full desktop and preview checks are reliable again; `p-release` needs them.
 - **Remaining.**
   - Two failures seen now and then, cause not found: a blank window at startup with a `useContext` error (the [environment guide](development/environment.md) explains the same message for builds from Git Bash), and the N2 notes scenario that timed out waiting for 3 images.
-  - The `words` desktop group passes again since 2026-12-27. Its timeout of 2026-12-02 at `[data-dictionary-navigation]` did not come back in six runs; the cause was not found.
   - The programs of the group `update` (`tests/desktop/update-*.ts`) set exit code 1 only when they catch an error. One that waits for something that never comes would end with 0 and count as passed; no such wait is known. As in `scripts/smoke.ts`, 0 may come only after the last check.
   - Node 24.19.0 in place of 24.15.0 (`config/toolchain.json`, README, the environment guide): 24.15.0 sometimes ends with -1073740791 while a program asks a port on which nothing listens, which ended the preview test without output ([verification log](development/verification.md)). The change concerns both computers of the user, so it comes with the steps for the installed program.
-- **Ends when** the group passes, and each of the other failures is explained or closed with a reason.
+- **Ends when** each of these is explained, done or closed with a reason.
 - **Function:** support.
 
 ### `open-review-notes`
 
-- **Purpose.** Resolve the points left by earlier reviews. Since [0135](decisions/README.md#0135-close-work-packages-as-the-shared-rules-say) only critical work needs one: work with credible harm that cannot be undone, such as the loss of the only copy of data still needed or the disclosure of secrets or private data.
-- **Remaining.** Decide by risk whether a review is still needed, and run it or close the point with its reason. AP (0118), 0130, 0133 and A11 had their independent review and the findings were fixed; only the fixes had no second one, which 0106 did not ask for. Unclear is 0119, where earlier records disagree on whether the changes received an independent review.
+- **Purpose.** Resolve the point left by earlier reviews. Since [0135](decisions/README.md#0135-close-work-packages-as-the-shared-rules-say) only critical work needs one: work with credible harm that cannot be undone, such as the loss of the only copy of data still needed or the disclosure of secrets or private data.
+- **Remaining.** 0119: earlier records disagree on whether its changes received an independent review. Decide by risk whether one is still needed, and run it or close the point with its reason.
 - **Function:** support.
 
 ### `mcp`
@@ -158,17 +122,17 @@ What passed only with fake services or not at all. Each group ends when its resu
 
 ### `p-release`
 
-- **Purpose.** Lingo Craft can be installed, updated and removed (work package P). The first public release is v0.1.0 (2026-12-31).
-- **First part, before the trial of `one-folder` goes on** ([design](architecture/release.md)). Done: all documents read, the licence, the repository public, the core of the updates with its critical tests and reviews, the pages (Settings → About, the line in the sidebar, the shortcut of the preview under its own name), the packing and `scripts/release.mjs`, the trial of the packed program in Windows Sandbox, and the first release. Left: its installation on both computers, in the order that the design asks for (the source trees renewed first).
+- **Purpose.** Lingo Craft can be installed, updated and removed on Windows and Mac ([design](architecture/release.md) of what is built; the newest release: [releases](https://github.com/wangshang-one/lingo-craft/releases)).
 - **Remaining.**
-  - A Windows installer; update, removal, and keeping the user's material; a full backup and a real move to another computer. The first download of JMdict in the installed app.
-  - License duties before anything is distributed: js-mdict (AGPL-3.0), the bundled pdf.js fonts ([licenses](licenses/README.md)) and the redistribution terms of the IPADIC data (0100).
+  - The installation on both computers of the user, in the order that the design asks for (the source trees renewed first). It comes before the trial of `one-folder` goes on, which needs the installed program.
+  - A full backup and a real move to another computer. The first download of JMdict in the installed app.
+  - License duties, due before anything is distributed. That 0.1.0 and 0.1.1 met them all is not recorded, so they are looked at before the next release: js-mdict (AGPL-3.0), the bundled pdf.js fonts ([licenses](licenses/README.md)) and the redistribution terms of the IPADIC data (0100).
   - Dictionary integrity is an open release limitation pending security review (0085). Resolve it or record the reason for closing it.
   - The installed size, with dictionary files that may be bundled twice (0100); whether to add a tool such as ESLint (0106).
   - OpenAI's guidance on the first plan welcome and the lasting plan notice. The user removed both in 0121; the difference is looked at again as a product decision. Also the conditions for a public Sign in with ChatGPT and the advice on keeping API keys.
-  - Tests on a real Mac, recorded separately.
+  - Tests on a real Mac, recorded separately; among them a file of the library whose name the drive or the disk has written in decomposed Unicode: it has to be found and opened.
 - **Decided by the user** ([0137](decisions/README.md#0137-an-installed-program-with-ordinary-updates-from-a-public-repository-before-mcp)): distributed by the releases of the public repository. Nothing is signed or paid for without the user.
-- **Follows** package 4 of `one-folder`. The full backup and the move to another computer come after its trial.
+- **Order.** The full backup and the move to another computer come after the trial of `one-folder`; the rest waits for nothing.
 - **Ends when** the installed app passed these checks on Windows and the Mac result is recorded.
 - **Function:** core.
 
@@ -184,9 +148,7 @@ Confirmed or planned, not scheduled, in no order. An item is placed above before
 
 - **`gemini-web-search`** (0109). The answer has to appear with Google Search Suggestions, and history, sending again and saving to notes need their limits. [Terms](https://aistudio.google.com/docs/terms#grounding-with-google-search) · [research](architecture/ai-assistant.md#web-search-feasibility-research-2026-11-15-pending-user-decision).
 - **`explanation-button`** (0029, 0096). "Generate a Chinese explanation" (生成中文解释). Saving goes through a confirmation card; saving without asking was not the user's decision.
-- **`materials`** (0054, 0056, 0074). Folders, collections, associations and trash for registered material; renaming and moving in the app's own organisation only, because the app never renames, moves, deletes or writes the user's files (0074, the user); new versions of files changed outside; the registration list instead of the folder scan as the authority on the page (0082); whether "Not on this computer" is shown for files the cloud drive has not downloaded. Video, web pages and online material, material packages, EPUB, and later Office files. [Design](architecture/storage.md#cloud-drive-materials-folder-and-local-database-0074-2026-11-13).
-- **`material-entry-removal`** ([one folder in the program](architecture/one-folder-app.md), decision 11). A way to take a registered file out of the list: today an entry stays for ever, also when the user has deleted the file, or when it was made of a file of another library that lay in the folder for a moment. Until then such an entry is shown as missing and can only be pointed to another file.
-- **`decomposed-names`** ([one folder in the program](architecture/one-folder-app.md), decision 12). Files whose name lies on the disk in decomposed Unicode, as macOS writes it, can be registered and opened: the search then keeps the path of the disk beside the one that the entry holds. Until then such a file must be renamed first. Worth it once files come from a Mac.
+- **`materials`** (0054, 0056, 0074). What `material-items` leaves of folders, collections, associations and trash; a new version of a file that is in the library, with the places noted in the former one; whether a file that the cloud drive has not downloaded yet is told apart on the page (today one that is there as a placeholder counts as there). The app never renames, moves, deletes or writes the user's files outside the library (0074, the user). Video, web pages and online material, material packages, EPUB, and later Office files. [Design](architecture/storage.md#cloud-drive-materials-folder-and-local-database-0074-2026-11-13).
 - **`ocr-and-transcription`**. OCR, text extraction and audio transcription as background tasks that can be cancelled, with the source version, the position and the user's corrections kept.
 - **`courses-and-grammar`**. Course and grammar pages; IRODORI as the provisional main course (0032, 0033; its files stay out of the cloud); grammar analysis (0026) as a background task that can be cancelled and keeps the source version. The Japanese analyser is provisional: the user asked on 2026-11-14 to use an existing library first and to improve it gradually once the framework stands (0096). Kuromoji was built (0100); Sudachi was the provisional choice before (0026, [speech](architecture/speech.md)). [Feature direction](product/features.md).
 - **`english`**. The English module, with Wiktionary/Kaikki as the first base data to verify and OEWN and WikDict as possible additions (0028, 0063, 0064). It starts after the Japanese flow passes. [Design](architecture/storage.md#base-language-packs-and-initial-entries-0063).
@@ -217,7 +179,6 @@ Confirmed or planned, not scheduled, in no order. An item is placed above before
 
 Points that wait for the user's word or hand. A point leaves the list when it is done or dropped by the user.
 
-- The look at the design of `one-folder`.
 - The look at the settings and the trial of the assistant (`assistant-user-trial`).
 - Authorization for every real call and for a live OneDrive test folder; keys for the tests of OpenAI, Claude and Gemini; the local microphone test; a real Japanese–Chinese dictionary (`real-service-checks`).
 - The rest of the trial of the folder, in the installed program (`one-folder`).

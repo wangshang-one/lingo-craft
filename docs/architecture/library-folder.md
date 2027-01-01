@@ -1,6 +1,38 @@
 # The library folder, layout 2
 
-Risk **critical**: it moves and rewrites data that may exist only once, and takes the user's material into the program's care. Designed on 2027-01-01 by Claude Opus 5.6, Codex Astra and Codex Sol; both confirmed it. It carries out [`change-the-folder`](../roadmap.md#change-the-folder) and prepares [`material-items`](../roadmap.md#material-items). The user's decisions stand there. **Changed on 2027-01-01** for the user's word that no old data has to be carried over, but perhaps a dictionary, which can be imported again: what served only the library of 0.1.1 and the material registered by it is out. It changes [the one folder](one-folder.md) in the places named at the end; everything else there holds.
+Risk **critical**: it moves and rewrites data that may exist only once, and takes the user's material into the program's care. Designed on 2027-01-01 by Claude Opus 5.6, Codex Astra and Codex Sol; both confirmed it. It carries out [`change-the-folder`](../roadmap.md#change-the-folder) and prepares [`material-items`](../roadmap.md#material-items). **Changed on 2027-01-01** for the user's word that no old data has to be carried over, but perhaps a dictionary, which can be imported again: what served only the library of 0.1.1 and the material registered by it is out. It changes [the one folder](one-folder.md) in the places named at the end; everything else there holds.
+
+## Decided by the user
+
+On the folder and its change, from the conversations of these dates.
+
+- 2026-12-31: the settings have "Change folder"; the user picks a folder, for example `Dropbox/Applications`, and confirms; the program then moves the whole folder `Lingo Craft` there by itself, so that it lies in `Dropbox/Applications/Lingo Craft/`.
+- 2026-12-31: the program is responsible for its own folder alone and never looks at or handles what lies above or beside it. So the user's PDFs and audio lie in `Lingo Craft` too. This replaces, for the place of the material, what [0136](../decisions/README.md#0136-one-folder-holds-all-data-the-files-are-the-data-and-the-sync-through-supabase-goes) took over from 0074.
+- 2026-12-31: as Obsidian knows a vault, the program knows the one folder `Lingo Craft` as the one library, and this folder is the library itself: there is no folder named by an id between it and the data. What marks the library is a part of the library and lies with the data, in a small folder of its own if that is useful (as `.obsidian`).
+- 2026-12-31: the settings lie in the library too, because many will come, for example of the display and the fonts. Keys and connections of outside services stay on each computer.
+- 2027-01-01, point by point:
+  1. **The picture of the folder.** The mark is `vault.json` at the first level, no folder `.lingo-craft/`. The settings have a folder of their own. `records/` and `recordings/` were too alike for the user; the names below are the lead's answer, to which the user has not objected.
+
+     ```
+     Lingo Craft/
+       vault.json      the mark: id of the library, number of the layout (2)
+       settings/       the settings that go along
+       notes/          images/
+       learning/       words, answers, reading positions (today records/)
+       dictionaries/
+       recordings/     the user's own voice
+       read-aloud/     audio made by the program (today speech/)
+       files/          pdf/  audio/  videos/: the user's material
+     ```
+
+  2. **The material is kept by the program,** as Zotero does; the user does not arrange `files/` on the disk, because the program could then no longer find it. This replaces, for the copies in `files/`, the rule of [0074](../decisions/README.md#0074-keep-materials-on-a-cloud-drive-and-the-database-local-with-app-sync-for-learning-records-only) that the program never renames, moves or deletes the user's files; originals outside are still never touched. By kind of file: `pdf/`, `audio/`, `videos/`. **Agreed as a first outline:** an item (one lesson, say) has a number and holds several files, each with a number of its own; what belongs together is kept with the item, and the file does not move for it; released in two steps, first the folder, then items and groups ([`material-items`](../roadmap.md#material-items)). The user asks to learn from how Zotero keeps files and how Obsidian keeps a vault, and leaves the details to the discussion of the models.
+  3. **Moving out of a cloud drive** is allowed. The program says once before it that other computers get nothing more and that the copy in the drive goes and cannot be got back after some time. No old copy stays in the drive.
+  4. **After a move** no old folder stays. The other computer says "找不到资料库。请选择现在的位置。" and its user chooses the place once. "Write notes and words back" is put away below, for a library that is really lost.
+  5. **Settings that go along:** fonts and display to come (size of the text included), language and voice of the read-aloud, new words a day, kind of exercise. **On each computer:** language of the interface, theme, keys, sign-ins, AI service and model, "Let the assistant run changes that can be undone", sizes and places of windows and panels, place of the library, hints already seen. The last change of each setting wins; a font that is missing here is replaced for the display alone.
+- 2027-01-01: this is an important change of the whole structure, so several models discuss it and every detail is designed well; how all data inside are classified, settings and every kind of file included, is one point of that discussion. **When the final design stands, it is built without asking again.**
+- 2027-01-01: there is no old data to migrate, perhaps one dictionary. The lead's reading, told to the user: nothing of 0.1.1 is converted or carried over, a dictionary is imported again, and an old library stays as it is, not read, changed or removed (decision 11).
+
+**Measured with the real Dropbox** (2027-01-01, with the user's consent, made-up files): a folder renamed inside Dropbox is whole at once and its files say "in sync" at once, so that state proves nothing about a move; a folder moved out makes Dropbox ask, and "Cancel" there moves it back by itself; with files that are online only, moving out is refused and Dropbox then fetches them.
 
 ## Dissection
 

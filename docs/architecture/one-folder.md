@@ -44,7 +44,7 @@ Request a pass at start, on focus and twice a minute. Memory can save a read onl
     read-aloud/<request>.<content>.mp3        read-aloud audio already paid for
 ```
 
-In [layout 2](library-folder.md) each note file and log line identifies its library. The old id directory is a former place. The marker says which library is in use here. The program writes only below `Lingo Craft/`, except that a PDF or audio chosen from outside is copied into the folder, as today. The search for material leaves `Lingo Craft/` out. Each computer writes only its own files of notes and its own logs. Not in the folder: the database, the settings of the computer, keys, chats, the base dictionary (made again from public data).
+In [layout 2](library-folder.md) each note file and log line identifies its library. An old library (layout 1, with a folder named by its id) is not read, changed or removed, and neither is its database ([decision 11](library-folder.md#libraries-of-older-versions)). The marker says which library is in use here. The program writes only below `Lingo Craft/`, except that a PDF or audio chosen from outside is copied into the folder, as today. The search for material leaves `Lingo Craft/` out. Each computer writes only its own files of notes and its own logs. Not in the folder: the database, the settings of the computer, keys, chats, the base dictionary (made again from public data).
 
 ## Records
 

@@ -2,6 +2,15 @@
 
 It carries out [0137](../decisions/README.md#0137-an-installed-program-with-ordinary-updates-from-a-public-repository-before-mcp): an installed program with ordinary updates from the public repository. Risk: critical for what an update runs (U3) and for what installing, cleaning up and removing delete (U4), because neither can be undone; the rest is normal.
 
+## Decided by the user
+
+- 2026-12-31: [0137](../decisions/README.md#0137-an-installed-program-with-ordinary-updates-from-a-public-repository-before-mcp), an installed program with ordinary updates from the releases of the public repository. Nothing is signed or paid for without the user.
+- 2027-01-01: once the new version is ready, there is a button "Restart to Update". The place as the lead reads the user's picture: Settings → About, beside "Look for updates".
+- 2027-01-01: the notice at the foot of the sidebar goes; with the button it is not needed.
+- 2027-01-01, proposed by the user and taken: a green dot on the entry "About" while a new version is ready. The lead's: where that entry is not seen, because Settings is closed or the sidebar is narrow, the dot is on Settings; it has words for a screen reader and as a tooltip. Updates stay in About and get no page of their own: they are one button and one line, and belong to the version that stands there.
+
+The three of 2027-01-01 are not built yet ([`restart-to-update`](../roadmap.md#restart-to-update)); decision 5, the interface and "Not built" below change with them.
+
 ## Dissection
 
 **Core.**
