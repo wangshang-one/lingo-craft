@@ -121,7 +121,7 @@ Each on real files. "Stop" means a kill at each step that the disk functions nam
 - **Settings.** The first value of the second computer comes later than a change; two first values; an unknown key; a voice that is missing.
 - **Nothing leaks.** No key, sign-in, chat or path of a computer in any file of the folder.
 
-Faults the tests must catch: a former place counts as present; a folder removed with what is in it; a source removed without the comparison, or without the word of the drive; the line of another library taken in; the marker left until last when emptying; the folder written to before the answer and the place agree; an import that takes any file at its place for its own; a first value with the time of today.
+Faults the tests must catch: a former place counts as present; a folder removed with what is in it; a source removed without the comparison, or without the word of the drive or the order of the user; the line of another library taken in; the marker left until last when emptying; the folder written to before the answer and the place agree; an import that takes any file at its place for its own; a first value with the time of today.
 
 ## Accepted
 

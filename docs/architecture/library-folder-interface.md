@@ -89,7 +89,7 @@ take(
 3. `drive` says `confirmed` for each file of the library that 1 rests on, or `System.drive(root)` is null, or there is no `drive`, and this pass has the order of the user: `pass({ full: true, release: true })`. The order covers only the sources that the report before counted as `waiting`, with the bytes that were accounted for then and the files of the library that they rested on then, unchanged: what this pass itself has copied or written lets nothing go. With a drive that is named, `release` changes nothing. Null can also mean that Windows did not say; then the user decides in the same way;
 4. `take` finds the bytes of 1 under the handle and `may` asks the store once more.
 
-`FolderApp.release(): Promise<'done' | 'refused' | 'failed'>` is called by the button "删除旧文件" of decision 9 alone and asks for one such pass. The order is not kept: not for the next pass, not over a restart; after a restart a pass has to count first.
+`FolderApp.release(): Promise<'done' | 'refused' | 'failed'>` is called by the button "删除旧文件" of decision 9 alone and asks for one such pass. This order is not kept (the standing one of decision 18 comes with package 3): not for the next pass, not over a restart; after a restart a pass has to count first.
 
 A log that stays "in sync" with changed bytes, because the program ended or failed between an append and telling Windows of it ([sent](one-folder-sent.md), decision 6), would never be confirmed when nothing is appended to it any more. So for a log of the library, whatever computer it names, that a source waits for and that is `unconfirmed`, a full pass tells Windows once more (`appended`, which does nothing in any other state). Only a later `confirmed` of the version that was verified counts.
 
