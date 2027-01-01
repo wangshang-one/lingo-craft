@@ -50,21 +50,41 @@ Stage 1 is still open. Its scheduled packages were SB, which `one-folder` replac
 - **Decided by the user** (2026-12-31): the program is responsible for its own folder alone and never looks at or handles what lies above or beside it. So the user's PDFs and audio lie in `Lingo Craft` too. This replaces, for the place of the material, what [0136](decisions/README.md#0136-one-folder-holds-all-data-the-files-are-the-data-and-the-sync-through-supabase-goes) took over from 0074.
 - **Decided by the user** (2026-12-31): as Obsidian knows a vault, the program knows the one folder `Lingo Craft` as the one library, and this folder is the library itself: there is no folder named by an id between it and the data. What marks the library is a part of the library and lies with the data, in a small folder of its own if that is useful (as `.obsidian`).
 - **Decided by the user** (2026-12-31): the settings lie in the library too, because many will come, for example of the display and the fonts. Keys and connections of outside services stay on each computer.
+- **Decided by the user** (2027-01-01), point by point:
+  1. **The picture of the folder.** The mark is `vault.json` at the first level, no folder `.lingo-craft/`. The settings have a folder of their own. `records/` and `recordings/` were too alike for the user; the names below are the lead's answer, to which the user has not objected.
+
+     ```
+     Lingo Craft/
+       vault.json      the mark: id of the library, number of the layout (2)
+       settings/       the settings that go along
+       notes/          images/
+       learning/       words, answers, reading positions (today records/)
+       dictionaries/
+       recordings/     the user's own voice
+       read-aloud/     audio made by the program (today speech/)
+       files/          pdf/  audio/  videos/: the user's material
+     ```
+  2. **The material is kept by the program,** as Zotero does; the user does not arrange `files/` on the disk, because the program could then no longer find it. This replaces, for the copies in `files/`, the rule of [0074](decisions/README.md#0074-keep-materials-on-a-cloud-drive-and-the-database-local-with-app-sync-for-learning-records-only) that the program never renames, moves or deletes the user's files; originals outside are still never touched. By kind of file: `pdf/`, `audio/`, `videos/`. **Agreed as a first outline:** an item (one lesson, say) has a number and holds several files, each with a number of its own; what belongs together is kept with the item, and the file does not move for it; released in two steps, first the folder, then items and groups ([`material-items`](#material-items)). The user asks to learn from how Zotero keeps files and how Obsidian keeps a vault, and leaves the details to the discussion of the models.
+  3. **Moving out of a cloud drive** is allowed. The program says once before it that other computers get nothing more and that the copy in the drive goes and cannot be got back after some time. No old copy stays in the drive.
+  4. **After a move** no old folder stays. The other computer says "找不到资料库。请选择现在的位置。" and its user chooses the place once. "Write notes and words back" is put away below, for a library that is really lost.
+  5. **Settings that go along:** fonts and display to come (size of the text included), language and voice of the read-aloud, new words a day, kind of exercise. **On each computer:** language of the interface, theme, keys, sign-ins, AI service and model, "Let the assistant run changes that can be undone", sizes and places of windows and panels, place of the library, hints already seen. The last change of each setting wins; a font that is missing here is replaced for the display alone.
+- **Waits for the user:** whether a folder `Lingo Craft 测试` with made-up data may be made in their real Dropbox, to measure a renamed folder, files that are online only, and a file added on the other computer while its Dropbox is paused; it is removed afterwards. Nothing is built before the user has agreed to the settled design.
 - **Remaining.** A design first (critical: it moves data that may exist only once). To settle in it:
   - The new place is whole and checked before it is used; the old one goes only after that; what holds when the program, the computer or the drive stops half-way.
   - The target already holds a `Lingo Craft`, this library or another; it lies on another disk, is full or cannot be written.
-  - The other computer, whose folder is gone from the old place.
-  - The step from today: the picked folder is searched for PDFs and audio with everything below it, and `Lingo Craft/` is left out. That turns round. Material that lies beside it is moved in by the user, and its reading positions and references must find it there.
-- **Waits for the user** (2027-01-01): how the files are kept is discussed with them first, in the next conversation; the batch before it is finished.
-- **To discuss with the user,** each with what the lead proposes; none of it is their decision yet:
-  1. The picture of the folder: `Lingo Craft/` with `notes/`, `images/`, `records/`, `dictionaries/`, `recordings/`, `speech/`, `files/` and the mark `vault.json` at the first level. The lead had shown them a hidden folder `.lingo-craft/`; without `vault.json` version 0.1.0 can write its old mark anew and go on in the old layout.
-  2. Their own PDFs and audio: all in `files/`, arranged below it as they like.
-  3. Moving out of a cloud drive: the other computer gets nothing more, and the copy in the drive goes after some time. The program says so once before such a move.
-  4. What the other computer shows after a move ("找不到资料库。请选择现在的位置。"), and that the old folder goes once the new one is whole.
-  5. Which settings go along (language, theme, display, fonts, voices) and which stay on each computer (keys, connections, sizes of windows).
-  6. A measurement with their real Dropbox and made-up data, for which they must agree: a renamed folder, files that are online only, the other computer offline.
-- **Resume point:** two rounds of the discussion are done (lead and Codex Astra; records `change-folder\`). Agreed: `Lingo Craft/` holds `vault.json` (number of the layout 2), the folders of the program and `files/` for the user's own; on the same disk the folder is renamed, on another it is copied, compared and then removed; the old version stops at the layout 2; one record for each setting. Open: a move ordered by the user as a named exception to L6, what a real Dropbox does with a renamed folder, the database of a library that was begun anew by mistake, and files that the other computer had not sent.
+  - The other computer, whose folder is gone from the old place, and files that it had not sent.
+  - The import into `files/`, and the step from today: the picked folder is searched for PDFs and audio with everything below it. Proposed by the lead: the user picks the old folder in the import, the program copies the files in and joins them to their registrations, so that reading positions and excerpts hold, and the user removes the originals. A file is found by its number; a digest of its content is a second way and shows a file that is imported twice.
+- **Resume point:** the move and the layout had two rounds (lead and Codex Astra; records `change-folder\`). Agreed there: layout 2 in `vault.json`; on the same disk the folder is renamed, on another it is copied, compared and then removed; the old version stops at the layout 2; one record for each setting. Found wrong on 2027-01-01: registered files are not known by their content today; a file that is gone from its path is offered by equal name and size and confirmed by the user ([0081](decisions/README.md#0081-in-place-material-registration-folder-binding-and-in-folder-backup-m5-part-1)). Open: a move ordered by the user as a named exception to L6, what a real Dropbox does with a renamed folder, the database of a library that was begun anew by mistake, files that the other computer had not sent, and all of `files/`, which was not discussed in those rounds. **Next:** the discussion of `files/`, then the whole design, its confirmation, and a short summary for the user.
 - **Order.** The lead's: next, before the export of notes, because the user needs it now and it can change where things lie.
+- **Function:** core.
+
+### `material-items`
+
+- **Purpose.** What belongs together stands together: a lesson with its PDF and its recordings, and later videos, web pages and notes.
+- **Agreed by the user as a first outline** (2027-01-01): items that hold several files, and groups (a textbook, say) that hold items; the user decides what belongs together.
+- **Remaining.** Putting files into an item at the import and later, groups, the import of a whole folder, other names for what is shown, deleting with a way back. It takes the first part of `materials` and [`material-entry-removal`](#later-without-a-date) with it. The separation of item, file and group stands in the [storage design](architecture/storage.md#separate-identity-content-and-organization), and the database has items and files already.
+- **Order.** The user, 2027-01-01: after `change-the-folder`, whose numbers of files it uses, so that no file moves again.
+- **Ends when** it is released and the user has put a lesson together with it.
 - **Function:** core.
 
 ### `one-folder`
