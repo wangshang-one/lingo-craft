@@ -96,6 +96,8 @@ const savesRecord = {
   'words.list': false,
   'words.detail': false,
   'words.excerpts': false,
+  'settings.all': false,
+  'settings.set': true,
   'review.queue': false,
   'review.answer': true,
   'review.undo': true,

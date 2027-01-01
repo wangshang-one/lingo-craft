@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import path from 'node:path'
 import { readFile } from 'node:fs/promises'
+import { currentDatabaseFormat } from '../src/main/database/migrations'
 import { namesIn, withLibrary } from './folder-app-support'
 import { assertFileBytes, printOf, put, treeOf } from './folder-support'
 import {
@@ -74,7 +75,7 @@ test('A18 rebuild from the folder without a key, switch libraries, and leave leg
       const otherSpeech = speechOf(b)
       const status = await otherSpeech.api.status()
       assert.ok(status.ok && !status.providers.azure.configured)
-      assert.equal(b.db.status.formatVersion, 22)
+      assert.equal(b.db.status.formatVersion, currentDatabaseFormat)
       // One file at a time, without copying the local database or any profile settings.
       await copyBytes(kept, inDrive(b, otherRoot, shared))
       await deliver(b, otherRoot, yes)

@@ -8,7 +8,7 @@ export function outsideOldDatabases(userData: string, file: string) {
   return path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep)
 }
 const homes = {
-  settings: ['review-settings'],
+  settings: ['review-settings', 'setting'],
   'notes/index': ['note', 'note-deletion'],
   'images/index': ['managed-asset'],
   'learning/words': ['language-entry', 'entry-save', 'word-example', 'excerpt', 'encounter'],

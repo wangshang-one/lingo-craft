@@ -1,4 +1,4 @@
-import { installFolder } from './folder-stamps'
+import { installFolder, installTriggers } from './folder-stamps'
 import type { DatabaseSync } from 'node:sqlite'
 
 // PRAGMA application_id marks the file as a Lingo Craft library ('LCRF').
@@ -491,6 +491,16 @@ export const migrations: readonly Migration[] = [
       // One row per removed path until that folder is current again.
       db.exec(`ALTER TABLE file_imports ADD COLUMN done TEXT;
  CREATE TABLE former_removed(folder TEXT NOT NULL,path TEXT NOT NULL,PRIMARY KEY(folder,path)) STRICT;`)
+    }
+  },
+  {
+    version: 23,
+    up(db) {
+      // One current JSON value per distinct setting key, including unknown ones.
+      db.exec(`CREATE TABLE library_settings (
+        id TEXT PRIMARY KEY, value_json TEXT NOT NULL, ${SYNC_COLUMNS}
+      ) STRICT;`)
+      installTriggers(db, 'setting', 'library_settings')
     }
   }
 ]

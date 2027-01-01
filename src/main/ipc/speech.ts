@@ -47,13 +47,6 @@ export function registerSpeechIpc(
   ipcMain.handle(speechChannels.clearCredentials, (event, provider: unknown) =>
     trusted(event) && short(provider) ? api.clearCredentials(provider as SpeechProvider) : invalid
   )
-  ipcMain.handle(
-    speechChannels.setVoice,
-    (event, provider: unknown, language: unknown, voice: unknown) =>
-      trusted(event) && short(provider) && short(language) && short(voice, 128)
-        ? api.setVoice(provider as SpeechProvider, language as SpeechLanguage, voice)
-        : invalid
-  )
   ipcMain.handle(speechChannels.test, (event, provider: unknown, language: unknown) =>
     trusted(event) && short(provider) && short(language)
       ? api.test(provider as SpeechProvider, language as SpeechLanguage)

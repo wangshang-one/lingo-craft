@@ -42,7 +42,7 @@ The places are the lead's where an item does not say otherwise.
 
 - **Purpose.** The user changes the folder in the settings, and the data go along.
 - **Decided by the user:** [the library folder, layout 2](architecture/library-folder.md#decided-by-the-user). When the design stands it is built without asking again.
-- **Remaining.** The settings that go along with the voices (4), normal: tests and code by two models that check each other. The rehearsal with two made-up computers of realistic size; it also measures the pass every 30 seconds while files wait at a former place, which then goes through the whole library. The release. The sentences of the program go to the user with the release.
+- **Remaining.** The rehearsal with two made-up computers of realistic size; it also measures the pass every 30 seconds while files wait at a former place, which then goes through the whole library. The release. The sentences of the program go to the user with the release.
 - **Waits for the user,** who has no time for it now: the trial with the real Dropbox on two computers, a condition of the release. What the other computer sees of a move, and what becomes of a file added while its Dropbox is paused ([the cases](architecture/library-folder.md#accepted)). The test folder `Lingo Craft 测试` in Dropbox stays until then and is removed afterwards.
 - **Order.** The lead's: before the export of notes, because the user needs it now and it can change where things lie.
 - **Ends when** it is released after that trial.

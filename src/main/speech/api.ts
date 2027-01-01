@@ -5,17 +5,19 @@ import {
   isLanguage,
   isProvider,
   isRegion,
-  isVoice,
+  defaultVoice,
   VOICES,
   type SpeechFetchResult,
   type SpeechHttpRequest
 } from '../modules/speech'
 import {
   SPEECH_PROVIDERS,
+  type SpeechLanguage,
   type SpeechApi,
   type SpeechProvider,
   type SpeechProviderStatus
 } from '../../shared/contracts/speech'
+import type { LibrarySettings } from '../../shared/contracts/settings'
 import { ASSET_SCHEME } from '../../shared/contracts/reader'
 import { createAudio } from './audio'
 import { createSpeechSpace } from './space-service'
@@ -57,9 +59,15 @@ export function createSpeechHost(deps: {
   }
   const audio = createAudio(context)
   const { space, view } = createSpeechSpace(context)
+  async function choices(): Promise<LibrarySettings> {
+    return (await context.database)?.call('settings.all', null) ?? {}
+  }
+  function voice(settings: LibrarySettings, provider: SpeechProvider, language: SpeechLanguage) {
+    return settings[`speech.voice.${provider}.${language}`] ?? defaultVoice(provider, language)
+  }
   const service = createSpeechService({
     credentials: store.credentials,
-    voice: store.voice,
+    voice: async (provider, language) => voice(await choices(), provider, language),
     cache: {
       has: audio.has,
       put: audio.put,
@@ -90,6 +98,7 @@ export function createSpeechHost(deps: {
   const api: SpeechApi = {
     async status() {
       try {
+        const settings = await choices()
         const providers = Object.fromEntries(
           await Promise.all(
             SPEECH_PROVIDERS.map(
@@ -100,7 +109,10 @@ export function createSpeechHost(deps: {
                   {
                     configured,
                     region,
-                    voices: await store.voices(provider),
+                    voices: {
+                      'ja-JP': voice(settings, provider, 'ja-JP'),
+                      'en-US': voice(settings, provider, 'en-US')
+                    },
                     voiceOptions: VOICES[provider]
                   }
                 ]
@@ -140,16 +152,6 @@ export function createSpeechHost(deps: {
       if (!isProvider(provider)) return { ok: false, code: 'invalid_request' }
       try {
         await store.clearCredentials(provider)
-        return { ok: true }
-      } catch {
-        return { ok: false, code: 'failed' }
-      }
-    },
-    async setVoice(provider, language, voice) {
-      if (!isProvider(provider) || !isLanguage(language) || !isVoice(provider, language, voice))
-        return { ok: false, code: 'invalid_request' }
-      try {
-        await store.setVoice(provider, language, voice)
         return { ok: true }
       } catch {
         return { ok: false, code: 'failed' }

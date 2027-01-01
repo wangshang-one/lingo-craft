@@ -42,7 +42,18 @@ export function SpeakButton({
       request.current++
       if (ownPlayback.current !== null) stopSpeech(ownPlayback.current)
     }
-  }, [text, language])
+  }, [text])
+  // A remote language change applies to the next request. Let the current one finish.
+  const requestedLanguage = useRef(language)
+  useEffect(() => {
+    if (
+      language !== requestedLanguage.current &&
+      state.kind !== 'playing' &&
+      state.kind !== 'loading' &&
+      state.kind !== 'idle'
+    )
+      setState({ kind: 'idle' })
+  }, [language, state.kind])
   useEffect(
     () =>
       onSpeechChange(() => {
@@ -60,6 +71,7 @@ export function SpeakButton({
   )
 
   const speak = async (provider?: SpeechProvider, again = false) => {
+    requestedLanguage.current = language
     const mine = ++request.current
     setState({ kind: 'loading' })
     const result = await window.speech

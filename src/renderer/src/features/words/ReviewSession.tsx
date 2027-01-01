@@ -9,6 +9,7 @@ import { EmptyState } from '@/ui/page'
 import { Input } from '@/ui/input'
 import { Label } from '@/ui/label'
 import { Checkbox } from '@/ui/checkbox'
+import { useSetting } from '@/useSetting'
 import { Alert } from '@/ui/alert'
 import { ReviewStatistics } from './ReviewStatistics'
 import type {
@@ -52,13 +53,12 @@ export function ReviewSession({
   const { t, locale } = useI18n(),
     interval = useInterval()
   const [sessionId, setSessionId] = useState<string | null>(null)
-  const [kind, setKind] = useState<ReviewKind>(() => {
-    const v = localStorage.getItem('review-kind')
-    return KINDS.includes(v as ReviewKind) ? (v as ReviewKind) : 'recognition'
-  })
-  const [examples, setExamples] = useState(true),
-    [started, setStarted] = useState(false),
-    [tab, setTab] = useState<'practice' | 'stats'>('practice')
+  const preference = useSetting('review.kind', 'recognition')
+  const [activeKind, setActiveKind] = useState<ReviewKind | null>(null)
+  const kind = activeKind ?? preference.value
+  const started = activeKind !== null
+  const [examples, setExamples] = useState(true)
+  const [tab, setTab] = useState<'practice' | 'stats'>('practice')
   const [queue, setQueue] = useState<ReviewQueueResult | null>(null),
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false)
@@ -220,8 +220,7 @@ export function ReviewSession({
         undoId.current = null
         setUndoFailed(false)
         setHistory((h) => h.slice(0, -1))
-        setKind(result.kind)
-        setStarted(true)
+        setActiveKind(result.kind)
         await load(result.kind)
       } else {
         setHeld(
@@ -346,6 +345,11 @@ export function ReviewSession({
           {last ? t('r2UndoWord', { word: last.headword }) : t('r2Undo')}
         </Button>
       </div>
+      {preference.failed && (
+        <Alert role="alert" variant="destructive">
+          {t('settingSaveFailed')}
+        </Alert>
+      )}
       {(problem || refusal || answer?.status === 'retry' || (answer && !started)) && (
         <Alert role="alert" data-review-problem>
           {refusal
@@ -445,10 +449,7 @@ export function ReviewSession({
                     variant={kind === k ? 'default' : 'outline'}
                     disabled={locked}
                     aria-pressed={kind === k}
-                    onClick={() => {
-                      localStorage.setItem('review-kind', k)
-                      setKind(k)
-                    }}
+                    onClick={() => void preference.choose(k)}
                     data-review-kind={k}
                   >
                     {t(kindKey[k])}
@@ -503,7 +504,7 @@ export function ReviewSession({
                   onClick={() => {
                     setUndoFailed(false)
                     pageSaves.refusal = null
-                    setStarted(true)
+                    setActiveKind(kind)
                     void load(kind, undefined, true)
                   }}
                   disabled={locked || loading || !queue?.ok}
@@ -521,7 +522,7 @@ export function ReviewSession({
                 variant="ghost"
                 disabled={locked}
                 onClick={() => {
-                  setStarted(false)
+                  setActiveKind(null)
                   setRevealed(false)
                   setChoice(null)
                 }}

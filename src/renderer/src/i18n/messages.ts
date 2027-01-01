@@ -1,5 +1,10 @@
 // Every entry contains Chinese, English and Japanese in that order.
 export const messages = {
+  settingSaveFailed: [
+    '未能保存此设置。',
+    'Could not save this setting.',
+    '設定を保存できませんでした。'
+  ],
   spaceTitle: ['声音与录音空间', 'Audio storage', '音声と録音の保存領域'],
   spaceDescription: [
     '未保留的录音在这台电脑上累计使用 30 天后，下次使用时会移除。待评测的录音会留下。',

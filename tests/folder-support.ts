@@ -18,6 +18,7 @@ import { syncBuiltinESMExports } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { openEngine, type DatabaseEngine } from '../src/main/database/connection'
+import { migrations } from '../src/main/database/migrations'
 import { createNoteStore } from '../src/main/database/notes'
 import { createCatalogStore } from '../src/main/database/note-catalog'
 import { attachmentOperations } from '../src/main/database/attachments'
@@ -65,7 +66,7 @@ export const placeOf = (_library: string, file = ''): string => (file ? `${PART}
 
 // The layout table in library-folder-interface.md, independently of the production table.
 export const homes = {
-  settings: ['review-settings'],
+  settings: ['review-settings', 'setting'],
   'notes/index': ['note', 'note-deletion'],
   'images/index': ['managed-asset'],
   'learning/words': ['language-entry', 'entry-save', 'word-example', 'excerpt', 'encounter'],
@@ -557,6 +558,7 @@ export interface ComputerOptions {
   // False: the folder is left without vault.json.
   readonly vault?: boolean
   readonly understood?: Readonly<Record<string, number>>
+  readonly format?: number
 }
 
 export class Computer {
@@ -611,7 +613,11 @@ export class Computer {
   }
   readonly now = () => new Date(this.world.time + this.skew)
 
-  async open(understood?: Readonly<Record<string, number>>, library?: string): Promise<void> {
+  async open(
+    understood?: Readonly<Record<string, number>>,
+    library?: string,
+    format?: number
+  ): Promise<void> {
     this.ended = false
     this.refuse = false
     this.at = null
@@ -620,6 +626,7 @@ export class Computer {
       deviceId: this.deviceId,
       backupDirectory: path.join(this.directory, 'backups'),
       now: this.now,
+      ...(format === undefined ? {} : { migrations: migrations.slice(0, format) }),
       ...(library ? { newLibraryId: library } : {})
     })) as Engine
     // Every way into the database can be refused, whatever else the engine offers.
@@ -1424,7 +1431,7 @@ export class World {
     await mkdir(root, { recursive: true })
     const computer = new Computer(this, name, directory, this.newId(), root)
     this.computers.push(computer)
-    await computer.open(options.understood, options.library)
+    await computer.open(options.understood, options.library, options.format)
     if (options.vault !== false && !(await treeOf(root)).has(`${PART}/vault.json`))
       assert.equal(
         await startVault(computer.files, root, computer.libraryId),

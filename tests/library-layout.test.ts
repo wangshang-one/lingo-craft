@@ -18,6 +18,7 @@ import {
   rebuilt,
   withWorld
 } from './folder-support'
+import { chooseSetting, settingsOf } from './library-settings-support'
 
 test('LF1 layout: each kind written by the database has one home and rebuilds from disk', () =>
   withWorld(async (world) => {
@@ -31,6 +32,7 @@ test('LF1 layout: each kind written by the database has one home and rebuilds fr
     a.undo(a.answer(word, 1))
     a.answer(word, 3, { sequence: 2 })
     a.setLimit(7)
+    await chooseSetting(a, 'review.kind', 'recall')
     await a.readTo(material.resourceId, 4)
     const dictionary = a.addDictionary('辞書')
     a.saveLook(dictionary, { css: 'a{}' })
@@ -75,6 +77,8 @@ test('LF1 layout: each kind written by the database has one home and rebuilds fr
     for (const note of content.notes) assert.equal(note.library, a.libraryId)
     const fresh = await rebuilt(a, 'fresh')
     assert.deepEqual(fresh.look(), a.look())
+    assert.equal(fresh.limit(), 7)
+    assert.equal(await settingsOf(fresh).read('review.kind'), 'recall')
     const take = recordingStore(a.engine).get(attempt)
     const replayed = recordingStore(fresh.engine).get(attempt)
     assert.ok(take?.kept)

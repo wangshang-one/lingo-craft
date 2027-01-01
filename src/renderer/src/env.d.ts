@@ -6,6 +6,7 @@ import type { ReaderApi } from '../../shared/contracts/reader'
 import type { DictionaryApi } from '../../shared/contracts/dictionary'
 import type { WordsApi } from '../../shared/contracts/words'
 import type { ReviewApi } from '../../shared/contracts/review'
+import type { SettingsApi } from '../../shared/contracts/settings'
 import type { SpeechApi } from '../../shared/contracts/speech'
 import type { SpeechSpaceApi } from '../../shared/contracts/speech-space'
 import type { AiApi } from '../../shared/contracts/ai'
@@ -23,6 +24,7 @@ declare global {
     dictionary: DictionaryApi
     words: WordsApi
     review: ReviewApi
+    readonly settings: SettingsApi
     speech: SpeechApi
     speechSpace: SpeechSpaceApi
     chats: ChatsApi

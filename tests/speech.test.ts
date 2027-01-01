@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import fs, { appendFile, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import { isKey, isRegion, speechText } from '../src/main/modules/speech'
@@ -8,7 +9,9 @@ import { azureRequest, failureFor, googleRequest } from '../src/main/modules/spe
 import { createSpeechStore, type Cipher } from '../src/main/speech/store'
 import { createSpeechHost, type SpeechSend } from '../src/main/speech/api'
 import type { SpeechHttpRequest } from '../src/main/modules/speech'
-import { withLibrary } from './folder-app-support'
+import { withLibrary, type Program } from './folder-app-support'
+import { journal, lineText, put, readPart } from './folder-support'
+import { folderPath, unchanged } from './library-support'
 import { speechOf } from './recording-support'
 
 // Read-aloud (0088). Plain Node: fake Google/Azure answers, real files, a fake
@@ -76,13 +79,16 @@ async function withFolderHost(
   run: (context: {
     host: ReturnType<typeof createSpeechHost>
     calls: ReturnType<typeof fakeServices>['calls']
+    program: Program
+    root: string
+    library: string
   }) => Promise<void>,
   options: { answers?: Parameters<typeof fakeServices>[0] } = {}
 ) {
-  await withLibrary(async (program) => {
+  await withLibrary(async (program, root, library) => {
     const { send, calls } = fakeServices(options.answers)
     const { host } = speechOf(program, { fetch: send, wait: async () => {} })
-    await run({ host, calls })
+    await run({ host, calls, program, root, library })
   })
 }
 
@@ -173,9 +179,38 @@ test('keys are saved encrypted, never shown again, and refused without encryptio
   )
 })
 
-test('voice changes have their own audio; the credentials test always calls the provider', async () => {
-  await withFolderHost(async ({ host, calls }) => {
+test('library voice changes have their own audio; the credentials test always calls the provider', async (context) => {
+  await withFolderHost(async ({ host, calls, program, root, library }) => {
     const { api } = host
+    const oldFile = path.join(program.userData, 'speech', 'settings.json')
+    const oldData = JSON.stringify({ voices: { google: { 'ja-JP': 'ja-JP-Chirp3-HD-Kore' } } })
+    await put(oldFile, oldData)
+    const reads = context.mock.method(fs, 'readFile')
+    const status = await api.status()
+    assert.ok(status.ok)
+    assert.equal(
+      reads.mock.calls.some(({ arguments: [file] }) => file === oldFile),
+      false
+    )
+    assert.equal(status.providers.google.voices['ja-JP'], 'ja-JP-Chirp3-HD-Aoede')
+    const peer = randomUUID()
+    const file = folderPath(
+      root,
+      journal('setting', program.clock.now().toISOString().slice(0, 7), peer)
+    )
+    const record = (value: string) =>
+      lineText({
+        library,
+        kind: 'setting',
+        id: 'speech.voice.google.ja-JP',
+        device: peer,
+        change: randomUUID(),
+        time: program.clock.now().toISOString(),
+        data: { value }
+      }) + '\n'
+    const unavailable = record('ja-JP-FutureVoice')
+    await put(file, unavailable)
+    await program.pass('full')
     assert.deepEqual(await api.speak({ text: '食べる', language: 'ja-JP' }), {
       ok: false,
       code: 'not_configured',
@@ -199,12 +234,20 @@ test('voice changes have their own audio; the credentials test always calls the 
       404
     )
     assert.equal((await host.serve(new Request('lingo-asset://speech/settings.json'))).status, 404)
+    // The default in place of a voice that is not here is written nowhere, this computer's log included.
+    await program.pass('full')
+    assert.deepEqual(
+      (await readPart(root, library)).lines
+        .filter(({ kind }) => kind === 'setting')
+        .map(({ data }) => data),
+      [{ value: 'ja-JP-FutureVoice' }]
+    )
+    await unchanged(file, unavailable)
     // Another voice is another recording.
-    assert.deepEqual(await api.setVoice('google', 'ja-JP', 'ja-JP-Chirp3-HD-Charon'), { ok: true })
-    assert.deepEqual(await api.setVoice('google', 'ja-JP', 'not-a-voice'), {
-      ok: false,
-      code: 'invalid_request'
-    })
+    program.clock.tick()
+    const chosen = record('ja-JP-Chirp3-HD-Charon')
+    await appendFile(file, chosen)
+    await program.pass('full')
     const charon = await api.speak({ text: '食べる', language: 'ja-JP' })
     assert.ok(charon.ok && !charon.cached && charon.url !== first.url)
     assert.equal(calls.length, 2)
@@ -215,6 +258,13 @@ test('voice changes have their own audio; the credentials test always calls the 
     const retest = await api.test('google', 'ja-JP')
     assert.ok(retest.ok && !retest.cached)
     assert.equal(calls.length, 4)
+    assert.equal(
+      reads.mock.calls.some(({ arguments: [file] }) => file === oldFile),
+      false
+    )
+    reads.mock.restore()
+    await unchanged(oldFile, oldData)
+    await unchanged(file, unavailable + chosen)
   })
 })
 

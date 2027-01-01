@@ -49,13 +49,14 @@ The source repository does not store user materials or recordings, and installer
 
 ## Implemented local settings and development outputs
 
-| Item                                                | Location and lifecycle                                                                                                                          |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Recent materials directory                          | Electron userData/library.json stores the local absolute path. Select again on another computer                                                 |
-| UI language and theme                               | lingo-craft.ui-language / lingo-craft.theme in renderer localStorage. Unsynced, and ordinary and development origins may store separate choices |
-| Panel widths, navigation, search, and filters       | Current renderer session memory, with no guarantee across full reload or restart                                                                |
-| Hidden preview logs                                 | .test-output/preview-logs/preview-*.log, one file per launch with location shown on failure. No automatic rotation                              |
-| Development shutdown marker and automation evidence | .test-output. Normal exit removes the shutdown marker. Test source, fixtures, and screenshots can be regenerated                                |
+| Item                                                 | Location and lifecycle                                                                                                                           |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Recent materials directory                           | Electron userData/library.json stores the local absolute path. Select again on another computer                                                  |
+| UI language and theme                                | lingo-craft.ui-language / lingo-craft.theme in renderer localStorage. Unsynced, and ordinary and development origins may store separate choices  |
+| Voices, language of the read-aloud, kind of exercise | In the library folder (`settings/`), for every computer of the library; see [the settings](library-folder.md#interface-of-the-settings-26-to-28) |
+| Panel widths, navigation, search, and filters        | Current renderer session memory, with no guarantee across full reload or restart                                                                 |
+| Hidden preview logs                                  | .test-output/preview-logs/preview-*.log, one file per launch with location shown on failure. No automatic rotation                               |
+| Development shutdown marker and automation evidence  | .test-output. Normal exit removes the shutdown marker. Test source, fixtures, and screenshots can be regenerated                                 |
 
 Git ignores development output, and product data recovery excludes it. Clean up as needed after the preview ends. Keep development logs and source copies separate from user learning data, and preserve the live preview's session shutdown marker. See [Environment notes](../development/environment.md#what-the-repository-restores) for recovery on another computer.
 

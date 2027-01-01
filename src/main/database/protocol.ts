@@ -16,6 +16,7 @@ import type {
   NoteSaveResult
 } from '../../shared/contracts/notes'
 import type { changeMaterial, materialState } from './material'
+import type { LibrarySettings, SetSettingResult } from '../../shared/contracts/settings'
 import type { RegisteredAsset } from '../modules/resources'
 import type { ReaderAnchor } from '../../shared/contracts/reader'
 import type { TaskRecord } from '../use-cases/tasks'
@@ -185,6 +186,8 @@ export interface DatabaseCommands {
   'words.detail': { input: { entryId: string }; output: ReturnType<Words['detail']> }
   'words.excerpts': { input: null; output: ReturnType<Words['excerpts']> }
   // Review (0087).
+  'settings.all': { input: null; output: LibrarySettings }
+  'settings.set': { input: { key: string; value: string }; output: SetSettingResult }
   'review.queue': {
     input: {
       dayStart: string

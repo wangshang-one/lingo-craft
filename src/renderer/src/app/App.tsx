@@ -336,7 +336,7 @@ function AppContent(): React.JSX.Element {
         )}
         {active === 'settings' && <SettingsPage />}
         {active === 'theme' && <ThemeSettingsPage />}
-        {active === 'speech' && <SpeechSettingsPage />}
+        {active === 'speech' && <SpeechSettingsPage available={available} />}
         {active === 'ai' && (
           <AiSettingsPage
             operations={aiSettingsOperations}

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { SpeechLanguage, SpeechSource } from '../../../../shared/contracts/speech'
+import { useSetting } from '@/useSetting'
+import type { SpeechSource } from '../../../../shared/contracts/speech'
 import { SPEECH_MAX_TEXT } from '../../../../shared/contracts/speech'
 import type { OpenSource } from '../../../../shared/contracts/reader'
 import { useI18n } from '@/i18n'
@@ -18,15 +18,7 @@ export function ReadingSpeechControls({
   onOpenSource?: OpenSource
 }): React.JSX.Element {
   const { t } = useI18n()
-  const [language, setLanguage] = useState<SpeechLanguage>(() => {
-    try {
-      return localStorage.getItem('lingo-craft.reading-speech-language') === 'en-US'
-        ? 'en-US'
-        : 'ja-JP'
-    } catch {
-      return 'ja-JP'
-    }
-  })
+  const { value: language, choose, failed } = useSetting('reading.language', 'ja-JP')
   const allowed = [...text].length <= SPEECH_MAX_TEXT
   return (
     <div className="space-y-2" data-reading-speech>
@@ -40,20 +32,20 @@ export function ReadingSpeechControls({
             data-reading-language={lang}
             onClick={() => {
               stopAllAudio()
-              setLanguage(lang)
-              try {
-                localStorage.setItem('lingo-craft.reading-speech-language', lang)
-              } catch {
-                /* Optional preference. */
-              }
+              void choose(lang)
             }}
           >
             {lang === 'ja-JP' ? '日本語' : 'English (US)'}
           </Button>
         ))}
       </div>
+      {failed && (
+        <p role="alert" className="text-xs text-destructive">
+          {t('settingSaveFailed')}
+        </p>
+      )}
       {allowed ? (
-        <div className="flex items-center gap-2" key={language}>
+        <div className="flex items-center gap-2">
           <span className="text-xs text-muted-foreground">{t('s3ReadingActions')}</span>
           <SpeakButton text={text} language={language} />
           <SpeakingPractice

@@ -6,7 +6,6 @@ export const speechChannels = {
   status: 'speech:status',
   saveCredentials: 'speech:save-credentials',
   clearCredentials: 'speech:clear-credentials',
-  setVoice: 'speech:set-voice',
   test: 'speech:test',
   speak: 'speech:speak',
   armMicrophone: 'speech:arm-microphone',
@@ -179,11 +178,6 @@ export interface SpeechApi {
     credentials: SpeechCredentials
   ): Promise<SpeechSaveResult>
   clearCredentials(provider: SpeechProvider): Promise<SpeechSaveResult>
-  setVoice(
-    provider: SpeechProvider,
-    language: SpeechLanguage,
-    voice: string
-  ): Promise<SpeechSaveResult>
   // Reads a short sample with the chosen voice; the result can be played.
   test(provider: SpeechProvider, language: SpeechLanguage): Promise<SpeakResult>
   speak(request: SpeakRequest): Promise<SpeakResult>

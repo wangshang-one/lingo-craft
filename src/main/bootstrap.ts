@@ -28,6 +28,8 @@ import { createSpeechStore } from './speech/store'
 import { registerSpeechSpaceIpc } from './ipc/speech-space'
 import { createChatService } from './chats/chat-service'
 import { registerChatsIpc } from './ipc/chats'
+import { registerSettingsIpc } from './ipc/settings'
+import { settingsChannels } from '../shared/contracts/settings'
 import { registerSpeechIpc } from './ipc/speech'
 import { createMicrophoneGate } from './microphone'
 import { createAiHost } from './ai/api'
@@ -294,6 +296,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
       }
       void afterPass?.().catch((error) => console.error('Dictionary refresh failed', error))
       mainWindow?.webContents.send('folder:changed', message)
+      if (message.other) mainWindow?.webContents.send(settingsChannels.changed)
     },
     relaunch: (held) => void finish(held, true)
   })
@@ -630,6 +633,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
           ? speech.serve(request)
           : reader.serve(request)
   })
+  const unregisterSettings = registerSettingsIpc(() => mainWindow, folder.database())
   const unregisterSpeech = registerSpeechIpc(() => mainWindow, speech.api)
   const unregisterSpeechSpace = registerSpeechSpaceIpc(() => mainWindow, speech.space)
   const unregisterChats = registerChatsIpc(() => mainWindow, chats.api)
@@ -778,6 +782,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
       unregisterDictionary,
       unregisterWords,
       unregisterReview,
+      unregisterSettings,
       unregisterSpeech,
       unregisterSpeechSpace,
       unregisterChats,

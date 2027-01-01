@@ -31,6 +31,7 @@ import type { AddressInfo } from 'node:net'
 import { verifyPreview } from '../tests/desktop/folder-preview'
 import { verifyFolderLibrary } from '../tests/desktop/run-folder-library'
 import { verifyFolderMove } from '../tests/desktop/run-folder-move'
+import { verifyLibrarySettings } from '../tests/desktop/run-library-settings'
 import { mp3 } from '../tests/read-aloud-fixture'
 import { endChild, endOwn, ownBelow } from '../tests/desktop/own-processes'
 import { defaultDesktopJobs, runDesktopSuite, selectDesktopGroups } from './desktop-suite'
@@ -203,6 +204,7 @@ const desktopGroups: Record<
   'folder-preview': { seconds: 60, verify: () => verifyPreview(wrong) },
   'folder-library': { seconds: 14, verify: () => verifyFolderLibrary() },
   'folder-move': { seconds: 45, verify: verifyFolderMove },
+  'library-settings': { seconds: 35, verify: verifyLibrarySettings },
   ...Object.fromEntries(
     folderPageParts.map(([part, seconds]) => [
       `folder-pages-${part}`,
@@ -291,6 +293,7 @@ async function buildDesktopRuntime(runDirectory: string) {
     ['tests/desktop/notes-n2-entry.ts', 'notes-n2.js'],
     ['tests/desktop/speech-s3-entry.ts', 'speech-s3.js'],
     ['tests/desktop/speech-space-entry.ts', 'speech-space.js'],
+    ['tests/desktop/library-settings-entry.ts', 'library-settings.js'],
     ['tests/desktop/folder-entry.ts', 'folder.js']
   ])
     await build({

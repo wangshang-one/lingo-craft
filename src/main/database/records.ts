@@ -45,6 +45,7 @@ type SimpleEntity =
   | 'exercise'
   | 'review-event'
   | 'review-retraction'
+  | 'setting'
   | 'review-settings'
   | 'speaking-attempt'
   | 'word-example'
@@ -63,6 +64,7 @@ const SIMPLE_ENTITIES: readonly SimpleEntity[] = [
   'exercise',
   'review-event',
   'review-retraction',
+  'setting',
   'review-settings',
   'speaking-attempt',
   'word-example',
@@ -86,6 +88,7 @@ export const SIMPLE: Record<
       | 'exercises'
       | 'review_events'
       | 'review_retractions'
+      | 'library_settings'
       | 'review_settings'
       | 'speaking_attempts'
       | 'word_examples'
@@ -94,7 +97,7 @@ export const SIMPLE: Record<
     readonly fields: readonly (readonly [
       string,
       string,
-      'string' | 'integer' | 'nullable-string'
+      'string' | 'integer' | 'nullable-string' | 'json'
     ])[]
   }
 > = {
@@ -249,6 +252,11 @@ export const SIMPLE: Record<
       ['createdAt', 'created_at', 'string']
     ]
   },
+  setting: {
+    table: 'library_settings',
+    format: 1,
+    fields: [['value', 'value_json', 'json']]
+  },
   'review-settings': {
     table: 'review_settings',
     format: REVIEW_SETTINGS_FORMAT,
@@ -297,8 +305,8 @@ interface NoteData {
 
 export function simpleRecord(entity: SimpleEntity, row: Record<string, unknown>): SyncRecord {
   const data: Record<string, unknown> = {}
-  for (const [key, column] of SIMPLE[entity].fields) {
-    data[key] = row[column] ?? null
+  for (const [key, column, type] of SIMPLE[entity].fields) {
+    data[key] = type === 'json' ? JSON.parse(String(row[column])) : (row[column] ?? null)
   }
   return {
     entity,
@@ -343,6 +351,16 @@ export function simpleValues(entity: SimpleEntity, record: SyncRecord) {
       throw Error('Invalid material')
   }
   const values: SQLInputValue[] = fields.map(([key, , type]) => {
+    if (type === 'json') {
+      const json = JSON.stringify(raw[key])
+      if (
+        !/^[a-zA-Z0-9.-]{1,100}$/.test(record.id) ||
+        json === undefined ||
+        Buffer.byteLength(json) > 4096
+      )
+        throw Error('Invalid setting')
+      return json
+    }
     if (key === 'edition') {
       if (!isEdition(raw.edition)) throw Error('Invalid edition')
     }

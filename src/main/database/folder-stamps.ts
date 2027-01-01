@@ -32,22 +32,26 @@ CREATE TABLE folder_changes(kind TEXT NOT NULL,id TEXT NOT NULL,PRIMARY KEY(kind
     ['note', 'notes'],
     [VERSION, 'dictionary_style_versions']
   ]) {
-    const guard =
-      kind === 'note'
-        ? 'NEW.change_id<>OLD.change_id OR NEW.title_revision<>OLD.title_revision OR NEW.body_revision<>OLD.body_revision OR NEW.deleted<>OLD.deleted OR NEW.purged<>OLD.purged'
-        : kind === VERSION
-          ? 'NEW.revision<>OLD.revision'
-          : 'NEW.change_id<>OLD.change_id'
-    db.exec(`
+    // Settings and their triggers arrive together in migration 23.
+    if (kind !== 'setting') installTriggers(db, kind, table)
+  }
+  db.exec(
+    "CREATE TRIGGER folder_remove_version AFTER DELETE ON dictionary_style_versions BEGIN DELETE FROM folder_rows WHERE kind='dictionary-style-version' AND id=OLD.id; END;"
+  )
+}
+export function installTriggers(db: DatabaseSync, kind: string, table: string) {
+  const guard =
+    kind === 'note'
+      ? 'NEW.change_id<>OLD.change_id OR NEW.title_revision<>OLD.title_revision OR NEW.body_revision<>OLD.body_revision OR NEW.deleted<>OLD.deleted OR NEW.purged<>OLD.purged'
+      : kind === VERSION
+        ? 'NEW.revision<>OLD.revision'
+        : 'NEW.change_id<>OLD.change_id'
+  db.exec(`
 INSERT INTO folder_changes SELECT '${kind}',id FROM ${table};
 CREATE TRIGGER folder_insert_${table} AFTER INSERT ON ${table} BEGIN
 INSERT OR IGNORE INTO folder_changes VALUES('${kind}',NEW.id); END;
 CREATE TRIGGER folder_update_${table} AFTER UPDATE ON ${table} WHEN ${guard} BEGIN
 INSERT OR IGNORE INTO folder_changes VALUES('${kind}',NEW.id); END;`)
-  }
-  db.exec(
-    `CREATE TRIGGER folder_remove_version AFTER DELETE ON dictionary_style_versions BEGIN DELETE FROM folder_rows WHERE kind='dictionary-style-version' AND id=OLD.id; END;`
-  )
 }
 export function makeSql(db: DatabaseSync) {
   const statements = new Map<string, ReturnType<typeof db.prepare>>()

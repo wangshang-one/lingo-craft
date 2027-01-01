@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AudioLines, CheckCircle2, Circle } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { Alert } from '@/ui/alert'
@@ -23,14 +23,21 @@ type Status = Extract<SpeechStatusResult, { ok: true }>
 
 // Settings → Voice services (0088). The key fields always start empty: a saved
 // key is never sent back to the page.
-export function SpeechSettingsPage(): React.JSX.Element {
+export function SpeechSettingsPage({ available }: { available: boolean }): React.JSX.Element {
   const { t } = useI18n()
   const [status, setStatus] = useState<SpeechStatusResult | null>(null)
+  const version = useRef(0)
   const load = useCallback(async () => {
-    setStatus(await window.speech.status().catch(() => ({ ok: false, code: 'failed' }) as const))
+    const request = ++version.current
+    const result = await window.speech
+      .status()
+      .catch(() => ({ ok: false, code: 'failed' }) as const)
+    if (request === version.current) setStatus(result)
   }, [])
   useEffect(() => {
+    const unsubscribe = window.settings.onChanged(load)
     void load()
+    return unsubscribe
   }, [load])
   return (
     <Page data-speech-settings-page>
@@ -50,7 +57,13 @@ export function SpeechSettingsPage(): React.JSX.Element {
             </Alert>
           )}
           {(['google', 'azure'] as const).map((provider) => (
-            <ProviderCard key={provider} provider={provider} status={status} onChange={load} />
+            <ProviderCard
+              available={available}
+              key={provider}
+              provider={provider}
+              status={status}
+              onChange={load}
+            />
           ))}
           <SpeechSpacePanel />
         </div>
@@ -60,10 +73,12 @@ export function SpeechSettingsPage(): React.JSX.Element {
 }
 
 function ProviderCard({
+  available,
   provider,
   status,
   onChange
 }: {
+  available: boolean
   provider: SpeechProvider
   status: Status
   onChange(): Promise<void>
@@ -111,13 +126,17 @@ function ProviderCard({
       playSpeech(result.url).done.catch(() => undefined)
       return { text: t('speechTestOk'), error: false }
     })
-  const choose = (language: SpeechLanguage, voice: string) =>
-    run(async () => {
-      const result = await window.speech.setVoice(provider, language, voice)
+  const [pending, setPending] = useState<{ language: SpeechLanguage; voice: string } | null>(null)
+  const choose = async (language: SpeechLanguage, voice: string) => {
+    setPending({ language, voice })
+    await run(async () => {
+      const result = await window.settings.set(`speech.voice.${provider}.${language}`, voice)
       return result.ok
         ? { text: t('speechSaved'), error: false }
-        : { text: t(speechErrorKey(result.code)), error: true }
+        : { text: t('settingSaveFailed'), error: true }
     })
+    setPending(null)
+  }
 
   const id = `speech-${provider}`
   return (
@@ -204,8 +223,8 @@ function ProviderCard({
                   {t(language === 'ja-JP' ? 'speechVoiceJa' : 'speechVoiceEn')}
                 </Label>
                 <Select
-                  value={info.voices[language]}
-                  disabled={busy}
+                  value={pending?.language === language ? pending.voice : info.voices[language]}
+                  disabled={busy || !available}
                   onValueChange={(voice) => void choose(language, voice)}
                 >
                   <SelectTrigger

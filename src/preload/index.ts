@@ -132,8 +132,6 @@ const speech: SpeechApi = {
   saveCredentials: (provider, credentials) =>
     ipcRenderer.invoke(speechChannels.saveCredentials, provider, credentials),
   clearCredentials: (provider) => ipcRenderer.invoke(speechChannels.clearCredentials, provider),
-  setVoice: (provider, language, voice) =>
-    ipcRenderer.invoke(speechChannels.setVoice, provider, language, voice),
   test: (provider, language) => ipcRenderer.invoke(speechChannels.test, provider, language),
   speak: (request) => ipcRenderer.invoke(speechChannels.speak, request),
   armMicrophone: () => ipcRenderer.invoke(speechChannels.armMicrophone),
@@ -246,6 +244,7 @@ const ai: AiApi = {
 }
 contextBridge.exposeInMainWorld('ai', ai)
 import { attachmentChannels, type AttachmentsApi } from '../shared/contracts/attachments'
+import { settingsChannels, type SettingsApi } from '../shared/contracts/settings'
 
 import type { FolderApi } from '../shared/contracts/folder'
 function listen<T>(channel: string, listener: (value: T) => void) {
@@ -255,6 +254,13 @@ function listen<T>(channel: string, listener: (value: T) => void) {
     ipcRenderer.off(channel, receive)
   }
 }
+const settings: SettingsApi = {
+  all: () => ipcRenderer.invoke(settingsChannels.all),
+  set: (key, value) => ipcRenderer.invoke(settingsChannels.set, key, value),
+  onChanged: (listener) => listen(settingsChannels.changed, listener)
+}
+contextBridge.exposeInMainWorld('settings', settings)
+
 const folder: FolderApi = {
   language: (locale) => ipcRenderer.invoke('folder:language', locale),
   status: () => ipcRenderer.invoke('folder:status'),

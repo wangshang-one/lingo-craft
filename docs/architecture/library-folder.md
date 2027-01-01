@@ -132,6 +132,19 @@ One mechanism serves a move to another disk and the other computer after a move.
 27. **A value that nobody has chosen** is not written; the program uses its default. What an older version had set is not taken over, the voices it kept on the computer included (`speech/store.ts`); its file stays as it is.
 28. **Unknown keys and values stay** as they are. A voice or font that this computer does not have is replaced for use only; nothing is written.
 
+### Interface of the settings (26 to 28)
+
+Normal work: a setting that is lost is chosen again.
+
+- **Record.** Kind `setting`, id = key (1 to 100 characters, letters, digits, `.`, `-`), data `{ value }` with any JSON value up to 4 KB, in the log of `settings/`, as `review-settings` today. A known key with a value that this version does not know, and an unknown key, are kept and written back as they are.
+- **Keys.** `speech.voice.<service>.<language>` (the id of the voice), `reading.language` (`ja-JP`, `en-US`), `review.kind` (the kinds of `ReviewKind`).
+- **Main process.** One module in front of the store: `read(key)`, `set(key, value)`, and a message when a value has changed, here or by the other computer. It takes the known keys alone and checks the value; to the window it gives a value only when this version knows it. `speech/store.ts` keeps the keys of the services; voices go through this module, and its `settings.json` is neither read nor changed any more. A voice that the service does not offer here is replaced by the default when it is used, and nothing is written.
+- **Window.** `window.settings`: `all()`, `set(key, value)`, `onChanged`. The language of the read-aloud and the kind of exercise come from there; their keys in `localStorage` are neither read nor removed. The choice shows at once; when it cannot be saved the page says so, as the voices do today, and shows what is on record by then, a change that came meanwhile included. A change from the other computer shows without a new start, but does not change an exercise that is under way or a reading that is running.
+- **No library open** (first choice, folder away at the first start): the defaults hold and nothing can be chosen, as for the words; with the library open and its folder away all goes on, as for every record.
+- Nothing that nobody chose is written: opening a page, showing a default or replacing a voice writes no record.
+
+Cases: each key chosen, read after a restart, on a second computer with the same folder, and after a move of the library; two computers that choose differently, the later one wins on both; an unknown key and an unknown value in the log, before and after a new choice beside them, in the same bytes of meaning; a value of the wrong type; a voice that this computer does not have; nothing written by opening every page; the old `settings.json` and the old keys of `localStorage` there: unread, unchanged; no library open; a save that fails; a change that comes while an exercise or a reading is under way; the log alone rebuilds the settings in an empty database.
+
 ## Packages
 
 1. The library and former places: 1 to 11, 21, 22. 2. Files: 23 to 25 ([interface](library-folder-files.md)). 3. The move: 15 to 20. 4. Settings: 26 to 28 (normal). One release for all, after a rehearsal with two made-up computers of realistic size, and after the trial with the real Dropbox on two computers.

@@ -32,6 +32,7 @@ import { createDictionaryStore } from './dictionaries'
 import { createDictionaryOperations } from '../use-cases/dictionaries'
 import { createWordsStore } from './words'
 import { createWordOperations, type WordsCaller } from '../use-cases/words'
+import { createSettingsStore } from './settings'
 import { createReviewStore } from './review'
 import { createReviewOperations } from '../use-cases/review'
 import { isKind } from '../modules/review'
@@ -57,6 +58,7 @@ interface Context {
   readonly tasks: ReturnType<typeof createTaskOperations>
   readonly dictionaries: ReturnType<typeof createDictionaryOperations>
   readonly words: ReturnType<typeof createWordOperations>
+  readonly settings: ReturnType<typeof createSettingsStore>
   readonly review: ReturnType<typeof createReviewOperations>
   readonly recordings: ReturnType<typeof recordingStore>
   readonly blocked: ReturnType<typeof createFolderStore>['blocked']
@@ -92,6 +94,7 @@ function createContext(engine: DatabaseEngine): Context {
       newId: randomUUID,
       now: () => new Date()
     }),
+    settings: createSettingsStore(engine, { newId: randomUUID, now: () => new Date() }),
     review: createReviewOperations({
       store: createReviewStore(engine),
       newId: randomUUID,
@@ -327,6 +330,11 @@ const handlers: Handlers = {
     return context.words.saveExcerpt(wordsCaller(context), requestId, excerpt)
   },
   'words.list': ({ words }, input) => words.list((input as { query?: string } | null)?.query),
+  'settings.all': ({ settings }) => settings.all(),
+  'settings.set': ({ settings }, input) => {
+    const choice = input as { key: unknown; value: unknown }
+    return settings.set(choice?.key, choice?.value)
+  },
   'review.queue'({ review }, input) {
     const { dayStart, dayEnd, newLimit, kind, scan, restoreEntryId } = (input ?? {}) as Record<
       string,

@@ -47,7 +47,8 @@ export function SpeakingPractice({
   onOpenSource?: OpenSource
 }): React.JSX.Element {
   const { t } = useI18n()
-  const [open, setOpen] = useState(false)
+  const [practiceLanguage, setPracticeLanguage] = useState<SpeechLanguage | null>(null)
+  const open = practiceLanguage !== null
   return (
     <>
       <ControlTooltip label={t('speakingPractice')}>
@@ -55,13 +56,13 @@ export function SpeakingPractice({
           variant="ghost"
           size="icon-sm"
           aria-label={t('speakingPractice')}
-          onClick={() => setOpen(true)}
+          onClick={() => setPracticeLanguage(language)}
           data-speaking-open
         >
           <Mic aria-hidden="true" />
         </Button>
       </ControlTooltip>
-      <Sheet open={open} onOpenChange={setOpen}>
+      <Sheet open={open} onOpenChange={(show) => setPracticeLanguage(show ? language : null)}>
         <SheetContent className="w-full gap-0 sm:max-w-md" data-speaking-panel>
           <SheetHeader>
             <SheetTitle>{t('speakingPractice')}</SheetTitle>
@@ -69,9 +70,9 @@ export function SpeakingPractice({
           </SheetHeader>
           {open && (
             <Practice
-              key={JSON.stringify([text, language, source])}
+              key={JSON.stringify([text, practiceLanguage, source])}
               text={text}
-              language={language}
+              language={practiceLanguage}
               source={source}
               onOpenSource={onOpenSource}
             />
