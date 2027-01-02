@@ -126,9 +126,7 @@ What passed only with fake services or not at all. Each group ends when its resu
 - **Remaining.**
   - The installation on both computers of the user, in the order that the design asks for (the source trees renewed first). It comes before the trial of `one-folder` goes on, which needs the installed program.
   - A full backup and a real move to another computer. The first download of JMdict in the installed app.
-  - License duties, due before anything is distributed. That 0.1.0 and 0.1.1 met them all is not recorded, so they are looked at before the next release: js-mdict (AGPL-3.0), the bundled pdf.js fonts ([licenses](licenses/README.md)) and the redistribution terms of the IPADIC data (0100).
-  - Dictionary integrity is an open release limitation pending security review (0085). Resolve it or record the reason for closing it.
-  - The installed size, with dictionary files that may be bundled twice (0100); whether to add a tool such as ESLint (0106).
+  - Whether to add a tool such as ESLint (0106).
   - OpenAI's guidance on the first plan welcome and the lasting plan notice. The user removed both in 0121; the difference is looked at again as a product decision. Also the conditions for a public Sign in with ChatGPT and the advice on keeping API keys.
   - Tests on a real Mac, recorded separately; among them a file of the library whose name the drive or the disk has written in decomposed Unicode: it has to be found and opened.
 - **Decided by the user** ([0137](decisions/README.md#0137-an-installed-program-with-ordinary-updates-from-a-public-repository-before-mcp)): distributed by the releases of the public repository. Nothing is signed or paid for without the user.

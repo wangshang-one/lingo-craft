@@ -947,7 +947,7 @@ Add new decisions to the table by number. When a decision is reversed, keep the 
   - Download flow for actual cloud-drive placeholders.
   - Opening PDFs in development preview (in development fonts and similar data are read directly from `node_modules/pdfjs-dist`).
   - Mac and packaged installer.
-  - The Liberation fonts bundled with pdf.js use “GPLv2 with the font exception,” which must be checked before distribution. License text is in `docs/licenses/pdfjs.txt`.
+  - The Liberation fonts bundled with pdf.js use “GPLv2 with the font exception,” which had to be checked before distribution; they are not distributed ([licenses](../licenses/README.md)). License text is in `docs/licenses/pdfjs.txt`.
 
 ## 0084 Basic Japanese language pack (JMdict), Part 1: Download, local lookup file, long-running task records, and Dictionary page
 
@@ -990,7 +990,7 @@ Add new decisions to the table by number. When a decision is reversed, keep the 
   - **Cross-block entries were truncated**: Use js-mdict's public start and end offsets for each entry in decompressed data and the range of each record block. Read separately at block boundaries, join the results, and check total length. Apply the same procedure to MDD resources (images and audio). In tests, js-mdict alone returned only `<p>A record `, and the fix returned the full content.
   - **Case and punctuation removal settings had no effect**: Build an index from header settings instead of using js-mdict lookup. Indexing also normalizes NFKC and converts katakana to hiragana.
   - **File handles leaked on open failure**: Check the header in the project first (length, checksum, root element, version, encryption, encoding). Files with issues never reach js-mdict. If an error occurs after opening successfully, close the file explicitly.
-  - **Dictionary integrity**: MDX integrity remains an open release limitation (see the [roadmap](../roadmap.md#p-release)).
+  - **Dictionary integrity**: zlib checks compressed blocks; a changed byte in an uncompressed block is not noticed. Closed on 2027-01-02 as an accepted limit: it shows a wrong character in one entry, a file that does not fit its length is refused, no script of an entry runs, and the dictionary can be imported again.
   - Explicitly reject dictionaries that need a registration code (record block encryption). Index-only encryption (type 2) is supported.
 - **Dictionary worker**: Opening a dictionary loads every headword into memory, so parsing and lookup both run in a separate thread (`dictionary-worker.js`). It never connects to the library database and only reads files designated by main. After unexpected exit, the next request starts it again and reopens the original dictionaries.
 - **Import**:
