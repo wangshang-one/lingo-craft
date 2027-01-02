@@ -23,7 +23,7 @@ import {
   type Route
 } from '../update-fixture'
 import { click, closeFolderTip, ready, recordClosingQuestions } from './ui'
-import { launchDesktop, project, stageDesktop, trialApp } from './update-desktop-fixture'
+import { launchDesktop, project, runTrial, stageDesktop, trialApp } from './update-desktop-fixture'
 
 // The pages of the updates (docs/architecture/release.md): the real program and its updater
 // against a server on 127.0.0.1 whose answer the test changes, with a window that is not shown.
@@ -526,6 +526,13 @@ async function inElectron() {
   // Written at once: Electron tells its end before the last step of a closing.
   const step = (name: string) => appendFileSync(settings.completed, name + '\n')
   let saving = false
+  // The request for the restart has come: without this step the program ended before it.
+  const handle = ipcMain.handle.bind(ipcMain)
+  ipcMain.handle = (channel, listener) =>
+    handle(channel, (event, ...args) => {
+      if (channel === updatesChannels.restart) step('ask')
+      return listener(event, ...args)
+    })
   const window = await startDesktop({
     show: false,
     programFolders: [settings.program],
@@ -636,10 +643,10 @@ async function trial(root: string, entry: string, mode: Settings['mode'], bytes:
       assert.ok(existsSync(completed), 'Electron ended before the checks: ' + child.output())
       const wanted =
         {
-          restart: 'save\nrelaunch\n',
-          'end-instead': 'save\n',
-          'end-late': 'save\nclose late\n',
-          'keep-editing': 'save\nsave\n'
+          restart: 'ask\nsave\nrelaunch\n',
+          'end-instead': 'ask\nsave\n',
+          'end-late': 'ask\nsave\nclose late\n',
+          'keep-editing': 'ask\nsave\nsave\n'
         }[mode as string] ?? ''
       assert.equal(readFileSync(completed, 'utf8'), wanted, 'what the closing did: ' + mode)
       if (isRestart(mode) && mode !== 'end-late') {
@@ -672,8 +679,4 @@ async function runner() {
   })
 }
 
-void (process.versions.electron ? inElectron() : runner()).catch(async (error: unknown) => {
-  console.error(error)
-  if (process.versions.electron) (await import('electron')).app.exit(1)
-  else process.exitCode = 1
-})
+runTrial(inElectron, runner)

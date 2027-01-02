@@ -5,7 +5,7 @@ import { mkdir, readFile, rmdir, symlink } from 'node:fs/promises'
 import path from 'node:path'
 import type { Offer } from '../../src/shared/contracts/folder'
 import { installedIn, inTemp, inventory, partsFor, putFiles, serve, until } from '../update-fixture'
-import { launchDesktop, stageDesktop, trialApp } from './update-desktop-fixture'
+import { launchDesktop, runTrial, stageDesktop, trialApp } from './update-desktop-fixture'
 
 async function inElectron() {
   const settings = JSON.parse(process.env.LINGO_CRAFT_UPDATE_TEST!)
@@ -116,6 +116,7 @@ async function inElectron() {
     )
   }
   assert.equal(picks.length, 0)
+  writeFileSync(settings.completed, '', { flag: 'wx' })
   window.close()
 }
 
@@ -126,6 +127,7 @@ async function recordedChoiceSurvives(root: string, entry: string) {
   const previous = path.join(previousVersion, 'Study')
   const selected = path.join(root, 'replacement library')
   const restart = path.join(home, 'restart-requested')
+  const completed = path.join(home, 'completed.txt')
   const library = randomUUID()
   const recording = 'Lingo Craft/recordings/' + randomUUID() + '.wav'
   const disposableOldVersion = path.join(program, 'app-1.8.99')
@@ -147,6 +149,7 @@ async function recordedChoiceSurvives(root: string, entry: string) {
           previous,
           selected,
           restart,
+          completed,
           feed,
           disposableOldVersion,
           picks
@@ -170,6 +173,7 @@ async function recordedChoiceSurvives(root: string, entry: string) {
       const before = await inventory(previousVersion)
       await putFiles(disposableOldVersion, { 'resources/app.asar': 'ordinary old program' })
       await start('reopen', [])
+      assert.ok(existsSync(completed), 'Electron ended before the checks after the restart')
       assert.deepEqual(await inventory(previousVersion), before)
       console.log(
         'R1 changing the recorded library and restarting keeps the entire previous program folder'
@@ -193,6 +197,7 @@ async function runner() {
     for (const useDefaults of [true, false]) {
       const home = path.join(root, useDefaults ? 'default' : 'injected')
       const reserved = path.join(home, 'Local', 'LingoCraftProgram')
+      const completed = path.join(root, path.basename(home) + '-completed.txt')
       if (!useDefaults) await symlink(nested, alias, 'junction')
       const child = await launchDesktop(home, entry, {
         useDefaults,
@@ -200,10 +205,12 @@ async function runner() {
         program,
         neighbour,
         nested,
+        completed,
         picks: useDefaults ? [reserved, reserved] : [program, nested, alias, neighbour]
       })
       try {
         await child.finish('the folder-choice trial did not end')
+        assert.ok(existsSync(completed), 'Electron ended before the checks: ' + child.output())
         process.stdout.write(child.output())
       } finally {
         await child.dispose()
@@ -212,8 +219,4 @@ async function runner() {
   })
 }
 
-void (process.versions.electron ? inElectron() : runner()).catch(async (error: unknown) => {
-  console.error(error)
-  if (process.versions.electron) (await import('electron')).app.exit(1)
-  else process.exitCode = 1
-})
+runTrial(inElectron, runner)

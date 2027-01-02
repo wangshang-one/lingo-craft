@@ -4,6 +4,7 @@ import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import electron from 'electron'
 import { build } from 'vite'
+import { runProgram } from './program'
 
 async function main(): Promise<void> {
   const root = path.resolve('.test-output', `requests-${Date.now()}`)
@@ -58,7 +59,4 @@ async function main(): Promise<void> {
   assert.equal(report.passed, true)
   console.log(`Request persistence probe passed: ${report.checks.length} checks; ${root}`)
 }
-main().catch((error) => {
-  console.error(error)
-  process.exitCode = 1
-})
+runProgram(main)

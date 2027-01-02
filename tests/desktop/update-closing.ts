@@ -17,7 +17,7 @@ import {
   updatedFiles,
   zipIn
 } from '../update-fixture'
-import { launchDesktop, stageDesktop, trialApp } from './update-desktop-fixture'
+import { launchDesktop, runTrial, stageDesktop, trialApp } from './update-desktop-fixture'
 
 const title = 'Note while receiving an update'
 const body = '最後の入力を保存する'
@@ -178,8 +178,4 @@ async function runner() {
   })
 }
 
-void (process.versions.electron ? inElectron() : runner()).catch(async (error: unknown) => {
-  console.error(error)
-  if (process.versions.electron) (await import('electron')).app.exit(1)
-  else process.exitCode = 1
-})
+runTrial(inElectron, runner)

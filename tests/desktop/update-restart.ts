@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { executable, installedIn, inTemp, running } from '../update-fixture'
-import { launchDesktop, stageDesktop, trialApp } from './update-desktop-fixture'
+import { launchDesktop, runTrial, stageDesktop, trialApp } from './update-desktop-fixture'
 
 async function inElectron() {
   const settings = JSON.parse(process.env.LINGO_CRAFT_UPDATE_TEST!)
@@ -70,8 +70,4 @@ async function runner() {
   })
 }
 
-void (process.versions.electron ? inElectron() : runner()).catch(async (error: unknown) => {
-  console.error(error)
-  if (process.versions.electron) (await import('electron')).app.exit(1)
-  else process.exitCode = 1
-})
+runTrial(inElectron, runner)

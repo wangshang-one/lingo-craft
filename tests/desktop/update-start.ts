@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import electron from 'electron'
 import { childRun, inTemp, inventory, putFiles, until } from '../update-fixture'
 import { endOwn, ownBelow } from './own-processes'
+import { runProgram } from './program'
 
 // Run after building: npm exec -- tsx tests/desktop/update-start.ts
 // The disposable Electron entry only observes the real app. Startup itself comes from out/.
@@ -86,7 +87,8 @@ for (const api of [fs, fs.promises]) {
 }
 syncBuiltinESMExports()
 
-const seen = { profileWrites: [], locks: [], windows: [] }
+// How the program ended: an end before its last step stays 'early'.
+const seen = { profileWrites: [], locks: [], windows: [], end: 'early' }
 const paths = () => ({ userData: app.getPath('userData'), sessionData: app.getPath('sessionData') })
 const setPath = app.setPath.bind(app)
 app.setPath = (name, folder) => {
@@ -105,12 +107,15 @@ app.requestSingleInstanceLock = (...args) => {
 }
 const save = () => writeFileSync(report, JSON.stringify(seen))
 const exit = app.exit.bind(app)
-app.exit = (code) => { save(); exit(code) }
+app.exit = (code) => { seen.end = 'exit ' + code; save(); exit(code) }
 app.on('will-quit', save)
 app.on('browser-window-created', (_event, window) => {
   window.setPosition(-20000, -20000)
   seen.windows.push(paths())
-  window.webContents.once('did-finish-load', () => setImmediate(() => app.quit()))
+  window.webContents.once('did-finish-load', () => setImmediate(() => {
+    seen.end = 'page loaded'
+    app.quit()
+  }))
 })
 if (control) app.exit(0)
 else require(built)
@@ -125,6 +130,7 @@ interface Observed {
   profileWrites: { name: string; folder: string }[]
   locks: (Paths & { claimed: boolean })[]
   windows: Paths[]
+  end: string
 }
 
 function entryKinds(files: Map<string, string>) {
@@ -151,6 +157,7 @@ async function trial(built: string, flag?: string) {
       })
     const seeded = await inventory(profile)
     async function runProbe(control: boolean): Promise<Observed> {
+      await rm(report, { force: true })
       const env: NodeJS.ProcessEnv = {
         ...process.env,
         APPDATA: roaming,
@@ -207,7 +214,7 @@ async function trial(built: string, flag?: string) {
     const seen = await runProbe(false)
     const expected = { userData: profile, sessionData: profile }
     if (flag) {
-      assert.deepEqual(seen, { profileWrites: [], locks: [], windows: [] }, flag)
+      assert.deepEqual(seen, { profileWrites: [], locks: [], windows: [], end: 'exit 0' }, flag)
       const contents = await inventory(profile)
       assert.deepEqual(
         entryKinds(contents),
@@ -222,6 +229,7 @@ async function trial(built: string, flag?: string) {
         'setup calls outside an installed app make no shortcuts'
       )
     } else {
+      assert.equal(seen.end, 'page loaded')
       assert.deepEqual(
         seen.locks,
         [{ ...expected, claimed: true }],
@@ -251,7 +259,4 @@ async function main() {
   await trial(built)
 }
 
-main().catch((error: unknown) => {
-  console.error(error)
-  process.exitCode = 1
-})
+runProgram(main)

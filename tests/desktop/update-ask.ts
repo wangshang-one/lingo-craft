@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { existsSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { childRun, inTemp, redirect, releasesPath, send, serve, until } from '../update-fixture'
-import { launchDesktop, stageDesktop, trialApp } from './update-desktop-fixture'
+import { launchDesktop, runTrial, stageDesktop, trialApp } from './update-desktop-fixture'
 
 // npm exec -- tsx tests/desktop/update-ask.ts
 async function inElectron() {
@@ -68,6 +69,7 @@ async function inElectron() {
 
   await assert.rejects(ask(settings.refused, new AbortController().signal))
   console.log('B7 Electron ask rejects a refused connection')
+  writeFileSync(settings.completed, '', { flag: 'wx' })
   app.quit()
 }
 
@@ -119,6 +121,7 @@ async function withRefusedPort(run: (address: string) => Promise<void>) {
 async function runner() {
   await inTemp(async (root) => {
     const entry = await stageDesktop(root, 'update-ask.ts', false)
+    const completed = path.join(root, 'completed.txt')
     let probedCookie = false
     let cookieReceived: string | undefined
     await serve(
@@ -140,10 +143,12 @@ async function runner() {
         await withRefusedPort(async (refused) => {
           const child = await launchDesktop(path.join(root, 'electron'), entry, {
             origin: feed.slice(0, -releasesPath.length),
-            refused
+            refused,
+            completed
           })
           try {
             await child.finish('Electron request probe did not end')
+            assert.ok(existsSync(completed), 'Electron ended before the checks: ' + child.output())
             assert.deepEqual(requests, ['/redirect', '/set-cookie', '/probe-cookie', '/stalled'])
             assert.ok(probedCookie)
             assert.equal(cookieReceived, undefined)
@@ -157,8 +162,4 @@ async function runner() {
   })
 }
 
-void (process.versions.electron ? inElectron() : runner()).catch(async (error: unknown) => {
-  console.error(error)
-  if (process.versions.electron) (await import('electron')).app.exit(1)
-  else process.exitCode = 1
-})
+runTrial(inElectron, runner)

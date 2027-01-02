@@ -18,6 +18,7 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import electron from 'electron'
 import { answers, connect, poll, targets } from './preview-client'
+import { runProgram } from './program'
 
 const electronExecutable = electron as unknown as string
 const shortcutName = 'Lingo Craft Preview.lnk'
@@ -743,7 +744,4 @@ app.exit(written ? 0 : 1)
   }
 }
 
-run().catch((error) => {
-  console.error(error)
-  process.exitCode = 1
-})
+runProgram(run)

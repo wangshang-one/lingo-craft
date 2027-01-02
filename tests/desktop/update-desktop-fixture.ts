@@ -5,6 +5,7 @@ import path from 'node:path'
 import electron from 'electron'
 import { childRun, until } from '../update-fixture'
 import { endOwn, ownBelow } from './own-processes'
+import { runProgram } from './program'
 
 export const project = path.resolve(__dirname, '../..')
 
@@ -106,6 +107,18 @@ export async function launchDesktop(
       }
     }
   }
+}
+
+// The same file runs in Node and, started by it, in Electron. A normal end of Electron is 0
+// whatever process.exitCode says, also before the last check, so the runner has to look for what
+// the trial leaves after that.
+export function runTrial(inElectron: () => Promise<void>, runner: () => Promise<void>): void {
+  if (!process.versions.electron) return runProgram(runner)
+  void inElectron().catch((error: unknown) => {
+    console.error(error)
+    const { app } = require('electron') as typeof import('electron')
+    app.exit(1)
+  })
 }
 
 export function trialApp(settings: { profile: string; roaming: string; home: string }) {
