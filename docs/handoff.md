@@ -4,11 +4,11 @@ Updated 2027-01-02. Written anew at each breakpoint; earlier ones are in Git (`g
 
 ## Position
 
-- **Current item:** [`desktop-check-gaps`](roadmap.md#desktop-check-gaps). The exit codes are done; two points remain. It needs no one until the change of Node.
+- **Current item:** [`desktop-check-gaps`](roadmap.md#desktop-check-gaps). The exit codes are done and the two failures seen now and then are explained; what remains stands on the item.
 - **Ready for the release 0.1.2,** which waits for the user's trial with the real Dropbox: [`change-the-folder`](roadmap.md#change-the-folder) and [`restart-to-update`](roadmap.md#restart-to-update). Both are built, checked and pushed; the licenses need nothing ([licenses](licenses/README.md)); the packed program passed the trial in Windows Sandbox ([verification log](development/verification.md)).
 - **After the user's trial:** version 0.1.2 in `package.json`, then `scripts/release.mjs`, which does the trial in the sandbox again for the real version. The sentences of the program go to the user with the release, and with them: voices, the language of the read-aloud and the kind of exercise have to be chosen once more, dictionaries are imported again, and the program asks for a new folder after the update from 0.1.1.
 - **The designs** are [the library folder](architecture/library-folder.md) with [the files](architecture/library-folder-files.md) and [the move](architecture/library-folder-move.md), and [installed and updated](architecture/release.md). A change of `src/main/folder/` is critical, because the move removes a source that may exist only once.
-- **Next step:** the two failures seen now and then (`desktop-check-gaps`, first point). Begin with the third picture of the N2 notes (`tests/desktop/notes-n2-entry.ts`, the paste near the end): run the group `notes-n2` several times and look at `failure.png` of a run that fails. Then Node 24.19.0, which is installed on this computer beside 24.15.0.
+- **Next step:** the two remaining points in one package: the desktop suite refuses a build with two copies of React (`scripts/smoke.ts`), and Node 24.19.0, which is installed on this computer beside 24.15.0, with the command lines for the user's other computer.
 - **Records:** `%LOCALAPPDATA%\agent-records\lingo-craft\change-folder\`, one folder for each package, `restart-to-update\` and `desktop-check-gaps\`.
 
 ## Open

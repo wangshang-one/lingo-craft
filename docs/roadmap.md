@@ -98,7 +98,7 @@ What passed only with fake services or not at all. Each group ends when its resu
 
 - **Purpose.** The full desktop and preview checks are reliable again; `p-release` needs them.
 - **Remaining.**
-  - Two failures seen now and then, cause not found: a blank window at startup with a `useContext` error (the [environment guide](development/environment.md) explains the same message for builds from Git Bash), and the N2 notes scenario that timed out waiting for 3 images.
+  - A build with two copies of React in the page (from Git Bash, the [environment guide](development/environment.md)) is noticed only by a blank window with a `useContext` error, so far on 2026-11-20 and 2026-12-02. The desktop suite should refuse such a build at its start and say why: `exports.useContext = function` stands once in the page's bundle.
   - Node 24.19.0 in place of 24.15.0 (`config/toolchain.json`, README, the environment guide): 24.15.0 sometimes ends with -1073740791 while a program asks a port on which nothing listens, which ended the preview test without output ([verification log](development/verification.md)). The change concerns both computers of the user, so it comes with the steps for the installed program.
 - **Ends when** each of these is explained, done or closed with a reason.
 - **Function:** support.
