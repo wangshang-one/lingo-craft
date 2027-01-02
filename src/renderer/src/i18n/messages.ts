@@ -1631,6 +1631,7 @@ export const messages = {
     'Version {version} is ready. It is used at the next start.',
     'バージョン {version} の準備ができました。次に起動したときから使われます。'
   ],
+  updateRestart: ['重启以更新', 'Restart to Update', '再起動して更新'],
   updateNoAnswer: [
     '未从 GitHub 收到有效响应，请稍后再试。当前版本保持不变。',
     'No usable answer came from GitHub. Try again later. The present version stays.',

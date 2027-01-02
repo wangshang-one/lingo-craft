@@ -13,6 +13,7 @@ $profileFolder = "$env:APPDATA\lingo-craft"
 $work = 'C:\t' # a packed program runs well only from the sandbox's own disk
 $port = 9333
 $lower = '0.0.1'
+$repository = '/wangshang-one/lingo-craft' # of the release before, whose feed is GitHub
 $ways = 0
 . "$PSScriptRoot\tools.ps1"
 . "$PSScriptRoot\fixtures.ps1"
@@ -100,14 +101,15 @@ function Test-Version([string]$wanted, [string]$when) {
 # --- a library
 
 # What the choice of a folder would have left: the record in the profile and the marker in the
-# folder. The program makes the database.
-function Set-Library([string]$root) {
+# folder. The program makes the database. Layout 1 is that of 0.1.1 and before.
+function Set-Library([string]$root, [int]$layout = 2) {
   $script:root = $root
   $script:library = [guid]::NewGuid().ToString()
   $null = New-Item -ItemType Directory -Force "$root\Lingo Craft"
-  Write-Json "$root\Lingo Craft\vault.json" ([ordered]@{ layout = 1; library = $script:library })
-  Write-Json "$profileFolder\folder.json" ([ordered]@{ format = 1; root = $root; library = $script:library })
-  [IO.File]::WriteAllBytes("$root\trial.pdf", (New-TrialPdf))
+  Write-Json "$root\Lingo Craft\vault.json" ([ordered]@{ layout = $layout; library = $script:library })
+  $record = [ordered]@{ format = $layout; root = $root; library = $script:library }
+  if ($layout -eq 2) { $record.former = @() }
+  Write-Json "$profileFolder\folder.json" $record
 }
 
 function New-LibraryContent {
@@ -123,10 +125,62 @@ function Test-Library([string]$when) {
     "trial.whole($madeJson, $wantedJson)") 90
 }
 
-# The database, the note and the recording as files, wherever the program keeps them just now.
-function Get-Kept([string[]]$inventory) {
-  $names = "\\data\\libraries\\$library\\library\.sqlite\|", "\\Lingo Craft\\$library\\notes\\.+\.json\|", "\\recordings\\$($made.recording)[^\\]*\.wav\|"
+# The database, the very note and the very recording as files, in the layout of the release, or in
+# that of 0.1.1 and before.
+function Get-Kept([string[]]$inventory, [int]$layout = 2) {
+  $part = [regex]::Escape("$root\Lingo Craft\")
+  $names = if ($layout -eq 1) {
+    "\\data\\libraries\\$library\\library\.sqlite\|"
+    "^$part$library\\notes\\.*$($made.note).*\.json\|"
+    "^$part.*recordings\\$($made.recording)[^\\]*\.wav\|"
+  } else {
+    "\\data\\vaults\\$library\\library\.sqlite\|"
+    "^${part}notes\\$($made.note)\\[^\\]+\.json\|"
+    "^${part}recordings\\$($made.recording)[^\\]*\.wav\|"
+  }
   @($names | Where-Object { @($inventory -match $_).Count }).Count
+}
+
+# A copy of a library, and later a look whether everything in it is still there. The program only
+# adds to its logs; no other file of a library changes by itself.
+function Save-Library([string]$folder) {
+  $script:saved = $folder
+  if (Test-Path -LiteralPath "$work\before") { Remove-Item -LiteralPath "$work\before" -Recurse -Force }
+  Copy-Item -LiteralPath $folder -Destination "$work\before" -Recurse -Force
+}
+
+function Get-DigestOfStart([byte[]]$bytes, [int]$length) {
+  $sha = [Security.Cryptography.SHA256]::Create()
+  try { [BitConverter]::ToString($sha.ComputeHash($bytes, 0, $length)) } finally { $sha.Dispose() }
+}
+
+# The library of layout 1 has no logs.
+function Test-Saved([string]$when, [bool]$logged = $true) {
+  $files = @(Get-ChildItem -LiteralPath "$work\before" -Recurse -File -Force)
+  # The places of LOG_FOLDERS in src/main/folder/layout.ts; a file of this name elsewhere is no log.
+  $homes = 'settings|(?:notes|images|dictionaries|files)\\index|learning\\(?:words|exercises|reading|speaking)'
+  $log = '^' + [regex]::Escape("$work\before\Lingo Craft\") + "(?:$homes)\\\d{4}-\d{2}\.[0-9a-f-]{36}\.jsonl$"
+  $logs = @($files | Where-Object { $_.FullName -match $log } | ForEach-Object { $_.FullName })
+  $lost = @($files | Where-Object {
+      $now = $script:saved + $_.FullName.Substring("$work\before".Length)
+      if (-not (Test-Path -LiteralPath $now)) { return $true }
+      $was = [IO.File]::ReadAllBytes($_.FullName)
+      $is = [IO.File]::ReadAllBytes($now)
+      if ($is.Length -lt $was.Length -or (Get-DigestOfStart $was $was.Length) -cne (Get-DigestOfStart $is $was.Length)) { return $true }
+      if ($is.Length -eq $was.Length) { return $false }
+      if ($logs -cnotcontains $_.FullName) { return $true }
+      # Only whole entries of the program come behind.
+      $added = [Text.Encoding]::UTF8.GetString($is, $was.Length, $is.Length - $was.Length)
+      if (-not $added.EndsWith("`n")) { return $true }
+      foreach ($entry in $added.Substring(0, $added.Length - 1).Split("`n")) {
+        if (-not $entry.StartsWith('{')) { return $true }
+        try { if (($entry | ConvertFrom-Json).kind -isnot [string]) { return $true } } catch { return $true }
+      }
+      $false
+    } | ForEach-Object { $_.FullName })
+  Check "the files of the library $when" 'each as it was before; a log may have grown, its beginning is the same' (
+    "$($files.Count) files, $($logs.Count) of them logs; gone or changed: $(($lost | Select-Object -First 5) -join ', ')") (
+    $files.Count -gt $logs.Count -and ($logs.Count -gt 0) -eq $logged -and $lost.Count -eq 0)
 }
 
 # --- the whole program
@@ -220,7 +274,11 @@ function Test-Parts([string]$wanted) {
     Complete-Dialog "$work\trial.mdx"
     Test-Page 'the worker of the imported dictionaries' 'an entry of the file from the dialog' 'trial.readDictionary()' 60
   }
-  Test-Page 'a PDF with a font that it does not hold' 'its text, and ink on the page' "trial.pdf('trial.pdf')" 60
+  Step 'a PDF with a font that it does not hold' {
+    $null = Invoke-Page 'trial.askFile()'
+    Complete-Dialog "$work\trial.pdf"
+    Test-Page 'a PDF with a font that it does not hold' 'taken into the library; its text, and ink on the page' "trial.pdf('trial.pdf')" 90
+  }
   Save-Picture "pdf-$way"
   Close-Program 'after its parts were tried'
   Test-Koffi
@@ -292,7 +350,7 @@ function Remove-Program([string]$when) {
     $changed.Count -eq 0 -and (Get-Kept $after) -eq 3)
 }
 
-# --- the two ways
+# --- the three ways
 
 function Test-FirstStart {
   $chosen = Test-Path -LiteralPath "$profileFolder\folder.json"
@@ -462,7 +520,26 @@ function Test-PackageWay {
   Test-Parts $release
   Remove-Program 'after the removal of the updated program'
 
+  Test-RestartButton
   Test-OtherFolder
+}
+
+# The lower version, with the update ready, is told to restart into it.
+function Test-RestartButton {
+  Set-Feed 'none'
+  Install-Program "$work\lower.exe" $lower 'at the installation before the button'
+  Close-Program 'after the installation before the button'
+  Start-Lower 'before the button'
+  Set-Feed 'give'
+  Test-Look 'a look before the button' 'ready' 'version' $release
+  Test-Page 'the button to restart' 'it is in About' 'trial.restartIntoUpdate()'
+  Disconnect-Page
+  Wait-For 'the restart by the button, with the new version' { Test-ProgramOf $release } 90
+  Connect-Page
+  Test-Version $release 'after the restart by the button'
+  Test-Library 'after the restart by the button'
+  Close-Program 'after the restart by the button'
+  Remove-Program 'after the removal behind the button'
 }
 
 # The lower version, with the update ready, is given another data folder.
@@ -473,7 +550,7 @@ function Test-OtherFolder {
   Start-Lower 'after the second installation'
   Set-Feed 'give'
   Test-Look 'a look with a release' 'ready' 'version' $release
-  Test-Page 'the line that a version is ready' "it names $release" "trial.readyLine('$release')"
+  Test-Page 'the dot that a version is ready' "it names $release" "trial.readyDot('$release')"
   Save-Picture 'ready'
   Test-Page 'looking for updates in About' "ready, and it names $release" "trial.lookInAbout('$release')" 90
   Test-Version $lower 'with the update ready'
@@ -481,8 +558,7 @@ function Test-OtherFolder {
   $new = 'C:\data\three'
   $null = New-Item -ItemType Directory -Force $new
   $old = $script:root
-  # The records are logs, which grow with every start.
-  $before = @(Get-Inventory $old | Where-Object { $_ -notmatch '\\records\\' })
+  Save-Library $old
   $null = Invoke-Page 'trial.askFolder()' 60
   Complete-Dialog $new
   $offer = Invoke-Page "trial.startInFolder($(ConvertTo-Json $new))" 60
@@ -502,13 +578,111 @@ function Test-OtherFolder {
   }
   Close-Program 'at the end' # an open database cannot be read below
   Step 'the data folder of before' {
-    $after = @(Get-Inventory $old, "$profileFolder\data")
-    $changed = @($before | Where-Object { $after -notcontains $_ })
-    Check 'the data folder of before' 'every file in it but the logs as it was; database, note and recording there' "$($before.Count) files, gone or changed: $($changed -join ', ')" (
-      $changed.Count -eq 0 -and (Get-Kept $after) -eq 3)
+    $there = Get-Kept @(Get-Inventory $old, "$profileFolder\data")
+    Check 'the data folder of before' 'its database, the note and the recording' "$there of 3" ($there -eq 3)
+    Test-Saved 'of before'
   }
   $processes = @(Get-Remaining)
   Check 'processes at the end' 'no Lingo Craft and no Update' ($processes.Name -join ', ') ($processes.Count -eq 0)
+}
+
+function Test-Unchanged([string]$when, [string[]]$before, [string[]]$folders) {
+  $after = @(Get-Inventory $folders)
+  $changed = @($before | Where-Object { $after -cnotcontains $_ }) + @($after | Where-Object { $before -cnotcontains $_ })
+  Check "the library of the release before $when" 'every file of it as it was, and no other one' (
+    "$($before.Count) files, gone, changed or new: $(($changed | Select-Object -First 5) -join ', ')") (
+    $before.Count -gt 0 -and $changed.Count -eq 0)
+}
+
+# The newest release that is public, as it lies on GitHub, updates to this one. It asks GitHub over
+# https, where the server of the trial answers here.
+function Test-PreviousWay {
+  if (Test-Path -LiteralPath $profileFolder) { Move-Item -LiteralPath $profileFolder "$work\profile-two" }
+  Get-Program | Stop-Process -Force -ErrorAction SilentlyContinue
+  if (Test-Path -LiteralPath $program) { Remove-Item -LiteralPath $program -Recurse -Force }
+  Set-Feed 'none'
+  Install-Program "$work\previous.exe" $previous 'at the installation of the release before'
+  Test-FirstStart
+  Close-Program 'after the first start'
+
+  $older = [version]$previous -le [version]'0.1.1' # its library has the layout of before
+  Set-Library 'C:\data\four' $(if ($older) { 1 } else { 2 })
+  Start-Program 'Desktop'
+  Test-Version $previous 'before the update'
+  New-LibraryContent
+  Close-Program 'after making a library' # now everything is written, and no update has been offered yet
+  Save-Library $script:root
+
+  Start-Program 'Desktop' "--no-proxy-server --ignore-certificate-errors --host-resolver-rules=`"MAP github.com 127.0.0.1:47832`""
+  Test-Library 'of the release before'
+  $asked = @(Get-Content -LiteralPath "$work\feed\requests.txt").Count
+  Set-Feed 'give'
+  Test-Look 'a look of the release before' 'ready' 'version' $release
+  # The server of the lower version gives now too, and its package must not be the way.
+  $packages = @(Get-Content -LiteralPath "$work\feed\requests.txt" | Select-Object -Skip $asked |
+      Where-Object { $_ -like '*.zip' })
+  Check 'where the release before found the package' "https, $repository" ($packages -join ', ') (
+    $packages.Count -eq 1 -and $packages[0].Contains(" https $repository/releases/download/v$release/"))
+  Test-Library 'of the release before, with the update ready'
+  Close-Program 'with the update ready'
+  $kept = "$script:root\Lingo Craft", "$profileFolder\data\$(if ($older) { 'libraries' } else { 'vaults' })"
+  $before = @(Get-Inventory $kept)
+  $there = Get-Kept $before $(if ($older) { 1 } else { 2 })
+  Check 'the library of the release before as files' 'its database, the note and the recording' "$there of 3" ($there -eq 3)
+  Test-Saved 'after the download of the update' (-not $older)
+
+  Start-Program 'Desktop'
+  Test-Version $release 'after the update from the release before'
+  Test-Shortcuts 'after the update from the release before'
+  if ($older) {
+    Test-Unchanged 'after the start of the release' $before $kept
+    Test-OlderLibrary $before $kept
+  } else {
+    Test-Library 'after the update from the release before'
+  }
+  Close-Program 'after the update from the release before'
+  Step 'cleaning up the release before' {
+    $there = @(Get-ChildItem -LiteralPath $program -Directory -Force | ForEach-Object { $_.Name } |
+        Where-Object { $_ -like 'app-*' -or $_ -eq 'update' })
+    Check 'cleaning up the release before' "app-$release alone, no update" ($there -join ', ') (
+      $there.Count -eq 1 -and $there[0] -ceq "app-$release")
+  }
+  Remove-Program 'after the removal of the release that came from the one before'
+  Test-Saved 'at the end' (-not $older)
+  if ($older) { Test-Unchanged 'at the end' $before $kept }
+}
+
+# The new version neither reads nor changes a library of the layout before, and asks for a folder
+# (docs/architecture/library-folder.md, decision 11).
+function Test-OlderLibrary([string[]]$before, [string[]]$kept) {
+  $old = $script:root
+  Step 'the folder after the update from the release before' {
+    $now = Invoke-Page 'window.folder.status()'
+    Check 'the folder after the update from the release before' 'none is chosen' "$($now.root) $($now.library)" (
+      $null -eq $now.root -and $null -eq $now.library)
+  }
+  Save-Picture 'asks-for-a-folder'
+  $null = Invoke-Page 'trial.askFirstFolder()'
+  Complete-Dialog $old
+  Test-Page 'choosing the folder of the release before' 'refused as an older one' "trial.refusedFolder($(ConvertTo-Json $old))" 60
+  Test-Unchanged 'after it was refused' $before $kept
+
+  $new = 'C:\data\five'
+  $null = New-Item -ItemType Directory -Force $new
+  $null = Invoke-Page 'trial.askFirstFolder()'
+  Complete-Dialog $new
+  $was = (Get-MainWindow).Id
+  $offer = Invoke-Page "trial.startInFolder($(ConvertTo-Json $new))" 60
+  Check 'the choice of a new folder' "a new library in $new" $offer.said (Test-True $offer.holds)
+  if (-not (Test-True $offer.holds)) { throw 'The page did not offer the folder, so the program does not restart' }
+  Disconnect-Page
+  Wait-For 'the restart after the choice' { $open = Get-MainWindow; $open -and $open.Id -ne $was } 90
+  Connect-Page
+  Test-Version $release 'after the choice of a folder'
+  $script:root = $new
+  $script:library = ([IO.File]::ReadAllText("$new\Lingo Craft\vault.json") | ConvertFrom-Json).library
+  New-LibraryContent
+  Test-Library 'made after the update from the release before'
 }
 
 # --- the trial
@@ -532,21 +706,28 @@ function Copy-Files {
   $null = New-Item -ItemType Directory -Force "$work\feed"
   $given = @(Get-ChildItem 'C:\in\release\Lingo-Craft-Setup-*.exe')
   $lowerGiven = @(Get-ChildItem 'C:\in\lower\*.exe')
-  if ($given.Count -ne 1 -or $lowerGiven.Count -ne 1) { throw 'There must be one setup of the release and one of the lower version' }
+  $previousGiven = @(Get-ChildItem 'C:\in\previous\Lingo-Craft-Setup-*.exe')
+  if ($given.Count -ne 1 -or $lowerGiven.Count -ne 1 -or $previousGiven.Count -ne 1) {
+    throw 'There must be one setup each of the release, of the lower version and of the release before'
+  }
   if ($lowerGiven[0].Name -cne "Lingo-Craft-Setup-$lower.exe") { throw "The setup $($lowerGiven[0].Name) is not of the lower version $lower" }
   $script:release = $given[0].BaseName.Substring('Lingo-Craft-Setup-'.Length)
+  $script:previous = $previousGiven[0].BaseName.Substring('Lingo-Craft-Setup-'.Length)
   $package = "$work\feed\Lingo-Craft-$release.zip"
   Copy-Item -LiteralPath $given[0].FullName "$work\setup.exe"
   Copy-Item -LiteralPath $lowerGiven[0].FullName "$work\lower.exe"
+  Copy-Item -LiteralPath $previousGiven[0].FullName "$work\previous.exe"
   Copy-Item -LiteralPath "C:\in\release\Lingo-Craft-$release.zip" $package
   Copy-Item -LiteralPath 'C:\in\release\latest.json' "$work\feed\latest.json"
   # Of the very files that are tried from here on.
   $script:tried = [ordered]@{
-    version = $release
-    setup   = Get-Digest "$work\setup.exe"
-    package = Get-Digest $package
-    list    = Get-Digest "$work\feed\latest.json"
+    version  = $release
+    setup    = Get-Digest "$work\setup.exe"
+    package  = Get-Digest $package
+    list     = Get-Digest "$work\feed\latest.json"
+    previous = Get-Digest "$work\previous.exe"
   }
+  [IO.File]::WriteAllBytes("$work\trial.pdf", (New-TrialPdf))
   [IO.File]::WriteAllBytes("$work\trial.mdx", (New-TrialDictionary))
   [IO.File]::WriteAllBytes("$work\feed\JMdict_e.gz", (New-TrialPack))
 }
@@ -554,7 +735,7 @@ function Copy-Files {
 function Start-Feed {
   Set-Feed 'none'
   $script:feed = Start-Process powershell.exe -PassThru -WindowStyle Hidden -RedirectStandardError "$work\feed\error.txt" -ArgumentList (
-    "-NoProfile -ExecutionPolicy Bypass -File $PSScriptRoot\feed.ps1 -Folder $work\feed -Version $release")
+    "-NoProfile -ExecutionPolicy Bypass -File $PSScriptRoot\feed.ps1 -Folder $work\feed -Version $release -Repository $repository")
   Wait-For 'the server of the trial' {
     if ($script:feed.HasExited) { throw "The server of the trial has ended: $([IO.File]::ReadAllText("$work\feed\error.txt"))" }
     Test-Path -LiteralPath "$work\feed\ready.txt"
@@ -583,16 +764,17 @@ function Copy-Logs {
 try {
   Test-Sandbox
   Copy-Files
-  Say "Lingo Craft $release, the lower version $lower"
+  Say "Lingo Craft $release, the lower version $lower, the release before $previous"
   Start-Feed
   Invoke-Way 'setup' { Test-SetupWay }
   Invoke-Way 'package' { Test-PackageWay }
+  Invoke-Way 'previous' { Test-PreviousWay }
 } catch {
   Check 'the trial' 'it goes on to its end' (Get-Problem $_) $false
 } finally {
   if ($script:feed -and -not $script:feed.HasExited) { $script:feed.Kill() }
   Copy-Logs
 }
-Say "$checks lines, $failures of them FAIL, $ways of 2 ways gone to their end"
-if ($failures -eq 0 -and $ways -eq 2) { Write-Json 'C:\out\passed.json' $script:tried }
+Say "$checks lines, $failures of them FAIL, $ways of 3 ways gone to their end"
+if ($failures -eq 0 -and $ways -eq 3) { Write-Json 'C:\out\passed.json' $script:tried }
 [IO.File]::WriteAllText('C:\out\ended.txt', 'ended')

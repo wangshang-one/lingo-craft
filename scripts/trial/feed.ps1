@@ -1,6 +1,7 @@
 # The server of the trial, a process of its own inside Windows Sandbox, on 127.0.0.1 alone:
 # - http, -Port: the releases of the lower version, answering as GitHub does;
-# - https, -SecurePort: the official address of JMdict (the program is told to find it here).
+# - https, -SecurePort: the official address of JMdict, and GitHub for the release before, whose feed
+#   is there (the program is told to find both here).
 # It listens with TcpListener: HttpListener asks Windows for rights to an address, and has no https
 # without them.
 # <Folder>\mode.txt says what the releases are: none (there is no release), give, or hold (half of
@@ -8,6 +9,7 @@
 param(
   [Parameter(Mandatory = $true)][string]$Folder,
   [Parameter(Mandatory = $true)][string]$Version,
+  [Parameter(Mandatory = $true)][string]$Repository,
   [int]$Port = 47831,
   [int]$SecurePort = 47832
 )
@@ -69,15 +71,18 @@ function Send-File($stream, [string]$file, [bool]$mayHold) {
 
 function Send-Answer($stream, [string]$path, [bool]$secure) {
   $now = Get-Mode
-  Add-Content -LiteralPath "$Folder\requests.txt" -Value "$(Get-Date -Format HH:mm:ss.fff) $now $path"
-  $own = "$releases/download/v$Version"
+  $way = if ($secure) { 'https' } else { 'http' }
+  Add-Content -LiteralPath "$Folder\requests.txt" -Value "$(Get-Date -Format HH:mm:ss.fff) $now $way $path"
+  $place = if ($secure) { "$Repository$releases" } else { $releases }
+  $site = if ($secure) { 'https://github.com' } else { "http://127.0.0.1:$Port" }
+  $own = "$place/download/v$Version"
   # The names of a release are exact on GitHub, so another case finds nothing here either.
   if ($secure -and $path -ceq '/pub/Nihongo/JMdict_e.gz') {
     Send-File $stream "$Folder\JMdict_e.gz" $false
-  } elseif ($secure -or $now -eq 'none') {
+  } elseif ($now -eq 'none') {
     Send-Head $stream '404 Not Found' 0
-  } elseif ($path -ceq "$releases/latest/download/latest.json") {
-    Send-Head $stream '302 Found' 0 "Location: http://127.0.0.1:$Port$own/latest.json`r`n"
+  } elseif ($path -ceq "$place/latest/download/latest.json") {
+    Send-Head $stream '302 Found' 0 "Location: $site$own/latest.json`r`n"
   } elseif ($path -ceq "$own/latest.json") {
     Send-File $stream "$Folder\latest.json" $false
   } elseif ($path -ceq "$own/$package") {

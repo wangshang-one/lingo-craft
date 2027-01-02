@@ -4,8 +4,9 @@
 #   pwsh -NoProfile -File scripts/trial/host.ps1 -Folder <folder>
 #
 # <folder>\in\release holds the setup, the package and latest.json of the release, <folder>\in\lower
-# Lingo-Craft-Setup-0.0.1.exe, whose feed is http://127.0.0.1:47831/releases. This script puts its own
-# neighbours into <folder>\in, makes <folder>\out and ends with 0 only when both ways have passed
+# Lingo-Craft-Setup-0.0.1.exe, whose feed is http://127.0.0.1:47831/releases, and
+# <folder>\in\previous the setup of the newest public release. This script puts its own
+# neighbours into <folder>\in, makes <folder>\out and ends with 0 only when all three ways have passed
 # for these very files. It starts nothing of <folder>\in on this computer, copies nothing of it, and
 # writes only in <folder>.
 param(
@@ -49,12 +50,18 @@ function Get-Release {
   $list = Get-OnlyFile $place '^latest\.json$'
   $lower = Get-OnlyFile (Join-Path $Folder 'in\lower') '(?i)\.exe$'
   if ($lower.Name -cne 'Lingo-Craft-Setup-0.0.1.exe') { throw "The setup $($lower.Name) is not that of the lower version 0.0.1" }
+  $previous = Get-OnlyFile (Join-Path $Folder 'in\previous') '(?i)\.exe$'
+  $named = [regex]::Match($previous.Name, "^Lingo-Craft-Setup-$number\.exe$")
+  if (-not $named.Success -or [version]$named.Groups[1].Value -ge [version]$version) {
+    throw "The setup $($previous.Name) is not that of a release before $version"
+  }
   $said = Read-JsonObject $list.FullName
   $release = [ordered]@{
-    version = $version
-    setup   = Get-Digest $setup.FullName
-    package = Get-Digest $package.FullName
-    list    = Get-Digest $list.FullName
+    version  = $version
+    setup    = Get-Digest $setup.FullName
+    package  = Get-Digest $package.FullName
+    list     = Get-Digest $list.FullName
+    previous = Get-Digest $previous.FullName
   }
   if ($package.Name -cne "Lingo-Craft-$version.zip") { throw "The package $($package.Name) is not of version $version" }
   if ((Get-Value $said 'version' ([string])) -cne $version -or

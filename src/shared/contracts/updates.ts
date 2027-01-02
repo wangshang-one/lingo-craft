@@ -13,6 +13,7 @@ export interface UpdatesState {
 export interface UpdatesApi {
   state(): Promise<UpdatesState>
   look(): Promise<LookAnswer> // of the user: the answer is told, whatever it is
+  restart(): Promise<void> // into the version that is ready; asked to save first, as at every closing
   onReady(listener: () => void): () => void // `ready` has changed
   open(what: 'source' | 'notices'): Promise<void> // two fixed places, never one that the page names
 }
@@ -20,6 +21,7 @@ export interface UpdatesApi {
 export const updatesChannels = {
   state: 'updates:state',
   look: 'updates:look',
+  restart: 'updates:restart',
   ready: 'updates:ready',
   open: 'updates:open'
 } as const

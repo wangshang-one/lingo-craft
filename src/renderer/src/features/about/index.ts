@@ -1,3 +1,3 @@
 export { AboutPage } from './AboutPage'
-export { UpdateReady } from './UpdateReady'
+export { UpdateDot, useUpdateWords } from './UpdateDot'
 export { UpdatesProvider } from './UpdatesProvider'

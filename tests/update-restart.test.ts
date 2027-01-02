@@ -5,11 +5,12 @@ import { test } from 'node:test'
 import { restartWith } from '../src/main/update/restart'
 import { executable, installedIn, inTemp, running } from './update-fixture'
 
-for (const layout of ['installed', 'no Update.exe', 'development'] as const) {
+for (const layout of ['installed', 'no Update.exe', 'no starter', 'development'] as const) {
   test('U2 folder restart chooses the executable for ' + layout, () =>
     inTemp(async (root) => {
       const program = await installedIn(root)
       if (layout === 'no Update.exe') await unlink(path.join(program, 'Update.exe'))
+      if (layout === 'no starter') await unlink(path.join(program, executable))
       const file =
         layout === 'development'
           ? process.execPath

@@ -19,14 +19,28 @@ const answers = {
 
 function LookForUpdates(): React.JSX.Element {
   const { t } = useI18n()
-  const { said, look } = useUpdates()
-  const code = said?.kind === 'failed' ? said.reason : said?.kind
-  const version = said?.kind === 'ready' ? said.version : ''
+  const { state, said, look } = useUpdates()
+  const ready = state?.ready ?? ''
+  // Without a question of the user, only that a version waits.
+  const code = said?.kind === 'failed' ? said.reason : (said?.kind ?? (ready ? 'ready' : undefined))
+  const version = said?.kind === 'ready' ? said.version : ready
   return (
     <div className="space-y-2">
-      <Button data-update-look disabled={code === 'looking'} onClick={look}>
-        {t('updateLook')}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        {ready && (
+          <Button data-update-restart onClick={() => void window.updates.restart()}>
+            {t('updateRestart')}
+          </Button>
+        )}
+        <Button
+          variant={ready ? 'outline' : 'default'}
+          data-update-look
+          disabled={code === 'looking'}
+          onClick={look}
+        >
+          {t('updateLook')}
+        </Button>
+      </div>
       <p role="status" data-update-answer={code ?? ''}>
         {code && t(answers[code], { version })}
       </p>

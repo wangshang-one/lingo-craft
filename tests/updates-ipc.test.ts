@@ -49,6 +49,7 @@ async function bridge(changes: Partial<UpdatesHost> = {}) {
       return answer
     },
     ready: () => ready,
+    restart: () => void done.push('restart'),
     watch(listener) {
       listeners.add(listener)
       return () => void listeners.delete(listener)
@@ -84,12 +85,14 @@ async function bridge(changes: Partial<UpdatesHost> = {}) {
 const calls: [string, ...unknown[]][] = [
   [updatesChannels.state],
   [updatesChannels.look],
+  [updatesChannels.restart],
   [updatesChannels.open, 'source'],
   [updatesChannels.open, 'notices']
 ]
 
 test('only the main frame of the window is answered', async () => {
-  const { call, page, contents, frame, done, closeWindow } = await bridge()
+  const { call, page, contents, frame, done, closeWindow, tell } = await bridge()
+  tell('1.10.0') // so that a restart is refused for its caller alone
   for (const [channel, ...args] of calls) {
     await assert.rejects(call(channel, { sender: contents, senderFrame: {} }, ...args), channel)
     await assert.rejects(call(channel, { sender: contents, senderFrame: null }, ...args), channel)
@@ -118,6 +121,15 @@ test('the page gets the version, whether it is installed, what is ready, and the
     installed: false,
     ready: null
   })
+})
+
+test('a restart is made only into a version that is ready', async () => {
+  const { call, page, tell, done } = await bridge()
+  await assert.rejects(call(updatesChannels.restart, page))
+  assert.deepEqual(done, [])
+  tell('1.10.0')
+  await call(updatesChannels.restart, page)
+  assert.deepEqual(done, ['restart'])
 })
 
 test('open takes the two words alone', async () => {

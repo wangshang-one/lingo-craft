@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { existsSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdir, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { BrowserWindow, IpcMain } from 'electron'
 import { updatesChannels } from '../../src/shared/contracts/updates'
 import {
+  ask,
   githubRelease,
   installedIn,
   inTemp,
@@ -29,7 +31,11 @@ import { launchDesktop, project, stageDesktop, trialApp } from './update-desktop
 const REPOSITORY = 'https://github.com/wangshang-one/lingo-craft'
 const LOCALES = ['zh-CN', 'en', 'ja'] as const
 type Locale = (typeof LOCALES)[number]
-const MODES = ['preview', 'asked', 'by-itself', 'ready-before'] as const
+const RESTARTS = ['restart', 'end-instead', 'end-late', 'keep-editing'] as const
+const MODES = ['preview', 'asked', 'by-itself', ...RESTARTS] as const
+const isRestart = (mode: string) => RESTARTS.some((one) => one === mode)
+const BODY = '[data-note-editor] .ProseMirror'
+const TYPED = 'typed just before the restart'
 interface Settings {
   mode: (typeof MODES)[number]
   profile: string
@@ -43,7 +49,11 @@ interface Settings {
 }
 
 const FOOT = '[data-slot=sidebar-footer]'
-const LINE = FOOT + ' [data-update-ready][role=status]'
+const DOT = '[data-update-dot]'
+const ABOUT_DOT = '[data-settings-about] ' + DOT
+const SETTINGS = '[data-settings-navigation]'
+const SETTINGS_DOT = SETTINGS + ' ' + DOT
+const RESTART = '[data-update-restart]'
 const LOOK = '[data-update-look]'
 const ANSWER = '[data-update-answer][role=status]'
 const UNUSED = ['not-installed', 'no-answer', 'not-ours', 'damaged', 'disk']
@@ -78,7 +88,8 @@ const WORDS: Record<Locale, Record<string, RegExp>> = {
     disk: /剩余空间/,
     stays: /当前版本保持不变/,
     preview: /开发预览.*更新/,
-    close: /请先关闭 Lingo Craft/
+    close: /请先关闭 Lingo Craft/,
+    restart: /^重启以更新$/
   },
   en: {
     looking: /Looking for updates/,
@@ -91,7 +102,8 @@ const WORDS: Record<Locale, Record<string, RegExp>> = {
     disk: /free space/,
     stays: /present version stays/,
     preview: /preview.*no updates/,
-    close: /Close Lingo Craft before/
+    close: /Close Lingo Craft before/,
+    restart: /^Restart to Update$/
   },
   ja: {
     looking: /更新を確認しています/,
@@ -104,7 +116,8 @@ const WORDS: Record<Locale, Record<string, RegExp>> = {
     disk: /空き容量/,
     stays: /今のバージョンはそのまま/,
     preview: /開発プレビュー.*更新/,
-    close: /Lingo Craft を閉じて/
+    close: /Lingo Craft を閉じて/,
+    restart: /^再起動して更新$/
   }
 }
 
@@ -202,7 +215,8 @@ async function preview(page: PageUnderTest, settings: Settings, opened: string[]
     assert.match(await page.text('[data-about-page]'), WORDS[locale].preview)
     assert.equal(await page.has(LOOK), false, 'the preview has no button')
     assert.equal(await page.has(ANSWER), false)
-    assert.equal(await page.has(FOOT), false)
+    assert.equal(await page.has(DOT), false)
+    assert.equal(await page.has(RESTART), false)
     await page.picture(path.join(settings.pictures, `preview-${locale}.png`))
   }
   await openPlaces(page, opened, [REPOSITORY, path.join(settings.project, 'docs', 'licenses')])
@@ -275,6 +289,7 @@ async function callFails(page: PageUnderTest, ipcMain: IpcMain, locale: Locale) 
   })
   await page.press(LOOK)
   await tells(page, locale, 'no-answer')
+  assert.equal(await page.has(RESTART), true, 'the version that is ready stays so')
 }
 
 // Something else has the name of the folder in which a look writes.
@@ -303,15 +318,18 @@ async function asked(page: PageUnderTest, settings: Settings, opened: string[]) 
       await look(page, settings, locale, scenario)
     await notInstalled(page, settings, locale)
     await withoutPlace(settings.program, () => look(page, settings, locale, 'disk'))
-    assert.equal(await page.has(FOOT), false, 'no line while no version is ready')
+    assert.equal(await page.has(DOT), false, 'no dot while no version is ready')
+    assert.equal(await page.has(FOOT), false, 'nor a line at the foot of the sidebar')
+    assert.equal(await page.has(RESTART), false, 'nor a button')
   }
   await leftDuringLook(page, settings, 'ja')
   for (const locale of LOCALES) {
     await page.language(locale)
     await page.about()
     await look(page, settings, locale, 'ready')
-    await page.holds(`!!${q(LINE)}`)
-    assert.equal(await page.text(LINE), await page.text(ANSWER))
+    await page.holds(`!!${q(ABOUT_DOT)}`)
+    assert.equal(await page.text(DOT), await page.text(ANSWER))
+    assert.match(await page.text(RESTART), WORDS[locale].restart)
   }
   assert.deepEqual(await page.js('window.updates.state()'), {
     version: running,
@@ -338,62 +356,155 @@ const PAGES = [
   '[data-settings-about]'
 ]
 
-async function narrowSidebar(page: PageUnderTest, window: BrowserWindow, locale: Locale) {
+const seen = (page: PageUnderTest, selector: string) =>
+  page.js(`${q(selector)}?.checkVisibility() === true`)
+
+// Where the entry About is not seen, the dot is on Settings; never on both.
+async function dotOnSettings(
+  page: PageUnderTest,
+  window: BrowserWindow,
+  settings: Settings,
+  locale: Locale,
+  theme: string
+) {
+  await page.press(SETTINGS)
+  await page.holds(`!!${q(SETTINGS_DOT)}`)
+  assert.equal(await seen(page, ABOUT_DOT), false, 'Settings is closed')
+  assert.match(await page.js(`${q(SETTINGS)}.title`), WORDS[locale].ready)
+  await page.picture(path.join(settings.pictures, `closed-${locale}-${theme}.png`))
+  await page.press(SETTINGS)
+  await page.holds(`!${q(SETTINGS_DOT)}`)
+  assert.equal(await seen(page, ABOUT_DOT), true)
+
   await page.sidebar('collapsed')
-  const words = await page.text(LINE)
-  assert.match(words, WORDS[locale].ready)
-  const seen = await page.js(`(() => {
-    const line = ${q(LINE)}
-    const box = line.getBoundingClientRect()
+  assert.equal(await seen(page, ABOUT_DOT), false, 'the sidebar is narrow')
+  const place = await page.js(`(() => {
+    const dot = ${q(SETTINGS_DOT)}.getBoundingClientRect()
+    const button = ${q(SETTINGS)}.getBoundingClientRect()
     return {
-      icon: line.querySelector('svg').getBoundingClientRect().width,
-      words: line.querySelector('span').getBoundingClientRect().width,
-      right: box.right,
-      sidebar: ${q('[data-slot=sidebar-container]')}.getBoundingClientRect().right,
-      x: Math.round(box.x + box.width / 2),
-      y: Math.round(box.y + box.height / 2)
+      size: [dot.width, dot.height],
+      inside: dot.left >= button.left && dot.right <= button.right && dot.top >= button.top && dot.bottom <= button.bottom,
+      x: Math.round(button.x + button.width / 2),
+      y: Math.round(button.y + button.height / 2)
     }
   })()`)
-  assert.equal(seen.icon, 16)
-  assert.ok(seen.words <= 1 && seen.right <= seen.sidebar, JSON.stringify(seen))
-  for (const x of [seen.x - 1, seen.x])
-    window.webContents.sendInputEvent({ type: 'mouseMove', x, y: seen.y })
+  assert.deepEqual([place.size, place.inside], [[8, 8], true], JSON.stringify(place))
+  for (const x of [place.x - 1, place.x])
+    window.webContents.sendInputEvent({ type: 'mouseMove', x, y: place.y })
   await page.holds(
-    `document.getElementById(${q(LINE)}.getAttribute('aria-describedby'))?.textContent === ${JSON.stringify(words)}`
+    `${WORDS[locale].ready}.test(document.getElementById(${q(SETTINGS)}.getAttribute('aria-describedby'))?.textContent)`
   )
+  await page.picture(path.join(settings.pictures, `narrow-${locale}-${theme}.png`))
+  window.webContents.sendInputEvent({ type: 'mouseMove', x: 600, y: 400 })
+  await page.sidebar('expanded')
+  assert.equal(await page.has(SETTINGS_DOT), false)
 }
 
 async function byItself(page: PageUnderTest, settings: Settings, window: BrowserWindow) {
-  assert.equal(await page.has(FOOT), false, 'no line while the look of the start goes on')
+  assert.equal(await page.has(DOT), false, 'no dot while the look of the start goes on')
   await answerWith(settings, 'ready')
-  await page.holds(`!!${q(LINE)}`)
+  await page.holds(`!!${q(ABOUT_DOT)}`)
   for (const selector of PAGES) {
     await page.press(selector)
-    assert.equal(await page.js(`${q(LINE)}?.checkVisibility()`), true, selector)
-    assert.ok((await page.text(LINE)).includes(newest), selector)
+    assert.equal(await page.has(FOOT), false, 'nothing at the foot of the sidebar')
+    assert.equal(await seen(page, ABOUT_DOT), true, selector)
+    assert.ok((await page.text(ABOUT_DOT)).includes(newest), selector)
   }
-  assert.equal(await page.has(FOOT + ' button'), false)
-  assert.equal(await page.text(ANSWER), '', 'the page answers only who has asked')
   for (const locale of LOCALES)
     for (const theme of ['light', 'dark'] as const) {
       await page.language(locale)
       await page.theme(theme)
       await page.about()
-      assert.match(await page.text(LINE), WORDS[locale].ready)
+      await tells(page, locale, 'ready')
+      assert.match(await page.text(RESTART), WORDS[locale].restart)
+      assert.match(await page.js(`${q('[data-settings-about]')}.title`), WORDS[locale].ready)
       await page.picture(path.join(settings.pictures, `about-${locale}-${theme}.png`))
-      await narrowSidebar(page, window, locale)
-      await page.picture(path.join(settings.pictures, `narrow-${locale}-${theme}.png`))
-      window.webContents.sendInputEvent({ type: 'mouseMove', x: 600, y: 400 })
-      await page.sidebar('expanded')
+      await dotOnSettings(page, window, settings, locale, theme)
     }
 }
 
-// Unpacked before this start, and the look of the start finds nothing.
-async function readyBefore(page: PageUnderTest) {
-  await page.holds(`!!${q(LINE)}`)
-  assert.ok((await page.text(LINE)).includes(newest))
-  await page.about()
-  assert.equal(await page.text(ANSWER), '')
+async function newNote(page: PageUnderTest): Promise<string> {
+  const { libraryId } = await page.js('window.notes.status()')
+  const content = [{ type: 'text', text: 'Before. ' }]
+  const paragraph = { type: 'paragraph', attrs: { blockId: randomUUID() }, content }
+  const bodyJson = JSON.stringify({
+    schemaVersion: 1,
+    document: { type: 'doc', content: [paragraph] }
+  })
+  const request = {
+    contractVersion: 1,
+    libraryId,
+    requestId: randomUUID(),
+    useCase: 'notes.create',
+    useCaseVersion: 1,
+    input: { contractVersion: 1, libraryId, title: 'Restart', bodyJson }
+  }
+  const saved = await page.js(`window.notes.save(${JSON.stringify(request)})`)
+  assert.equal(saved.kind, 'committed', JSON.stringify(saved))
+  return saved.noteId
+}
+
+// The database refuses what is typed, and the user answers that the editing goes on.
+async function keepEditing(settings: Settings) {
+  const { dialog } = await import('electron')
+  const database = (sql: string) => {
+    const { library } = JSON.parse(readFileSync(path.join(settings.profile, 'folder.json'), 'utf8'))
+    const db = new DatabaseSync(
+      path.join(settings.profile, 'data', 'vaults', library, 'library.sqlite'),
+      { timeout: 2000 }
+    )
+    db.exec(sql)
+    db.close()
+  }
+  database(`CREATE TRIGGER test_note BEFORE UPDATE OF body_json ON notes
+    WHEN instr(NEW.body_json, '${TYPED}') > 0 BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+  const keep = {
+    asked: [] as string[],
+    answered: false,
+    allow: () => database('DROP TRIGGER test_note')
+  }
+  dialog.showMessageBox = (async (...args: unknown[]) => {
+    keep.asked.push((args.at(-1) as { message: string }).message)
+    setImmediate(() => (keep.answered = true))
+    return { response: 0, checkboxChecked: false }
+  }) as typeof dialog.showMessageBox
+  return keep
+}
+
+// Unpacked before this start, and the look of the start finds nothing. The restart is the usual
+// closing, which has the pages save first.
+async function restart(page: PageUnderTest, settings: Settings, window: BrowserWindow) {
+  await page.holds(`!!${q(ABOUT_DOT)}`)
+  assert.ok((await page.text(ABOUT_DOT)).includes(newest))
+  if (settings.mode === 'end-late') {
+    // The request of this look is ended after everything is saved, in the last steps.
+    await page.language('en')
+    await page.about()
+    await beginLook(page, settings, 'en')
+    return page.press(RESTART)
+  }
+  const note = await newNote(page)
+  const keep = settings.mode === 'keep-editing' && (await keepEditing(settings))
+  await page.press('[data-notes-navigation]')
+  await page.holds(`!!${q(`[data-note-id="${note}"]`)}`)
+  await page.press(`[data-note-id="${note}"]`)
+  await page.holds(`!!${q(BODY)}`)
+  await page.js(`${q(BODY)}.focus()`)
+  await window.webContents.insertText(TYPED)
+  const typed = `${q(BODY)}?.textContent.includes(${JSON.stringify(TYPED)})`
+  await page.holds(typed)
+  if (settings.mode === 'end-instead') {
+    await page.about()
+    return page.press(RESTART)
+  }
+  // What the button calls: on the way to it the page would save, and here the closing has to.
+  await page.js('window.updates.restart()')
+  if (!keep) return
+  await until('nobody was asked', () => keep.asked.length > 0)
+  await until('the question is not answered', () => keep.answered)
+  await page.holds(typed)
+  keep.allow()
+  window.close() // the restart is forgotten: this is the end
 }
 
 async function inElectron() {
@@ -412,11 +523,30 @@ async function inElectron() {
   }
   assert.ok(claimSingleInstance())
   await app.whenReady()
+  // Written at once: Electron tells its end before the last step of a closing.
+  const step = (name: string) => appendFileSync(settings.completed, name + '\n')
+  let saving = false
   const window = await startDesktop({
     show: false,
     programFolders: [settings.program],
-    update: settings.mode === 'preview' ? null : partsFor(settings.program, settings.feed),
-    openExternal: async (address) => void opened.push(address)
+    update:
+      settings.mode === 'preview'
+        ? null
+        : {
+            ...partsFor(settings.program, settings.feed),
+            ask(address, signal) {
+              // The updater is stopped in the last steps, when everything is saved.
+              if (settings.mode === 'end-late')
+                signal.addEventListener('abort', () => {
+                  if (!saving) return
+                  step('close late')
+                  app.quit()
+                })
+              return ask(address, signal)
+            }
+          },
+    openExternal: async (address) => void opened.push(address),
+    relaunch: () => step('relaunch')
   })
   assert.equal(window.isVisible(), false)
   window.webContents.setBackgroundThrottling(false)
@@ -428,8 +558,21 @@ async function inElectron() {
     await asked(page, settings, opened)
     await callFails(page, ipcMain, 'ja')
   } else if (settings.mode === 'by-itself') await byItself(page, settings, window)
-  else await readyBefore(page)
-  writeFileSync(settings.completed, settings.mode, { flag: 'wx' })
+  else {
+    const { webContents } = window
+    const send = webContents.send.bind(webContents)
+    webContents.send = (channel, ...args) => {
+      if (channel === 'folder:save') {
+        saving = true
+        step('save')
+        // Who closes the window meanwhile wants the end, not a restart.
+        if (settings.mode === 'end-instead') setImmediate(() => window.close())
+      }
+      send(channel, ...args)
+    }
+    return restart(page, settings, window)
+  }
+  writeFileSync(settings.completed, '', { flag: 'wx' })
   window.close()
 }
 
@@ -466,7 +609,7 @@ async function trial(root: string, entry: string, mode: Settings['mode'], bytes:
   const own = path.join(root, mode)
   const home = path.join(own, 'electron')
   const program = await installedIn(own)
-  if (mode === 'ready-before') await putFiles(path.join(program, 'app-' + newest), updatedFiles)
+  if (isRestart(mode)) await putFiles(path.join(program, 'app-' + newest), updatedFiles)
   const libraryRoot = path.join(own, 'trial library')
   const library = randomUUID()
   await putFiles(libraryRoot, {
@@ -491,6 +634,25 @@ async function trial(root: string, entry: string, mode: Settings['mode'], bytes:
     try {
       await child.finish('the pages of the updates did not end: ' + mode, 180_000)
       assert.ok(existsSync(completed), 'Electron ended before the checks: ' + child.output())
+      const wanted =
+        {
+          restart: 'save\nrelaunch\n',
+          'end-instead': 'save\n',
+          'end-late': 'save\nclose late\n',
+          'keep-editing': 'save\nsave\n'
+        }[mode as string] ?? ''
+      assert.equal(readFileSync(completed, 'utf8'), wanted, 'what the closing did: ' + mode)
+      if (isRestart(mode) && mode !== 'end-late') {
+        const notes = path.join(libraryRoot, 'Lingo Craft', 'notes')
+        const files = readdirSync(notes, { recursive: true, encoding: 'utf8' })
+        assert.ok(
+          files.some(
+            (file) =>
+              file.endsWith('.json') && readFileSync(path.join(notes, file), 'utf8').includes(TYPED)
+          ),
+          'what was typed is in the data folder: ' + mode
+        )
+      }
       console.log('The pages of the updates, ' + mode + ': ok')
     } finally {
       await child.dispose()
@@ -498,7 +660,7 @@ async function trial(root: string, entry: string, mode: Settings['mode'], bytes:
   })
 }
 
-// Build first, then npm exec -- tsx tests/desktop/update-about.ts [preview|asked|by-itself|ready-before]
+// Build first, then npm exec -- tsx tests/desktop/update-about.ts [preview|asked|by-itself|restart|end-instead|end-late|keep-editing]
 async function runner() {
   const requested = process.argv[2]
   const modes = MODES.filter((mode) => !requested || mode === requested)

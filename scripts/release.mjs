@@ -38,6 +38,7 @@ async function main(version, publish) {
   const stopped = new AbortController()
   const children = new AbortController()
   let hub
+  let repositoryName
 
   function cancel(signal) {
     if (stopped.signal.aborted) return
@@ -99,6 +100,7 @@ async function main(version, publish) {
         manifest.repository
       )
       if (address) {
+        repositoryName = address[1]
         hub = github({
           repository: address[1],
           async run(args, options) {
@@ -168,7 +170,27 @@ async function main(version, publish) {
     async trial(source, folder) {
       const out = path.join(folder, 'out')
       if (await entryAt(out)) throw new Error('The trial output already exists: ' + out)
-      console.log('Trying both installation and updating in Windows Sandbox')
+      console.log('Fetching the setup of the newest public release')
+      const { newest } = await hub.state(version)
+      if (newest === null) throw new Error('GitHub has no public release to update from')
+      const fetched = await run(
+        [
+          'release',
+          'download',
+          'v' + newest,
+          '--repo',
+          repositoryName,
+          '--pattern',
+          `Lingo-Craft-Setup-${newest}.exe`,
+          '--dir',
+          path.join(folder, 'in', 'previous')
+        ],
+        { signal: children.signal }
+      )
+      stopped.signal.throwIfAborted()
+      if (fetched.code !== 0)
+        throw new Error(`The setup of v${newest} was not fetched: ${fetched.stderr.trim()}`)
+      console.log('Trying installation and both updates in Windows Sandbox')
       await command(
         'pwsh.exe',
         [

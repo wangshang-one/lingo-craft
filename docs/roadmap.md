@@ -33,9 +33,9 @@ The places are the lead's where an item does not say otherwise.
 
 - **Purpose.** When a new version has been fetched, the user can change to it with one click.
 - **Decided by the user:** [installed and updated](architecture/release.md#decided-by-the-user), the button, the line that goes and the dot.
-- **Remaining.** The button in the three interface languages, there only while a version is ready; the line in the sidebar, with its sign in the narrow one, and its tests taken out; the dot with its tests. The button ends the program in the same orderly way as the restart for another data folder, so that what is typed is saved first, and starts through the starter, which takes the highest version. Without the click nothing restarts by itself. This changes decision 5, the interface and the list "Not built" of the design, in the same commit as the code.
-- **Order.** The lead's: it waits for nothing, can go beside `change-the-folder` and into the same release, and helps only from the update after the release that brings it. The trial of that release also updates from the release before.
-- **Ends when** it is released and the restart into a fetched version has passed in the trial in Windows Sandbox.
+- **Remaining.** The release. It is built, and the restart into a fetched version has passed in the trial in Windows Sandbox, from a packed version with the button to the next one.
+- **Order.** The lead's: it goes into the same release as `change-the-folder`, and helps only from the update after that release.
+- **Ends when** it is released.
 - **Function:** support.
 
 ### `change-the-folder`

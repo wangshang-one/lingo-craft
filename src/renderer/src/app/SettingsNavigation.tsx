@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ChevronRight, Settings } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ui/collapsible'
@@ -9,6 +10,7 @@ import {
   SidebarMenuSubItem,
   useSidebar
 } from '@/ui/sidebar'
+import { UpdateDot, useUpdateWords } from '../features/about'
 
 export function SettingsNavigation({
   active,
@@ -19,16 +21,23 @@ export function SettingsNavigation({
 }): React.JSX.Element {
   const { t } = useI18n()
   const { isMobile, setOpenMobile, state, setOpen } = useSidebar()
+  const [unfolded, setUnfolded] = useState(true)
+  const update = useUpdateWords()
+  const narrow = state === 'collapsed' && !isMobile
+  // The dot is on About, or here while that entry is not seen.
+  const here = narrow || !unfolded
   return (
-    <Collapsible asChild defaultOpen className="group/collapsible">
+    <Collapsible asChild open={unfolded} onOpenChange={setUnfolded} className="group/collapsible">
       <SidebarMenuItem>
         <CollapsibleTrigger asChild>
           <SidebarMenuButton
-            tooltip={t('settings')}
+            tooltip={update ? `${t('settings')} · ${update}` : t('settings')}
+            title={here && !narrow && update ? update : undefined}
             isActive={active !== null}
             data-settings-navigation
+            className="relative"
             onClick={(event) => {
-              if (!isMobile && state === 'collapsed') {
+              if (narrow) {
                 event.preventDefault()
                 setOpen(true)
               }
@@ -36,6 +45,7 @@ export function SettingsNavigation({
           >
             <Settings aria-hidden="true" />
             <span>{t('settings')}</span>
+            {here && <UpdateDot className={narrow ? 'absolute top-1 right-1' : undefined} />}
             <ChevronRight
               className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90 group-data-[collapsible=icon]:hidden"
               aria-hidden="true"
@@ -124,6 +134,7 @@ export function SettingsNavigation({
                 <button
                   data-settings-about
                   type="button"
+                  title={update ?? undefined}
                   aria-current={active === 'about' ? 'page' : undefined}
                   onClick={() => {
                     onSelect('about')
@@ -131,6 +142,7 @@ export function SettingsNavigation({
                   }}
                 >
                   <span>{t('aboutSettings')}</span>
+                  <UpdateDot />
                 </button>
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>

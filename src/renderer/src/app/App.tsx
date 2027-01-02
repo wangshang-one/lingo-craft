@@ -17,7 +17,7 @@ import {
 } from '../features/speech'
 import { AiSettingsPage, useAiSettingsOperations } from '../features/ai'
 import { FolderProvider, FolderPage, useFolder } from '../features/folder'
-import { AboutPage, UpdateReady, UpdatesProvider } from '../features/about'
+import { AboutPage, UpdatesProvider } from '../features/about'
 import {
   AssistantProvider,
   AssistantSide,
@@ -254,7 +254,6 @@ function AppContent(): React.JSX.Element {
             />
           </>
         }
-        footer={<UpdateReady />}
         location={location}
         fill={showReader}
       >

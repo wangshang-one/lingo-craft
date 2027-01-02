@@ -215,12 +215,20 @@ globalThis.trial = (() => {
       if (data[at + 3] > 128 && data[at] + data[at + 1] + data[at + 2] < 300) ink++
     return ink
   }
+  // The dialog of Windows stands between these two as well.
+  let choice
+  function askFile() {
+    choice = window.resources.pick('files')
+    return true
+  }
   async function pdf(name) {
-    const opener = `[data-open-resource="${name}"]`
+    const { id, files } = (await choice) ?? { files: [] }
+    if (files.length !== 1 || files[0].name !== name) return answer(false, files)
+    const end = await window.resources.begin(id, [0])
+    const taken = end.done[0]
+    if (taken?.name !== name || end.problems.length) return answer(false, end)
     await press('[data-library-navigation-page]')
-    await until('the PDF in the list', () => find(opener) ?? find('[data-register-all]'))
-    if (!find(opener)) await press('[data-register-all]')
-    await press(opener)
+    await press(`[data-open-resource="${taken.assetId}"]`)
     const page = '[data-pdf-container] .page[data-page-number="1"]'
     let text, ink
     // 24 points over 16 letters: far more than a stray mark, far less than a black page.
@@ -270,9 +278,16 @@ globalThis.trial = (() => {
     const text = line.textContent
     return answer(code === 'ready' && names(text, version), { code, text })
   }
-  async function readyLine(version) {
-    const line = await there('[data-slot=sidebar-footer] [data-update-ready][role=status]')
-    return answer(names(line.textContent, version), line.textContent)
+  async function readyDot(version) {
+    const dot = await there('[data-settings-about] [data-update-dot]')
+    return answer(names(dot.textContent, version), dot.textContent)
+  }
+  // The program restarts by itself after this.
+  async function restartIntoUpdate() {
+    await press('[data-settings-about]')
+    const button = await there('[data-about-page] [data-update-restart]:not([disabled])')
+    setTimeout(() => button.click(), 200)
+    return answer(true, button.textContent)
   }
   // The answer to a look that goes on is lost with the program, so nobody waits for it.
   function beginLook() {
@@ -284,6 +299,24 @@ globalThis.trial = (() => {
     await press('[data-settings-folder]')
     await press('[data-folder-page=settings] [data-folder-choose]')
     return true
+  }
+  // While no folder is chosen, the program shows the choice by itself.
+  async function askFirstFolder() {
+    await press('[data-folder-page=choice] [data-folder-choose]')
+    return true
+  }
+  async function refusedFolder(wanted) {
+    const offer = await there('[data-folder-offer]')
+    const kind = offer.dataset.folderOffer
+    const target = find('[data-folder-target]').textContent
+    const reason = find('[data-folder-reason]').dataset.folderReason
+    find('[data-folder-cancel]').click()
+    await until('the end of the offer', () => !find('[data-folder-offer]'))
+    return answer(kind === 'refused' && reason === 'older' && target === wanted, {
+      kind,
+      reason,
+      target
+    })
   }
   // The program restarts by itself after this.
   async function startInFolder(wanted) {
@@ -306,14 +339,18 @@ globalThis.trial = (() => {
     pack,
     askDictionary,
     readDictionary,
+    askFile,
     pdf,
     drive,
     noDrive,
     about,
     lookInAbout,
-    readyLine,
+    readyDot,
+    restartIntoUpdate,
     beginLook,
     askFolder,
+    askFirstFolder,
+    refusedFolder,
     startInFolder
   }
 })()

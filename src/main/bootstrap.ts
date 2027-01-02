@@ -226,6 +226,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
     look: async (): Promise<LookAnswer> =>
       updater ? updater.look() : { kind: 'failed', reason: 'not-installed' },
     ready: () => updater?.ready() ?? null,
+    restart: () => restartIntoUpdate(),
     watch: (listener: () => void) => updater?.watch(listener) ?? (() => undefined),
     resources: app.isPackaged ? process.resourcesPath : null,
     project: app.getAppPath(),
@@ -301,7 +302,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
       mainWindow?.webContents.send('folder:changed', message)
       if (message.other) mainWindow?.webContents.send(settingsChannels.changed)
     },
-    relaunch: (held) => void finish(held, true)
+    relaunch: (held) => void finish(held, () => true)
   })
   const pages = registerFolderIpc(
     () => mainWindow,
@@ -310,7 +311,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
   )
   await folder.start()
   const database = Promise.resolve(folder.database())
-  async function finish(held: boolean, restart: boolean) {
+  async function finish(held: boolean, wanted: () => boolean) {
     if (finished) return
     finished = true
     updater?.stop()
@@ -332,6 +333,8 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
     const timedOut = await late(services, 5000)
     // The folder may hold the thread that watches it.
     const watchHeld = await late(watching.ended(), 1000)
+    // Asked last: until here the end can still be wanted in place of a restart.
+    let restart = wanted()
     if (restart && !options.relaunch && !app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
       const request = process.env.LINGO_CRAFT_PREVIEW_RESTART
       if (request) writeFileSync(request, 'restart', { flag: 'wx' })
@@ -370,11 +373,20 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
   // Who asks again while the closing is at the drive does not want to wait for it. Windows
   // itself waits, unless it gives no time.
   function quit(by: 'user' | 'windows' | 'forced' = 'user'): Promise<void> {
+    again = false
     if (finished) return Promise.resolve()
     if (by !== 'forced') mayAsk = true
     if (by !== 'windows') skipDrive?.()
     closing ??= closeOnce()
     return closing
+  }
+  // A restart into an update is the same closing, but for the wait for the drive: the program is there
+  // again at once. Whoever asks for the end meanwhile gets the end.
+  let again = false
+  function restartIntoUpdate() {
+    if (closing) return
+    void quit()
+    again = true
   }
   async function closeOnce() {
     try {
@@ -411,10 +423,12 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
         }
       }
       // With `complete` nothing is known that still waits, and nothing of the program writes after it.
-      if (result === 'closed' && !finished && mayAsk && folder.complete()) await waitForDrive(saved)
-      if (result !== 'not-saved') await finish(result === 'held', false)
+      if (result === 'closed' && !finished && mayAsk && !again && folder.complete())
+        await waitForDrive(saved)
+      if (result !== 'not-saved') await finish(result === 'held', () => again)
     } finally {
       closing = undefined
+      again = false
       mayAsk = false
       if (!finished) {
         windowsEnd?.clear()
@@ -453,11 +467,10 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
     skipDrive = undefined
     mainWindow?.webContents.send('folder:drive-waiting', null)
   }
+  // In the last steps too, where nothing is held up any more: who wants the end gets no restart.
   app.on('before-quit', (event) => {
-    if (!finished) {
-      event.preventDefault()
-      void quit()
-    }
+    if (!finished) event.preventDefault()
+    void quit()
   })
   app.on('second-instance', () => {
     if (!mainWindow) return
@@ -758,10 +771,8 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
       language: () => pages.language()
     })
     window.on('close', (event) => {
-      if (!finished) {
-        event.preventDefault()
-        void quit()
-      }
+      if (!finished) event.preventDefault()
+      void quit()
     })
     window.on('closed', () => {
       ai.chat.cancel()

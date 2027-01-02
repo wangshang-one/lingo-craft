@@ -27,7 +27,6 @@ import { useI18n } from '@/i18n'
 export function AppShell({
   children,
   navigation,
-  footer,
   location,
   fill = false,
   actions,
@@ -38,8 +37,6 @@ export function AppShell({
 }: {
   children: ReactNode
   navigation: ReactNode
-  // The foot of the sidebar, a SidebarFooter or nothing.
-  footer?: ReactNode
   // [group, page]; null group for a top-level page.
   location: [string | null, string]
   // A page that manages its own scrolling (the reader) fills the content area.
@@ -97,7 +94,6 @@ export function AppShell({
             </nav>
           </SidebarGroup>
         </SidebarContent>
-        {footer}
         <SidebarRail />
       </Sidebar>
       <SidebarInset className="min-h-0 min-w-0 overflow-hidden">

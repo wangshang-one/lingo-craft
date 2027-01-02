@@ -290,6 +290,7 @@ import { updatesChannels, type UpdatesApi } from '../shared/contracts/updates'
 const updates: UpdatesApi = {
   state: () => ipcRenderer.invoke(updatesChannels.state),
   look: () => ipcRenderer.invoke(updatesChannels.look),
+  restart: () => ipcRenderer.invoke(updatesChannels.restart),
   onReady: (listener) => listen(updatesChannels.ready, () => listener()),
   open: (what) => ipcRenderer.invoke(updatesChannels.open, what)
 }

@@ -8,6 +8,7 @@ export interface UpdatesHost {
   version(): string
   look(): Promise<LookAnswer>
   ready(): string | null
+  restart(): void
   watch(listener: () => void): () => void
   resources: string | null // of the packed program
   project: string // where the package.json of the program is
@@ -49,6 +50,10 @@ export function registerUpdatesIpc(
     ready: host.ready()
   }))
   handle(updatesChannels.look, () => host.look())
+  handle(updatesChannels.restart, () => {
+    if (!host.ready()) throw new Error('There is no version to restart into')
+    host.restart()
+  })
   handle(updatesChannels.open, (...args) => {
     const [what] = args
     if (args.length !== 1 || (what !== 'source' && what !== 'notices'))
