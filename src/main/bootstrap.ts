@@ -237,6 +237,7 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
   }
   const programFolders = options.programFolders ?? ownFolders()
   let opening = false
+  let progressLoaded: Promise<void> | undefined
   const folder = createFolderApp({
     userData: app.getPath('userData'),
     workerFile: path.join(__dirname, 'database-worker.js'),
@@ -286,7 +287,9 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
           // The move goes on at the next start, like after any stop.
           if (!opening) app.exit()
         })
-        void loadMainWindow(progress, 'move').catch((error) => console.error('Move window', error))
+        progressLoaded = loadMainWindow(progress, 'move').catch((error) =>
+          console.error('Move window', error)
+        )
       }
       const { state, failed, root, library } = message.status
       // During the closing too: it asks the drive when everything is saved.
@@ -742,6 +745,9 @@ export async function startDesktop(options: DesktopOptions = {}): Promise<Browse
   const dictionaryApi = createDictionaryApi(languagePack, dictionaries, japanese.analyze)
   const unregisterDictionary = registerDictionaryIpc(() => mainWindow, dictionaryApi)
   async function open(): Promise<BrowserWindow> {
+    // A quick move ends while its page still loads, and a second load would fail with the first.
+    // Until then closing the window ends the program, as during the move.
+    await progressLoaded
     opening = true
     const window = mainWindow ?? createMainWindow(options.show)
     mainWindow = window

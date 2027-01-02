@@ -104,8 +104,8 @@ export async function verifyFolderMove(runtime: string, root: string): Promise<v
     }
   }
 
-  async function realMove() {
-    const fixture = await plant('real')
+  async function realMove(resume: '1-4-resume' | '1-4-quick') {
+    const fixture = await plant(resume === '1-4-resume' ? 'real' : 'quick')
     const choice = path.join(fixture.profile, 'folder.json')
     const source = path.join(fixture.from, 'Lingo Craft')
     const destination = path.join(fixture.to, 'Lingo Craft')
@@ -120,19 +120,19 @@ export async function verifyFolderMove(runtime: string, root: string): Promise<v
     assert.deepEqual([binding.move?.way, binding.move?.to], ['rename', fixture.to])
     await access(path.join(source, 'notes', before.note))
 
-    // The next launch is the restart requested by move. The test holds a disk read before
-    // the rename so it can close the real progress window, with the recorded move intact.
-    await run('3-4-close', fixture)
-    assert.equal(await readFile(choice, 'utf8'), pending)
-    assert.equal(await readFile(path.join(fixture.profile, '3-4-close-windows'), 'utf8'), '1')
-    await assert.rejects(access(path.join(fixture.profile, '3-4-close-relaunch')), {
-      code: 'ENOENT'
-    })
-    await access(path.join(source, 'vault.json'))
-    await assert.rejects(access(destination), { code: 'ENOENT' })
+    if (resume === '1-4-resume') {
+      // Close the progress window before the rename, with the recorded move intact.
+      await run('3-4-close', fixture)
+      assert.equal(await readFile(choice, 'utf8'), pending)
+      assert.equal(await readFile(path.join(fixture.profile, '3-4-close-windows'), 'utf8'), '1')
+      await assert.rejects(access(path.join(fixture.profile, '3-4-close-relaunch')), {
+        code: 'ENOENT'
+      })
+      await access(path.join(source, 'vault.json'))
+      await assert.rejects(access(destination), { code: 'ENOENT' })
+    }
 
-    // A manual start, after the previous process has exited, completes the same real move.
-    await run('1-4-resume', fixture)
+    await run(resume, fixture)
     const finished = JSON.parse(await readFile(choice, 'utf8'))
     assert.equal(finished.root, fixture.to)
     assert.equal(finished.library, fixture.library)
@@ -151,7 +151,11 @@ export async function verifyFolderMove(runtime: string, root: string): Promise<v
     async () => run('6-layout', await plant('layout'))
   ]
   // moveNew is backed by the Windows no-replace rename. The IPC presentation tests run elsewhere.
-  if (process.platform === 'win32') scenarios.unshift(realMove)
+  if (process.platform === 'win32')
+    scenarios.unshift(
+      () => realMove('1-4-resume'),
+      () => realMove('1-4-quick')
+    )
   else console.log('SKIP folder move 1, 3 (real restart), 4 (real rename requires Windows)')
   for (const scenario of scenarios) {
     try {

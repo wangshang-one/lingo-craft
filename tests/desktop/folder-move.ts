@@ -4,7 +4,8 @@ import { existsSync, writeFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import { syncBuiltinESMExports } from 'node:module'
 import path from 'node:path'
-import { app, ipcMain, net, type BrowserWindow } from 'electron'
+import { pathToFileURL } from 'node:url'
+import { app, BrowserWindow, ipcMain, net, session } from 'electron'
 import { claimSingleInstance, startDesktop } from '../../src/main/bootstrap'
 import type {
   FolderApi,
@@ -381,6 +382,67 @@ async function actualProgress(close: boolean) {
   }
   gate.release()
   window = await starting
+  await checkAfterMove()
+}
+
+async function quickMove() {
+  const files = session.defaultSession
+  const moveUrl = pathToFileURL(path.join(__dirname, '../renderer/index.html'))
+  moveUrl.search = '?move'
+  const startupScript = new URL('startup-theme.js', moveUrl)
+  let scriptHeld = false
+  let releasePage!: () => void
+  const heldPage = new Promise<void>((resolve) => {
+    releasePage = resolve
+  })
+  files.protocol.handle('file', async (request) => {
+    // Hold the parser-blocking script once, so the normal page can fetch it too.
+    if (!scriptHeld && request.url === startupScript.href) {
+      scriptHeld = true
+      await heldPage
+    }
+    return files.fetch(request, { bypassCustomProtocolHandlers: true })
+  })
+
+  let releaseTimer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const target = holdTarget()
+    const readyToRename = () =>
+      target.called() &&
+      scriptHeld &&
+      BrowserWindow.getAllWindows().some((created) => created.webContents.getURL() === moveUrl.href)
+    const starting = desktop()
+    try {
+      await Promise.race([
+        starting,
+        awaited('the committed move page with its startup script held', readyToRename)
+      ])
+      assert.ok(readyToRename(), 'the move page committed and was still loading before the rename')
+    } finally {
+      target.release()
+    }
+
+    await awaited(
+      'the real rename while the move page startup script is held',
+      () => !existsSync(managed(from)) && existsSync(path.join(managed(to), 'vault.json'))
+    )
+    console.log('The library was renamed while the committed move page was still loading')
+    // Allow the normal navigation to overtake the held request. A startup that waits for
+    // the move page first can still proceed, since release only depends on the disk move.
+    releaseTimer = setTimeout(releasePage, 5_000)
+    window = await starting
+  } finally {
+    clearTimeout(releaseTimer)
+    releasePage()
+    files.protocol.unhandle('file')
+  }
+
+  assert.equal(windows, 1, 'the move and normal pages use the same window')
+  assert.equal(new URL(window.webContents.getURL()).search, '')
+  await checkAfterMove()
+}
+
+async function checkAfterMove() {
   await gone(page)
   await words(selector('data-folder-move-notice', 'moved'), moved)
   await press(notice + ' ' + dismiss)
@@ -981,6 +1043,7 @@ const phases: Record<string, () => Promise<void>> = {
   '1-offer': realOfferPhase,
   '3-4-close': () => actualProgress(true),
   '1-4-resume': () => actualProgress(false),
+  '1-4-quick': quickMove,
   '2-offers': offers,
   '2-questions': questions,
   '2-notices': notices,
