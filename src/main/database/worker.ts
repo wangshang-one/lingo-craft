@@ -517,7 +517,12 @@ export function serveDatabase(
 export async function startDatabase(
   port: ServerPort,
   options: WorkerOptions,
-  seams?: { files?: FolderFiles; now?: () => Date; migrations?: readonly Migration[] }
+  seams?: {
+    files?: FolderFiles
+    now?: () => Date
+    elapsed?: () => number
+    migrations?: readonly Migration[]
+  }
 ): Promise<void> {
   const now = seams?.now ?? (() => new Date())
   let folder: Folder | undefined
@@ -584,6 +589,7 @@ export async function startDatabase(
           )
         }
         folder = createFolder({
+          elapsed: seams?.elapsed,
           root: options.folderRoot,
           former: options.former,
           drive: windowsDrive(),

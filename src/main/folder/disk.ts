@@ -57,6 +57,7 @@ export interface FolderFiles {
   ): Promise<void>
 }
 export interface FileEntry {
+  version: string
   name: string
   directory: boolean
   size: number
@@ -286,24 +287,26 @@ export function createDiskFiles(
           continue
         }
         if (found?.isDirectory()) {
-          result.push({ name: entry.name, directory: true, size: 0, modified: 0 })
+          result.push({ name: entry.name, directory: true, size: 0, modified: 0, version: '' })
           continue
         }
-        const info = await lstat(path.join(directory, entry.name)).catch(
+        const info = await lstat(path.join(directory, entry.name), { bigint: true }).catch(
           (error: NodeJS.ErrnoException) => {
             if (error.code === 'ENOENT') return null
             throw error
           }
         )
         if (!info) {
-          result.push({ name: entry.name, directory: false, size: -1, modified: -1 })
+          result.push({ name: entry.name, directory: false, size: -1, modified: -1, version: '' })
           continue
         }
         result.push({
           name: entry.name,
           directory: false,
-          size: info.size,
-          modified: info.mtimeMs
+          size: Number(info.size),
+          // Keep the fractional milliseconds of the ordinary (number) stat.
+          modified: Number(info.mtimeMs) + Number(info.mtimeNs % 1_000_000n) / 1e6,
+          version: fileVersion(info)
         })
       }
       return result

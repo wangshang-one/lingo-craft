@@ -56,6 +56,7 @@ export interface Folder {
   putVaultBack(): Promise<boolean>
 }
 export interface Options {
+  elapsed?: () => number
   former?: import('../folder/places').FormerPlaces
   drive?: System | null
   speech?: string
@@ -177,6 +178,7 @@ async function readFolder(
   inspecting = false
 ) {
   const sources: Source[] = []
+  const partial = new Set<Place>()
   // Former names only suppress loss notices. They never enter a live listing.
   const formerImages = new Set<string>()
   const formerRecordings = new Set<string>()
@@ -269,6 +271,7 @@ async function readFolder(
       const file = path.join(dir, entry.name)
       const name = relative ? relative + '/' + entry.name : entry.name
       if (entry.size < 0) {
+        if (report) partial.add(location)
         unopened(file, !!report)
         continue
       }
@@ -296,10 +299,13 @@ async function readFolder(
           !report && (area[0] === 'dictionaries' || area[0] === 'files') && isHome(name)
         if (records || notes || content || transfers || location.former?.moved) {
           if (report && (await formerState(files, location)) !== (marked ? 'ours' : 'none')) {
+            partial.add(location)
             unopened(file, true)
             continue
           }
-          await walk(location, name, (await list(file, !!report)) ?? [], report, marked)
+          const children = await list(file, !!report)
+          if (report && !children) partial.add(location)
+          await walk(location, name, children ?? [], report, marked)
         }
         continue
       }
@@ -324,7 +330,15 @@ async function readFolder(
         if (!input && name.startsWith('images/')) formerImages.add(entry.name)
         if (!input && name.startsWith('recordings/')) formerRecordings.add(entry.name.split('.')[0])
         report.left++
-        sources.push({ file, relative: name, report, marked, location, input })
+        sources.push({
+          file,
+          version: entry.version,
+          relative: name,
+          report,
+          marked,
+          location,
+          input
+        })
       }
     }
   }
@@ -358,6 +372,7 @@ async function readFolder(
     temporary,
     unknown,
     sources,
+    partial,
     allListed,
     formerImages: formerComplete ? formerImages : null,
     formerRecordings: formerComplete ? formerRecordings : null,
@@ -372,7 +387,7 @@ async function readFolder(
 }
 
 export function createFolder(options: Options): Folder {
-  const { files, root, store, now } = options
+  const { files, root, store, now, elapsed = () => performance.now() } = options
   if (!uuid.test(store.library)) throw Error('Invalid library')
   const library = store.library
   const base = libraryRoot(root)
@@ -387,8 +402,14 @@ export function createFolder(options: Options): Folder {
 
   let incomplete = false
   let tail = Promise.resolve()
-  async function pass(full: boolean, release: boolean): Promise<PassReport> {
-    const previous = carry.begin()
+  let ended = 0
+  let duration = 0
+  async function pass(
+    full: boolean,
+    release: boolean,
+    attempt: { due: boolean; sources: Source[] }
+  ): Promise<PassReport> {
+    const waiting = carry.begin()
     let material: () => PassReport['material'] = () => null
     let foreign = 0
     let former: FormerReport[] = []
@@ -424,15 +445,23 @@ export function createFolder(options: Options): Folder {
     if (full || day !== date) cache.clear()
 
     const scan = await readFolder(options, cache, full || day !== date, skipped, changes)
-    const { complete, stale } = scan
+    const { complete, stale, sources } = scan
     foreign = scan.foreign
     former = scan.reports
+    attempt.sources = sources
+    const previous = carry.retain(waiting, sources, scan.partial)
     const disk = scan.cache
-    const deferred = store.resume(changes)
     const carryNeeded =
-      scan.sources.length ||
-      scan.directories.length ||
-      (scan.allListed && store.completedImports().length)
+      complete &&
+      !scan.partial.size &&
+      (release || elapsed() - ended >= duration * 10) &&
+      !!(
+        sources.length ||
+        scan.directories.length ||
+        (scan.allListed && store.completedImports().length)
+      )
+    attempt.due = carryNeeded
+    const deferred = store.resume(changes)
     material = () => presence(store, scan.found, scan.temporary, scan.unknown)
     if (
       !carryNeeded &&
@@ -612,7 +641,7 @@ export function createFolder(options: Options): Folder {
       store.written(lines)
       for (const line of lines) {
         remember(line, file)
-        if (scan.sources.length) appendTo(published, file, line)
+        if (carryNeeded) appendTo(published, file, line)
       }
     }
 
@@ -669,7 +698,7 @@ export function createFolder(options: Options): Folder {
       }
       store.written([item])
       remember(item, file)
-      if (scan.sources.length) published.set(file, [item])
+      if (carryNeeded) published.set(file, [item])
     }
     async function output(rows: Stored[]) {
       const notes: NoteFile[] = []
@@ -699,7 +728,7 @@ export function createFolder(options: Options): Folder {
       cursor = page.cursor
       const missing: Item[] = []
       for (const row of page.rows) {
-        if (scan.sources.length) rows.push(row.item)
+        if (carryNeeded) rows.push(row.item)
         if (row.hidden) continue
         if (row.waiting) due.push(row)
         else if (
@@ -777,7 +806,7 @@ export function createFolder(options: Options): Folder {
     retry = !!failed.size || !!changedPaths.size
     await images.pass(skipped, mayChange, scan.formerImages)
     if (state === 'ours') await audio.pass(skipped, mayChange, complete, scan.formerRecordings)
-    if (state === 'ours' && complete && carryNeeded)
+    if (state === 'ours' && carryNeeded) {
       await carry.finish({
         published,
         scan,
@@ -788,6 +817,7 @@ export function createFolder(options: Options): Folder {
         changedPaths,
         mayChange
       })
+    }
     return report()
   }
   return {
@@ -797,7 +827,20 @@ export function createFolder(options: Options): Folder {
       return pictures === null || sound === null ? null : pictures + sound
     },
     pass(input) {
-      const work = tail.then(() => pass(!!input?.full, !!input?.release))
+      const work = tail.then(async () => {
+        const start = elapsed()
+        const attempt = { due: false, sources: [] as Source[] }
+        try {
+          const result = await pass(!!input?.full, !!input?.release, attempt)
+          carry.count(attempt.sources)
+          return result
+        } finally {
+          if (attempt.due) {
+            ended = elapsed()
+            duration = ended - start
+          }
+        }
+      })
       tail = work.then(
         () => undefined,
         () => undefined

@@ -20,12 +20,18 @@ export interface FormerReport {
   returned?: number
 }
 export interface Source {
+  version: string
   file: string
   relative: string
   report: FormerReport
   marked: boolean
   location: Place
   input: boolean
+}
+interface Waiting {
+  token: string
+  version: string
+  returned: boolean
 }
 interface Pass {
   scan: {
@@ -39,7 +45,7 @@ interface Pass {
   rows: Item[]
   skipped: Skip[]
   release: boolean
-  previous: Map<string, string>
+  previous: Map<string, Waiting>
   changedPaths: Set<string>
   mayChange: () => Promise<boolean>
 }
@@ -54,12 +60,27 @@ const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest(
 const version = (file: string) => fileVersion(lstatSync(file, { bigint: true }))
 export function createCarry({ files, root, store, drive, active = () => true }: Options) {
   const base = libraryRoot(root)
-  let waiting = new Map<string, string>()
+  let waiting = new Map<string, Waiting>()
   let comparisons = new Map<string, Checked>()
   function begin() {
     const previous = waiting
     waiting = new Map()
     return previous
+  }
+  function retain(previous: Map<string, Waiting>, sources: Source[], partial: Set<Place>) {
+    for (const { file, version, location } of sources) {
+      const known = previous.get(file)
+      if (version && known?.version === version && !partial.has(location)) waiting.set(file, known)
+    }
+    return waiting
+  }
+  function count(sources: Source[]) {
+    for (const { file, report } of sources) {
+      const known = waiting.get(file)
+      if (!known) continue
+      report.waiting++
+      if (known.returned) report.returned = (report.returned ?? 0) + 1
+    }
   }
   async function finish({
     scan,
@@ -73,6 +94,7 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
   }: Pass) {
     // Keep verified output separate from the scan cache. A new proof can be
     // counted now but cannot be covered by an earlier order.
+    const counted = new Map<string, Waiting>()
     const observed = new Map(scan.cache)
     for (const [file, items] of published) {
       try {
@@ -396,6 +418,9 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
                 answer === 'unconfirmed' &&
                 target.endsWith('.jsonl') &&
                 !notified.has(target) &&
+                (await allowed(source)) &&
+                active() &&
+                plainParents(base, target) &&
                 version(target) === checked.version
               ) {
                 notified.add(target)
@@ -433,12 +458,10 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
       if (
         (returned || (!named && !standing)) &&
         (!release ||
-          previous.get(file) !== token ||
+          previous.get(file)?.token !== token ||
           [...targets.keys()].some((name) => changedPaths.has(name)))
       ) {
-        waiting.set(file, token)
-        report.waiting++
-        if (returned) report.returned = (report.returned ?? 0) + 1
+        counted.set(file, { token, version: sourceVersion, returned })
         return
       }
       const stage = phase(source)
@@ -480,6 +503,7 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
         )
       })
       if (outcome === 'removed' || outcome === 'gone') {
+        previous.delete(file)
         report.left--
         if (imports.length && outcome === 'removed') removed.add(source)
         if (stage === 1) unmarked.add(source.location)
@@ -566,6 +590,7 @@ export function createCarry({ files, root, store, drive, active = () => true }: 
           continue
         await rmdir(directory.dir).catch(() => {}) // Never recursive. Late arrivals keep the directory.
       }
+    waiting = counted
   }
-  return { begin, finish }
+  return { begin, retain, count, finish }
 }

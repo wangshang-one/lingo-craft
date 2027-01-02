@@ -532,6 +532,8 @@ export class ProgramEnded extends Error {
   }
 }
 export type Operation = keyof FolderFiles | 'names'
+// Legacy fixtures model no work time. Each pause is due at its starting instant.
+export const instantPass = () => 0
 export interface Point {
   readonly when: 'before' | 'after' | 'step'
   readonly what: Operation | DiskStep
@@ -674,6 +676,7 @@ export class Computer {
 
   folderAt(root: string, understood?: Readonly<Record<string, number>>): Folder {
     return createFolder({
+      elapsed: instantPass,
       files: this.files,
       images: path.join(this.directory, 'objects'),
       root,

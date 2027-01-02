@@ -182,6 +182,8 @@ async function open() {
     }
   board.tell({ when: 'opened', what: 'thread', file: plain(options.file) })
   await startDatabase(parentPort as unknown as ServerPort, options, {
+    // These fixtures model instantaneous passes, independent of their calendar.
+    elapsed: () => 0,
     files: {
       list: around('list', real.list),
       names: around('names', (directory: string) => real.names(directory)),

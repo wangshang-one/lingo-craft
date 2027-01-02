@@ -167,7 +167,7 @@ test('LF1 release: neither a stale report nor an order survives restart', window
 )
 
 test(
-  'LF1 release: each complete pass re-notifies Windows for an unchanged foreign-computer proof log',
+  'LF1 release: each eligible emptying re-notifies Windows for an unchanged foreign-computer proof log',
   windows,
   () =>
     withWorld(async (world) => {

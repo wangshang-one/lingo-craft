@@ -5,7 +5,7 @@ import path from 'node:path'
 import type { System } from '../src/main/drive/look'
 import { createFolderStore } from '../src/main/database/folder-store'
 import { createDiskFiles, createFolder, type FolderFiles } from '../src/main/folder'
-import { PART, lineText, put, type Computer, type LineInput } from './folder-support'
+import { PART, instantPass, lineText, put, type Computer, type LineInput } from './folder-support'
 
 export const digestOfBytes = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 export const folderPath = (root: string, ...names: string[]) => path.join(root, PART, ...names)
@@ -29,6 +29,7 @@ export function libraryAt(
   understood?: Readonly<Record<string, number>>
 ) {
   return createFolder({
+    elapsed: instantPass,
     root: computer.root,
     former,
     ...(drive === undefined ? {} : { drive }),
